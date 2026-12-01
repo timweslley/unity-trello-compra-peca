@@ -11445,12 +11445,14 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
 <script>
 /* 01/12/2026 (Weslley) — CUSTO DETALHADO da cotação, camada 2.0, computador e celular:
  * "preciso ter campos de custo separado por custo da peça, frete, e impostos, precisamos somar também" (só esses três).
- *  1) Cada cotação nova/editada ganha Frete e Impostos (por unidade, opcionais) e o "Custo total" somado na hora; o campo de
- *     valor de sempre passa a se chamar "Peça". O selo de economia contra o orçamento passa a olhar o total.
+ *  1) Cada cotação nova/editada ganha Frete e Impostos (opcionais) e o "Custo total" somado na hora; o campo de valor de sempre
+ *     passa a se chamar "Peça". Com mais de uma peça o comprador escolhe se digitou o frete/imposto "das N peças juntas" (padrão)
+ *     ou "de 1 peça" — quem divide é o servidor (custoDe). O selo de economia contra o orçamento passa a olhar o total.
  *  2) "Frete de um fornecedor para várias peças": um valor só por fornecedor, que o servidor divide entre as peças cotadas
- *     com ele neste envio (p.fretes) — para quando o fornecedor cobra um frete pelo pedido inteiro.
+ *     com ele neste envio (p.fretes). Se a autorização ficar só com parte dessas peças, o servidor redivide o frete entre elas.
  *  3) A abertura já gravada (q.custo) aparece como selo na Cotação, na Autorização e na Compra — sempre, com a chave ou sem.
- * Só aparência e coleta: a soma oficial, o rateio e as validações são do servidor (vdf_custoFechar_).
+ *  4) A cotação nova da "cotação indisponível" (aba Compra) tem os mesmos três campos.
+ * Só aparência e coleta: a soma oficial, as divisões e as validações são do servidor (vdf_custoFechar_, vdf_freteRedividir_).
  * Liga por PU_CFG.CUSTO_DETALHADO: 'teste' (só no TESTE) | 'todos' (com OK do Weslley + VD_CUSTO_DET=SIM no robô). */
 (function () {
   var html = document.documentElement;
@@ -11485,17 +11487,37 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     '#v2cuSec button:hover{background:#e9f2ff;color:#0055cc;border-color:#0c66e4}',
     'html.v2toque #v2cuSec button,html.v2toque #v2cuSec input{min-height:44px;font-size:16px}',
     'html.v2toque #v2cuSec .v2cu-lin .v2cu-v{flex:1 1 130px}',
-    'html.v2toque #v2cuSec .v2cu-lin .v2cu-v input{width:100%}'
+    'html.v2toque #v2cuSec .v2cu-lin .v2cu-v input{width:100%}',
+    '.q-custo-caixa select{min-height:30px;max-width:100%;font:inherit}',
+    'html.v2toque .q-custo-caixa select{min-height:44px;font-size:16px;width:100%}',
+    '.indisp .q-custo-caixa{margin-top:8px}'
   ].join('\n');
   document.head.appendChild(st);
 
   /* ---------- 3) abertura já gravada: selo ao lado da cotação (sempre) ---------- */
-  function custoTxt(c) { return 'peça ' + brl(c.peca) + ' + frete ' + brl(c.frete) + ' + impostos ' + brl(c.imp); }
+  function custoTxt(c) { return 'peça ' + brl(c.peca) + ' + frete ' + brl(c.frete) + ' + impostos ' + brl(c.imp) + (c.grupo ? ' · frete do pedido ' + brl(c.grupo.total) + ' dividido entre as peças' : ''); }
   if (typeof window.linkCot === 'function') {
     var linkOrig = window.linkCot;
     window.linkCot = function (q) {
       var c = q && q.custo;
-      return (c ? ' <span class="selo v2n-custo" title="O valor desta cotação é o custo total: peça + frete + impostos"><span aria-hidden="true">🧾 </span><span class="v2-sr">Custo total: </span>' + e2(custoTxt(c)) + '</span>' : '') + linkOrig.apply(this, arguments);
+      return (c ? ' <span class="selo v2n-custo" title="O valor desta cotação é o custo total: peça + frete + impostos' + (c.grupo ? '. O frete é de um pedido com várias peças: se só parte delas for autorizada com este fornecedor, o frete é redividido entre as autorizadas' : '') + '"><span aria-hidden="true">🧾 </span><span class="v2-sr">Custo total: </span>' + e2(custoTxt(c)) + '</span>' : '') + linkOrig.apply(this, arguments);
+    };
+  }
+  // resultado da autorização: avisa quando o servidor redividiu o frete de um pedido (sempre que vier)
+  var AVISO_FRETE = null;
+  if (typeof window.chamar === 'function') {
+    var chamarAut = window.chamar;
+    window.chamar = function (fn) {
+      if (fn !== 'vdf_autorizar') return chamarAut.apply(this, arguments);
+      return chamarAut.apply(this, arguments).then(function (r) { AVISO_FRETE = r && r.ok && r.fretePedido && r.fretePedido.length ? r.fretePedido.slice() : null; return r; });
+    };
+  }
+  if (typeof window.sucesso === 'function') {
+    var sucAut = window.sucesso;
+    window.sucesso = function (h) {
+      if (AVISO_FRETE && typeof h === 'string') arguments[0] = h + AVISO_FRETE.map(function (t) { return '<br>🚚 ' + e2(t); }).join('');
+      AVISO_FRETE = null;
+      return sucAut.apply(this, arguments);
     };
   }
 
@@ -11508,21 +11530,29 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   /** campo opcional de frete/imposto: vazio = 0; NaN quando não é valor ou é negativo */
   function opc(e) { var t = vl(e); if (!t) return 0; var n = lerValorBR(t); return isNaN(n) || n < 0 ? NaN : n; }
   function qtdDe(item) { try { var p = pecaDaChave(item.dataset.chave) || {}; var n = parseFloat(String(p.qtd || '1').replace(',', '.')); return n > 0 ? n : 1; } catch (e) { return 1; } }
-  /** total da linha em reais, ou null enquanto falta a peça / há campo inválido */
-  function totalDe(row) {
-    var p = lerValorBR(vl(row.querySelector('.q-valor'))), f = opc(row.querySelector('.q-frete')), i = opc(row.querySelector('.q-imp'));
+  function qTxt(n) { return String(n).replace('.', ','); }
+  /** a caixa de custo vale para a linha de cotação nova (.cot, valor em .q-valor) e para a cotação nova da indisponível (.indisp, .i-valor) */
+  function caixaDe(dono) { return dono.querySelector('.q-custo-caixa'); }
+  function valorDe(dono) { return dono.querySelector(dono.classList.contains('indisp') ? '.i-valor' : '.q-valor'); }
+  function modoDe(dono) { var s = dono.querySelector('.q-custo-de'); return s && s.value === 'uma' ? 'uma' : 'todas'; }
+  /** só para mostrar: o mesmo arredondamento do servidor (valor das N peças ÷ N, no centavo) */
+  function porUn(v, qn, modo) { return modo === 'todas' && qn !== 1 && v > 0 ? Math.round(v * 100 / qn) / 100 : v; }
+  /** total por peça em reais, ou null enquanto falta a peça / há campo inválido */
+  function totalDe(dono) {
+    var item = dono.closest('.item'), qn = item ? qtdDe(item) : 1, modo = modoDe(dono);
+    var p = lerValorBR(vl(valorDe(dono))), f = opc(dono.querySelector('.q-frete')), i = opc(dono.querySelector('.q-imp'));
     if (isNaN(p) || !(p > 0) || isNaN(f) || isNaN(i)) return null;
-    return (Math.round(p * 100) + Math.round(f * 100) + Math.round(i * 100)) / 100;
+    return (Math.round(p * 100) + Math.round(porUn(f, qn, modo) * 100) + Math.round(porUn(i, qn, modo) * 100)) / 100;
   }
-  function atualizar(row) {
-    var item = row.closest('.item'), t = totalDe(row), alvo = row.querySelector('.q-total');
+  function atualizar(dono) {
+    var item = dono.closest('.item'), t = totalDe(dono), alvo = dono.querySelector('.q-total');
     var erros = [];
-    [['.q-frete', 'Frete'], ['.q-imp', 'Impostos']].forEach(function (x) { var e = row.querySelector(x[0]); if (e) { var ruim = isNaN(opc(e)); e.classList.toggle('v2-invalido', ruim); if (ruim) { e.setAttribute('aria-invalid', 'true'); erros.push(x[1]); } else e.removeAttribute('aria-invalid'); } });
-    var er = row.querySelector('.q-custo-erro'); if (er) er.textContent = erros.length ? erros.join(' e ') + ': escreva só o valor (ex.: 35,00) ou deixe em branco.' : '';
+    [['.q-frete', 'Frete'], ['.q-imp', 'Impostos']].forEach(function (x) { var e = dono.querySelector(x[0]); if (e) { var ruim = isNaN(opc(e)); e.classList.toggle('v2-invalido', ruim); if (ruim) { e.setAttribute('aria-invalid', 'true'); erros.push(x[1]); } else e.removeAttribute('aria-invalid'); } });
+    var er = dono.querySelector('.q-custo-erro'); if (er) er.textContent = erros.length ? erros.join(' e ') + ': escreva só o valor (ex.: 35,00) ou deixe em branco.' : '';
     var qn = item ? qtdDe(item) : 1;
-    // revisão de 01/12/2026: com mais de uma peça o quadro diz quantas são e quanto dá no total (o frete digitado é o de UMA peça)
-    if (alvo) alvo.textContent = t == null ? '—' : brl(t) + (qn !== 1 ? ' por peça · ' + String(qn).replace('.', ',') + ' peças = ' + brl(Math.round(t * qn * 100) / 100) : '');
-    var eco = row.querySelector('.q-eco');
+    // com mais de uma peça o quadro diz quantas são e quanto dá no total
+    if (alvo) alvo.textContent = t == null ? '—' : brl(t) + (qn !== 1 ? ' por peça · ' + qTxt(qn) + ' peças = ' + brl(Math.round(t * qn * 100) / 100) : '');
+    var eco = dono.querySelector('.q-eco');
     if (eco && item) { try { eco.innerHTML = t == null ? '' : seloEco((pecaDaChave(item.dataset.chave) || {}).valorOrc, t); } catch (e) {} }
   }
   // o selo de economia da linha passa a comparar o TOTAL com o orçamento (linha sem os campos novos: como antes)
@@ -11535,42 +11565,49 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     };
   }
 
-  /* ---------- 1) Frete e Impostos em cada cotação nova ---------- */
+  /* ---------- 1) Frete e Impostos em cada cotação nova (e na cotação nova da indisponível) ---------- */
   var nC = 0;
+  function criarCaixa(dono, item, descr) {
+    var id = 'v2cu' + (++nC), qn = qtdDe(item), q = e2(qTxt(qn));
+    var cx = document.createElement('div'); cx.className = 'q-custo-caixa';
+    cx.innerHTML = '<div><label for="' + id + 'f">Frete (R$)</label><input type="text" id="' + id + 'f" class="q-frete" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>'
+      + '<div><label for="' + id + 'i">Impostos (R$)</label><input type="text" id="' + id + 'i" class="q-imp" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>'
+      + (qn !== 1 ? '<div><label for="' + id + 'd">O frete e os impostos que você escreveu são</label><select id="' + id + 'd" class="q-custo-de"><option value="todas">das ' + q + ' peças juntas</option><option value="uma">de 1 peça só</option></select></div>' : '')
+      + '<div class="q-total-cx" role="status" aria-live="polite" aria-atomic="true"><span class="q-total-r">Custo total</span><b class="q-total">—</b></div>'
+      + '<div class="q-custo-erro" id="' + id + 'e" role="alert"></div>'
+      + '<div class="dica q-custo-dica">' + (qn !== 1 ? '<b>São ' + q + ' peças.</b> O valor da peça é o de UMA. No frete e nos impostos, escreva o valor e diga ao lado se é das ' + q + ' juntas ou de 1 só — o sistema divide. ' : '')
+      + 'Custo total = peça + frete + impostos. É o total que vale para autorizar e comprar. Sem frete e sem imposto, deixe em branco.'
+      + (dono.classList.contains('indisp') ? '' : ' Frete do pedido inteiro? Use a caixa "Frete de um fornecedor para várias peças", no fim da lista — ele entra no custo total depois de salvar.') + '</div>';
+    Array.prototype.forEach.call(cx.querySelectorAll('input'), function (e) {
+      e.setAttribute('aria-description', descr); e.setAttribute('aria-describedby', id + 'e'); e.setAttribute('maxlength', '14');
+      e.addEventListener('input', function () { atualizar(dono); });
+    });
+    var sel = cx.querySelector('.q-custo-de'); if (sel) sel.addEventListener('change', function () { atualizar(dono); });
+    return cx;
+  }
   var novaOrig = window.novaCot;
   window.novaCot = function (item, pre) {
     var r = novaOrig.apply(this, arguments);
     try {
       var rows = item.querySelectorAll('.cot-novas .cot'), row = rows[rows.length - 1];
       if (row && !row.querySelector('.q-frete')) {
-        var id = 'v2cu' + (++nC), qn0 = qtdDe(item), un = qn0 !== 1 ? ' de 1 peça' : '', qTxt = String(qn0).replace('.', ',');
         var nm = ((item.querySelector('.item-topo strong') || {}).textContent || '').trim();
-        var cx = document.createElement('div'); cx.className = 'q-custo-caixa';
-        cx.innerHTML = '<div><label for="' + id + 'f">Frete' + un + ' (R$)</label><input type="text" id="' + id + 'f" class="q-frete" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>'
-          + '<div><label for="' + id + 'i">Impostos' + un + ' (R$)</label><input type="text" id="' + id + 'i" class="q-imp" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>'
-          + '<div class="q-total-cx" role="status" aria-live="polite" aria-atomic="true"><span class="q-total-r">Custo total</span><b class="q-total">—</b></div>'
-          + '<div class="q-custo-erro" id="' + id + 'e" role="alert"></div>'
-          + '<div class="dica q-custo-dica">' + (qn0 !== 1 ? '<b>São ' + e2(qTxt) + ' peças: escreva o frete e os impostos de UMA peça</b> (valor total ÷ ' + e2(qTxt) + '). ' : '')
-          + 'Custo total = peça + frete + impostos. É o total que vale para autorizar e comprar. Sem frete e sem imposto, deixe em branco. Frete do pedido inteiro? Use a caixa "Frete de um fornecedor para várias peças", no fim da lista — ele entra no custo total depois de salvar.</div>';
+        var cx = criarCaixa(row, item, 'cotação nova — ' + nm);
         var lk = row.querySelector('.q-link-caixa');
         if (lk && lk.parentNode === row) row.insertBefore(cx, lk); else row.appendChild(cx);
-        Array.prototype.forEach.call(cx.querySelectorAll('input'), function (e) {
-          e.setAttribute('aria-description', 'cotação nova — ' + nm);
-          e.setAttribute('aria-describedby', id + 'e'); e.setAttribute('maxlength', '14');
-          e.addEventListener('input', function () { atualizar(row); });
-        });
-        if (pre && pre.custo) {
+        if (pre && pre.custo) {   // editar: o card guarda os valores por peça
           var v = row.querySelector('.q-valor'); if (v) v.value = campoTxt(pre.custo.peca);
           cx.querySelector('.q-frete').value = campoTxt(pre.custo.frete);
           cx.querySelector('.q-imp').value = campoTxt(pre.custo.imp);
+          var sd = cx.querySelector('.q-custo-de'); if (sd) sd.value = 'uma';
         }
         atualizar(row);
       }
     } catch (e) { console.log('custo detalhado: ' + e); }
     return r;
   };
-  // a camada 2.0 reescreve os títulos da linha nova depois de montada: o do valor vira "Peça" (o total fica no quadro azul)
   function titulos() {
+    // a camada 2.0 reescreve os títulos da linha nova depois de montada: o do valor vira "Peça" (o total fica no quadro azul)
     Array.prototype.forEach.call(document.querySelectorAll('#cotItens .cot'), function (row) {
       if (row.dataset.v2cu || !row.querySelector('.q-frete')) return;
       if (html.classList.contains('v2pc') && !row.dataset.v2c) return;   // no computador, espera a camada 2.0 montar a linha (no celular ela não reescreve os títulos)
@@ -11579,6 +11616,18 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       var tit = item && qtdDe(item) !== 1 ? 'Peça — valor de 1 peça (R$)' : 'Peça (R$)';
       var no = l.firstChild;   // só o texto do começo muda: o "· orç. R$ x" e o asterisco do rótulo ficam
       if (no && no.nodeType === 3) no.nodeValue = tit + ' '; else l.insertBefore(document.createTextNode(tit + ' '), no);
+    });
+    // 4) cotação indisponível (aba Compra): a cotação nova ganha a mesma caixa, depois do valor
+    Array.prototype.forEach.call(document.querySelectorAll('#compraItens .indisp'), function (box) {
+      if (box.querySelector('.q-frete')) return;
+      var item = box.closest('.item'), iv = box.querySelector('.i-valor'); if (!item || !iv) return;
+      var nm = ((item.querySelector('.item-topo strong') || {}).textContent || '').trim();
+      var cx = criarCaixa(box, item, 'cotação nova no lugar da indisponível — ' + nm);
+      var lk = box.querySelector('.i-link'), ancora = lk ? lk.closest('div') : null;
+      while (ancora && ancora.parentNode !== box && ancora.parentNode && ancora.parentNode.parentNode !== box) ancora = ancora.parentNode;
+      if (ancora && ancora.parentNode && box.contains(ancora) && ancora !== box) ancora.parentNode.insertBefore(cx, ancora); else box.appendChild(cx);
+      iv.addEventListener('input', function () { atualizar(box); });
+      atualizar(box);
     });
   }
   setInterval(function () { try { titulos(); } catch (x) {} }, 700);
@@ -11589,7 +11638,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var box = document.getElementById('v2cuLinhas'); if (!box) return;
     var id = 'v2cuF' + (++nF), d = document.createElement('div'); d.className = 'v2cu-lin';
     d.innerHTML = '<div class="v2cu-f"><label for="' + id + 'n">Fornecedor</label><input type="text" id="' + id + 'n" class="v2cu-forn maiusc" list="dlForn" autocomplete="off" placeholder="Comece a digitar…"></div>'
-      + '<div class="v2cu-v"><label for="' + id + 'v">Frete total do pedido (R$)</label><input type="text" id="' + id + 'v" class="v2cu-valor" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>'
+      + '<div class="v2cu-v"><label for="' + id + 'v">Frete total do pedido (R$)</label><input type="text" id="' + id + 'v" class="v2cu-valor" inputmode="decimal" autocomplete="off" placeholder="0,00" maxlength="14"></div>'
       + '<div><button type="button" aria-label="Cancelar o frete por fornecedor ' + nF + '">Cancelar</button></div>';
     d.querySelector('.v2cu-forn').addEventListener('change', function () { try { if (typeof nomeForn === 'function') this.value = nomeForn(this.value); } catch (e) {} });
     d.querySelector('button').addEventListener('click', function () { d.remove(); var m = document.getElementById('v2cuMais'); if (m) m.focus(); });
@@ -11603,7 +11652,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (!sec) {
       sec = document.createElement('div'); sec.id = 'v2cuSec'; sec.setAttribute('role', 'group'); sec.setAttribute('aria-labelledby', 'v2cuTit');
       sec.innerHTML = '<h3 id="v2cuTit">Frete de um fornecedor para várias peças (opcional)</h3>'
-        + '<div class="dica" style="margin-bottom:6px">Quando o fornecedor cobra um frete só pelo pedido inteiro: escreva aqui. O sistema divide o valor entre as peças que você cotar com ele agora. Se o frete é de uma peça só, use o campo Frete da própria cotação.</div>'
+        + '<div class="dica" style="margin-bottom:6px">Quando o fornecedor cobra um frete só pelo pedido inteiro: escreva aqui. O sistema divide o valor entre as peças que você cotar com ele agora. Se depois só parte dessas peças for autorizada com ele, o frete é dividido de novo só entre elas. Se o frete é de uma peça só, use o campo Frete da própria cotação.</div>'
         + '<div id="v2cuLinhas"></div><button type="button" id="v2cuMais">+ Frete por fornecedor</button>';
       itens.parentNode.insertBefore(sec, itens.nextSibling);
       sec.querySelector('#v2cuMais').addEventListener('click', linhaFrete);
@@ -11615,6 +11664,14 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   try { if (document.getElementById('cotItens') && document.getElementById('cotItens').children.length) secaoFrete(); } catch (e) {}
 
   /* ---------- coleta: frete/impostos de cada linha (mesma ordem e filtro da tela clássica) + fretes por fornecedor ---------- */
+  var FALHA = 'Feche o formulário, abra de novo e lance outra vez (nada foi enviado).';
+  function extrasDe(dono, rot, faltas) {
+    var fr = dono.querySelector('.q-frete'), im = dono.querySelector('.q-imp');
+    if (isNaN(opc(fr))) faltas.push(rot + ': frete inválido — escreva só o valor (ex.: 35,00) ou deixe em branco');
+    if (isNaN(opc(im))) faltas.push(rot + ': impostos inválidos — escreva só o valor (ex.: 12,50) ou deixe em branco');
+    return { frete: vl(fr), impostos: vl(im), custoDe: dono.querySelector('.q-custo-de') ? modoDe(dono) : '' };
+  }
+  function juntar(q, x) { if (x.frete) q.frete = x.frete; if (x.impostos) q.impostos = x.impostos; if ((x.frete || x.impostos) && x.custoDe) q.custoDe = x.custoDe; }
   window.coletarCotacoes = (function (orig) {
     return function (parcial) {
       var c = orig.apply(this, arguments);
@@ -11624,15 +11681,12 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
           Array.prototype.forEach.call(item.querySelectorAll('.cot'), function (row, j) {
             var f = row.querySelector('.q-forn'), v = row.querySelector('.q-valor');
             if (!vl(f) && !vl(v)) return;
-            var fr = row.querySelector('.q-frete'), im = row.querySelector('.q-imp'), rot = 'Peça ' + (i + 1) + ', cotação ' + (j + 1);
-            if (isNaN(opc(fr))) faltas.push(rot + ': frete inválido — escreva só o valor (ex.: 35,00) ou deixe em branco');
-            if (isNaN(opc(im))) faltas.push(rot + ': impostos inválidos — escreva só o valor (ex.: 35,00) ou deixe em branco');
-            extras.push({ frete: vl(fr), impostos: vl(im) });
+            extras.push(extrasDe(row, 'Peça ' + (i + 1) + ', cotação ' + (j + 1), faltas));
           });
         });
-        // revisão de 01/12/2026 (GPT/Gemini): se a contagem não bater com a da tela clássica, NÃO envia sem frete/impostos — segura o envio
-        if (c && c.cotacoes && extras.length === c.cotacoes.length) c.cotacoes.forEach(function (q, i) { if (extras[i].frete) q.frete = extras[i].frete; if (extras[i].impostos) q.impostos = extras[i].impostos; });
-        else if (c && c.cotacoes && extras.some(function (x) { return x.frete || x.impostos; })) faltas.push('Não consegui juntar o frete e os impostos às cotações. Feche o formulário, abra de novo e lance outra vez (nada foi enviado).');
+        // se a contagem não bater com a da tela clássica, NÃO envia sem frete/impostos — segura o envio
+        if (c && c.cotacoes && extras.length === c.cotacoes.length) c.cotacoes.forEach(function (q, i) { juntar(q, extras[i]); });
+        else if (c && c.cotacoes && extras.some(function (x) { return x.frete || x.impostos; })) faltas.push('Não consegui juntar o frete e os impostos às cotações. ' + FALHA);
         FRETES = [];
         Array.prototype.forEach.call(document.querySelectorAll('#v2cuLinhas .v2cu-lin'), function (d, i) {
           var fo = vl(d.querySelector('.v2cu-forn')).toUpperCase(), va = vl(d.querySelector('.v2cu-valor')), rot = 'Frete por fornecedor ' + (i + 1);
@@ -11643,10 +11697,28 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
           else FRETES.push({ fornecedor: fo, valor: va });   // se há cotação desse fornecedor neste envio quem confere é o servidor (mesmo nome resolvido)
         });
         if (c && c.faltas && faltas.length) c.faltas = c.faltas.concat(faltas);
-      } catch (e) { console.log('custo detalhado (coleta): ' + e); FRETES = []; if (c && c.faltas) c.faltas.push('Não consegui ler o frete e os impostos. Feche o formulário, abra de novo e lance outra vez (nada foi enviado).'); }
+      } catch (e) { console.log('custo detalhado (coleta): ' + e); FRETES = []; if (c && c.faltas) c.faltas.push('Não consegui ler o frete e os impostos. ' + FALHA); }
       return c;
     };
   })(window.coletarCotacoes);
+  // cotação indisponível: frete/impostos da cotação nova, na mesma ordem das caixas abertas
+  if (typeof window.itensIndisponivel === 'function') {
+    var indOrig = window.itensIndisponivel;
+    window.itensIndisponivel = function (faltas) {
+      var itens = indOrig.apply(this, arguments);
+      try {
+        var boxes = document.querySelectorAll('#compraItens .indisp:not(.oculto)');
+        if (boxes.length !== itens.length) { if (Array.prototype.some.call(boxes, function (b) { return vl(b.querySelector('.q-frete')) || vl(b.querySelector('.q-imp')); })) faltas.push('Não consegui juntar o frete e os impostos à cotação nova. ' + FALHA); return itens; }
+        Array.prototype.forEach.call(boxes, function (box, i) {
+          var nome = ((box.closest('.item').querySelector('.item-topo strong') || {}).textContent || 'Peça').trim();
+          var x = extrasDe(box, nome + ' (cotação nova)', faltas);
+          if (itens[i].nova) juntar(itens[i].nova, x);
+          else if (x.frete || x.impostos) faltas.push(nome + ': falta o fornecedor da cotação nova (você escreveu frete ou impostos)');
+        });
+      } catch (e) { console.log('custo detalhado (indisponível): ' + e); faltas.push('Não consegui ler o frete e os impostos da cotação nova. ' + FALHA); }
+      return itens;
+    };
+  }
 
   var chamarOrig = window.chamar;
   if (typeof chamarOrig === 'function') window.chamar = function (fn) {

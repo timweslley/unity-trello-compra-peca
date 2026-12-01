@@ -1226,7 +1226,10 @@ function vdf_tirarLinkCot_(l) {
   if (k) { r.linha = k[1]; r.kit = { id: k[2].toUpperCase(), total: vd_valorNum_(k[3]), n: +k[4] }; }
   // 01/12/2026 (Weslley, custo detalhado): "- 🧾 PEÇA R$ x + FRETE R$ y + IMP R$ z" = abertura do custo (o valor da linha é o TOTAL)
   var cd = r.linha.match(VDF_RX_CUSTO);
-  if (cd) { r.linha = cd[1]; r.custo = { peca: vd_valorNum_(cd[2]), frete: vd_valorNum_(cd[3]), imp: vd_valorNum_(cd[4]) }; }
+  if (cd) {
+    r.linha = cd[1]; r.custo = { peca: vd_valorNum_(cd[2]), frete: vd_valorNum_(cd[3]), imp: vd_valorNum_(cd[4]) };
+    if (cd[5]) r.custo.grupo = { id: cd[5].toUpperCase(), total: vd_valorNum_(cd[6]) };   // frete do pedido de um fornecedor, dividido entre as peças
+  }
   return r;
 }
 
@@ -1239,12 +1242,36 @@ function vdf_tirarLinkCot_(l) {
  * Frete de um fornecedor para várias peças: p.fretes = [{fornecedor, valor}] — rateado entre as peças cotadas com ele NESTE
  * envio, proporcional a valor da peça × quantidade (como o kit); vale para as cotações que vieram sem frete próprio.
  * Chave: no TESTE sempre; no principal só com a propriedade VD_CUSTO_DET = SIM (e PU_CFG.CUSTO_DETALHADO na tela). */
-var VDF_RX_CUSTO = /^(.*?)\s+-\s+🧾\s*PE[ÇC]A\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*FRETE\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*IMP[A-Z.]*\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*$/i;
+var VDF_RX_CUSTO = /^(.*?)\s+-\s+🧾\s*PE[ÇC]A\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*FRETE\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*IMP[A-Z.]*\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)(?:\s*·\s*🚚\s*PEDIDO\s+([A-Z0-9]{2,10})\s+R?\$?\s*([\d.]+(?:,\d{1,2})?))?\s*$/i;
 function vdf_custoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_CUSTO_DET', 'NAO') === 'SIM'; } catch (e) { return false; } }
 function vdf_custoCent_(v) { return Math.round((+v || 0) * 100); }
 /** Texto da marca na linha da cotação ('' quando não há frete nem imposto). */
 function vdf_custoMarca_(c) {
-  return c && c.custo ? ' - 🧾 PEÇA ' + vd_valorBR_(c.custo.peca) + ' + FRETE ' + vd_valorBR_(c.custo.frete) + ' + IMP ' + vd_valorBR_(c.custo.imp) : '';
+  return c && c.custo ? ' - 🧾 PEÇA ' + vd_valorBR_(c.custo.peca) + ' + FRETE ' + vd_valorBR_(c.custo.frete) + ' + IMP ' + vd_valorBR_(c.custo.imp)
+    + (c.custo.grupo ? ' · 🚚 PEDIDO ' + c.custo.grupo.id + ' ' + vd_valorBR_(c.custo.grupo.total) : '') : '';
+}
+/** Divide `cent` centavos entre itens de peso `pesos[j]` e quantidade `qs[j]`; devolve os centavos POR UNIDADE de cada um.
+ * Cada parte é arredondada para baixo e a sobra vai, um centavo por unidade, para onde ainda cabe (da maior parte para a menor):
+ * nunca negativo, nunca mais que o total; se a quantidade não divide, sobram alguns centavos de fora. */
+function vdf_custoRatear_(cent, pesos, qs) {
+  var soma = pesos.reduce(function (a, b) { return a + b; }, 0) || 1, resto = cent;
+  var us = pesos.map(function (w, j) {
+    var u = Math.max(0, Math.floor(Math.min(cent * w / soma, resto) / qs[j] + 1e-9));
+    resto -= u * qs[j];
+    return u;
+  });
+  var ordem = pesos.map(function (w, j) { return j; }).sort(function (a, b) { return pesos[b] - pesos[a]; });
+  for (var volta = 0, deu = true; deu && resto > 1e-9 && volta < 10000; volta++) {
+    deu = false;
+    ordem.forEach(function (j) { if (qs[j] <= resto + 1e-9) { us[j]++; resto -= qs[j]; deu = true; } });
+  }
+  return us;
+}
+/** Frete/imposto informado "das N peças juntas" → valor por unidade (01/12/2026, Weslley: o comprador pode digitar dos dois jeitos). */
+function vdf_custoPorUnidade_(v, qtd, deTodas) {
+  if (!deTodas || isNaN(v) || !(v > 0)) return v;
+  var q = vd_qtdNum_(qtd);
+  return q === 1 ? v : Math.round(v * 100 / q) / 100;
 }
 /** Abertura em texto curto para comentário, vitrine e eventos: "peça R$ x + frete R$ y + imp. R$ z". */
 function vdf_custoTxt_(custo) {
@@ -1260,8 +1287,8 @@ function vdf_custoCampo_(v) {
  * Fecha o custo das cotações deste envio: aplica o rateio do frete por fornecedor e troca o valor da linha pelo total.
  * cots = [{peca, fornecedor, valor (peça), freteV, impV, kit}] — altera no lugar; devolve as faltas.
  */
-function vdf_custoFechar_(cots, fretes, foNome) {
-  var faltas = [];
+function vdf_custoFechar_(cots, fretes, foNome, idsUsados) {
+  var faltas = []; idsUsados = idsUsados || {};
   (fretes || []).forEach(function (f, i) {
     var forn = foNome(f && f.fornecedor), total = vdf_custoCampo_(f && f.valor), rot = 'frete por fornecedor ' + (i + 1) + (forn ? ' (' + forn + ')' : '');
     if (!forn) { faltas.push(rot + ': falta o fornecedor'); return; }
@@ -1282,31 +1309,20 @@ function vdf_custoFechar_(cots, fretes, foNome) {
     alvo.forEach(function (c) { var k = vd_chavePeca_(c.peca); if (!porPeca[k]) { porPeca[k] = { peca: c.peca, menor: c.valor, cots: [] }; chaves.push(k); } porPeca[k].cots.push(c); if (c.valor < porPeca[k].menor) porPeca[k].menor = c.valor; });
     var qs = chaves.map(function (k) { return vd_qtdNum_(porPeca[k].peca.qtd); });
     var pesos = chaves.map(function (k, j) { return porPeca[k].menor * qs[j]; });
-    var soma = pesos.reduce(function (a, b) { return a + b; }, 0) || 1;
-    /* revisão de 01/12/2026 (GPT/Gemini): a conta antiga arredondava cada parte para o centavo mais próximo e deixava "o resto"
-     * para a última peça — com parte pequena ou quantidade > 1 a soma passava do frete e a última peça saía com frete NEGATIVO.
-     * Agora: cada peça recebe a parte dela arredondada PARA BAIXO, por unidade, sem nunca passar do que resta; os centavos que
-     * sobram vão, um por unidade, para as peças em que ainda cabem (da maior parte para a menor). Nunca sai negativo e nunca
-     * distribui mais que o frete; quando a quantidade não divide, podem ficar de fora alguns centavos (menos que a menor quantidade). */
-    var cent = vdf_custoCent_(total), resto = cent;
-    var us = chaves.map(function (k, j) {
-      var u = Math.max(0, Math.floor(Math.min(cent * pesos[j] / soma, resto) / qs[j] + 1e-9));
-      resto -= u * qs[j];
-      return u;
-    });
-    var ordem = chaves.map(function (k, j) { return j; }).sort(function (a, b) { return pesos[b] - pesos[a]; });
-    for (var volta = 0, deu = true; deu && resto > 1e-9 && volta < 10000; volta++) {
-      deu = false;
-      ordem.forEach(function (j) { if (qs[j] <= resto + 1e-9) { us[j]++; resto -= qs[j]; deu = true; } });
-    }
-    chaves.forEach(function (k, j) { porPeca[k].cots.forEach(function (c) { c.freteV = us[j] / 100; c.freteRateado = true; }); });
+    // rateio em vdf_custoRatear_ (revisão de 01/12/2026: nunca negativo, nunca mais que o frete). O pedido ganha um código
+    // (marca "· 🚚 PEDIDO <id> R$ <frete>") para a autorização poder REDIVIDIR o frete se só parte das peças for autorizada.
+    var cent = vdf_custoCent_(total), us = vdf_custoRatear_(cent, pesos, qs);
+    var gid; do { gid = 'F' + Math.floor(Math.random() * 1679616).toString(36).toUpperCase(); } while (idsUsados[gid]);
+    idsUsados[gid] = 1;
+    chaves.forEach(function (k, j) { porPeca[k].cots.forEach(function (c) { c.freteV = us[j] / 100; c.freteRateado = true; c.freteGrupo = { id: gid, total: cent / 100 }; }); });
   });
   cots.forEach(function (c) {
     if (!c.peca || c.kit) return;
     var fr = c.freteV || 0, im = c.impV || 0;
-    if (!(fr > 0) && !(im > 0)) return;
+    if (!(fr > 0) && !(im > 0) && !c.freteGrupo) return;
     if (isNaN(c.valor) || !(c.valor > 0)) return;   // a falta do valor da peça já foi apontada
     c.custo = { peca: Math.round(c.valor * 100) / 100, frete: fr, imp: im };
+    if (c.freteGrupo) c.custo.grupo = c.freteGrupo;   // parte zero também leva a marca: a redivisão na autorização precisa achar a peça
     c.valor = (vdf_custoCent_(c.custo.peca) + vdf_custoCent_(fr) + vdf_custoCent_(im)) / 100;
   });
   return faltas;
@@ -1749,10 +1765,15 @@ function vdf_salvarCotacaoBase_(token, p) {
       r.freteV = vdf_custoCampo_(c.frete); r.impV = vdf_custoCampo_(c.impostos);
       if (isNaN(r.freteV)) { faltas.push(rot + ': frete inválido — só o valor em reais (ou deixe vazio)'); r.freteV = 0; }
       if (isNaN(r.impV)) { faltas.push(rot + ': impostos inválidos — só o valor em reais (ou deixe vazio)'); r.impV = 0; }
+      // c.custoDe = 'todas': o comprador digitou o frete e os impostos das N peças juntas — o servidor divide pela quantidade
+      if (peca && String(c.custoDe || '') === 'todas') { r.freteV = vdf_custoPorUnidade_(r.freteV, peca.qtd, true); r.impV = vdf_custoPorUnidade_(r.impV, peca.qtd, true); }
     }
     return r;
   });
-  if (custoDet) faltas = faltas.concat(vdf_custoFechar_(cots, p.fretes, foNome));
+  if (custoDet) {
+    var idsFrete = {}; try { vd_cotacoesDaDescricao_(card.desc, an.pecas).cotacoes.forEach(function (q) { if (q.custo && q.custo.grupo) idsFrete[q.custo.grupo.id] = 1; }); } catch (e) {}
+    faltas = faltas.concat(vdf_custoFechar_(cots, p.fretes, foNome, idsFrete));
+  }
   // revisão de 01/12/2026: tela com os campos e quadro sem a chave — recusa, em vez de gravar só a peça e perder frete/impostos calado
   else if ((p.fretes || []).length || (p.cotacoes || []).some(function (c) { return c && (String(c.frete == null ? '' : c.frete).trim() || String(c.impostos == null ? '' : c.impostos).trim()); }))
     faltas.push('Frete e impostos separados ainda não estão liberados neste quadro. Apague esses campos e escreva no valor o custo total da peça.');
@@ -2078,6 +2099,12 @@ function vdf_autorizar(token, p) {
     return { ok: false, faltas: [vdf_ehParticular_(card, an) ? 'Pedido particular: quem autoriza é o consultor que fez o pedido (ou a diretoria).' : 'Só a diretoria autoriza as peças da seguradora; as peças particulares, o consultor que as lançou (sua conta: ' + me.username + ').'] };
   }
   var criador; try { criador = vd_criador_(card.id); } catch (e) { criador = ''; }
+  /* 01/12/2026 (Weslley: "não é possível recalcular automaticamente o frete, diluindo o valor na peça autorizada?"): frete do
+   * pedido de um fornecedor dividido entre várias peças — se só parte delas fica com esse fornecedor, o frete é redividido entre
+   * as autorizadas (vdf_freteRedividir_). Só muda a descrição em memória: se a autorização for recusada adiante, nada é gravado. */
+  var redFrete = null;
+  if (vdf_custoLigado_()) { try { redFrete = vdf_freteRedividir_(card, an, p, me, criador); } catch (e) { console.log('frete do pedido/redividir: ' + e); redFrete = null; } }
+  if (redFrete && redFrete.mudou) { card.desc = redFrete.desc; p.escolhas = redFrete.escolhas; }
   var porChave = {};
   an.pecas.forEach(function (x) { porChave[vd_chavePeca_(x)] = x; });
   var lidas = vd_cotacoesDaDescricao_(card.desc, an.pecas).cotacoes;
@@ -2161,6 +2188,7 @@ function vdf_autorizar(token, p) {
   }
   if (faltas.length) return { ok: false, faltas: faltas };
   var obsL = vdf_linhasObs_(p, porChave, 'autorização');
+  if (redFrete && redFrete.avisos.length) obsL.texto += redFrete.avisos.map(function (t) { return '\n🚚 ' + t; }).join('');   // vai no comentário da autorização
   var reenvio = jaEnviada && (iguaisA.length > 0 || trocadasA.length > 0);
   if (reenvio && !linhas.length && !marcadas.length && !obsL.linhas.length) {
     // mesma autorização de novo: nada muda no card; uma linha de registro, sem menção
@@ -2263,7 +2291,80 @@ function vdf_autorizar(token, p) {
   } catch (e) {}
   try { propsA.setProperty(kEnv, agora); } catch (e) {}   // daqui em diante, reenvio compara com esta autorização
   try { vd_marcar_(card); } catch (e) {}
-  return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, semAut: semAut, aguarda: aguarda, marcas: marcadas.length, lista: movido || vdf_nomeLista_(ctx, card.idList), alterada: reenvio };
+  return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, semAut: semAut, aguarda: aguarda, marcas: marcadas.length, lista: movido || vdf_nomeLista_(ctx, card.idList), alterada: reenvio, fretePedido: redFrete ? redFrete.avisos : [] };
+}
+
+/** Linha de cotação a partir de uma cotação LIDA do card (mesmo formato de vdf_descComCotacao_), com valor e custo novos. */
+function vdf_linhaCotLida_(peca, q, valor, custo) {
+  var nomeP = peca.pneu ? 'PNEU ' + String(peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(peca);
+  return nomeP + (q.tipo || q.marca ? ' - ' + [q.tipo, q.marca].filter(String).join(' ') : '') + ' - ' + vd_valorBR_(valor)
+    + (q.dias !== '' && q.dias != null ? ' - ' + q.dias + (+q.dias === 1 ? ' dia útil' : ' dias úteis') : (q.data ? ' - ' + q.data : ''))
+    + vdf_custoMarca_({ custo: custo })
+    + (q.nota ? ' - 📝 ' + q.nota : '') + (q.link ? ' - [🔗 link](' + q.link + ')' : '');
+}
+
+/**
+ * Frete do pedido (marca "· 🚚 PEDIDO <id> R$ <frete>") × autorização. Para cada pedido em que TODAS as peças já têm decisão
+ * (autorizada em algum fornecedor ou 🚫 não comprar) e as que ficaram com o fornecedor do pedido não carregam o frete inteiro,
+ * redivide o frete entre elas (valor da peça × quantidade). Devolve {mudou, desc, escolhas, avisos}:
+ *  - desc: a descrição com o bloco "COTAÇÃO … frete do pedido redividido" (REMOVIDA da linha antiga + linha nova com o total novo);
+ *  - escolhas: as do envio com o valor novo, mais as peças autorizadas antes cujo valor mudou (a autorização nova vale);
+ *  - avisos: texto para o comentário. Não redivide (e avisa) se alguma dessas peças já foi comprada ou não pode ser autorizada
+ *    por quem está autorizando. Enquanto houver peça do pedido sem decisão, espera.
+ */
+function vdf_freteRedividir_(card, an, p, me, criador) {
+  var out = { mudou: false, desc: card.desc, escolhas: (p.escolhas || []).map(function (e) { var c = {}; Object.keys(e || {}).forEach(function (k) { c[k] = e[k]; }); return c; }), avisos: [] };   // cópia: o envio original não é alterado
+  var lidas = vd_cotacoesDaDescricao_(card.desc, an.pecas).cotacoes;
+  var grupos = {}, ids = [];
+  lidas.forEach(function (q) { var g = q.custo && q.custo.grupo; if (!g || q.kit) return; if (!grupos[g.id]) { grupos[g.id] = { id: g.id, total: g.total, forn: q.fornecedor, cots: [] }; ids.push(g.id); } grupos[g.id].cots.push(q); });
+  if (!ids.length) return out;
+  var porChave = {}; an.pecas.forEach(function (x) { porChave[vd_chavePeca_(x)] = x; });
+  var final = {};
+  vd_autorizacoesDaDescricao_(card.desc, an.pecas).forEach(function (a) { final[a.chave] = { fornecedor: a.fornecedor, valor: +a.valor || 0 }; });
+  out.escolhas.forEach(function (e) { if (e && porChave[e.chave]) final[e.chave] = { fornecedor: String(e.fornecedor || '').trim().toUpperCase(), valor: vd_valorNum_(e.valor) }; });
+  var nao = {}; (p.marcas || []).forEach(function (m) { if (m && m.naoComprar) nao[m.chave] = 1; });
+  var pagos = null, L = [], porForn = {}, ordemF = [];
+  ids.forEach(function (id) {
+    var g = grupos[id];
+    var membros = g.cots.map(function (q) { return q.chave; }).filter(function (c, j, a) { return a.indexOf(c) === j && porChave[c] && !nao[c]; });
+    if (!membros.length || membros.some(function (c) { return !final[c]; })) return;   // ainda há peça do pedido sem decisão: espera
+    var esc = [];   // peças que ficaram com o fornecedor do pedido, com a cotação escolhida
+    membros.forEach(function (c) {
+      var q = g.cots.filter(function (x) { return x.chave === c && x.fornecedor === final[c].fornecedor && Math.abs(x.valor - final[c].valor) < 0.005; })[0];
+      if (q) esc.push(q);
+    });
+    if (!esc.length) return;
+    var qs = esc.map(function (q) { return vd_qtdNum_(porChave[q.chave].qtd); });
+    var us = vdf_custoRatear_(vdf_custoCent_(g.total), esc.map(function (q, j) { return (+q.custo.peca || 0) * qs[j]; }), qs);
+    var muda = esc.map(function (q, j) { return { q: q, novo: us[j] / 100 }; }).filter(function (x) { return vdf_custoCent_(x.novo) !== vdf_custoCent_(x.q.custo.frete); });
+    if (!muda.length) return;
+    var rot = 'Frete do pedido ' + g.forn + ' ' + vd_valorBR_(g.total);
+    if (pagos === null) { try { pagos = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } })); } catch (e) { pagos = []; } }
+    if (esc.some(function (q) { return pagos.some(function (nm) { return nm.indexOf(q.chave) >= 0; }); })) { out.avisos.push(rot + ': NÃO foi redividido — já há peça desse pedido comprada. Conferir o frete com o comprador.'); return; }
+    if (muda.some(function (x) { return !vdf_podeAutorizarPeca_(me, card, an, porChave[x.q.chave], criador); })) { out.avisos.push(rot + ': NÃO foi redividido — há peça desse pedido que só outra pessoa autoriza. Conferir o frete.'); return; }
+    var det = [];
+    muda.forEach(function (x) {
+      var q = x.q, peca = porChave[q.chave], nomeP = peca.pneu ? 'PNEU ' + String(peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(peca);
+      var custo = { peca: q.custo.peca, frete: x.novo, imp: q.custo.imp, grupo: { id: g.id, total: g.total } };
+      var valor = (vdf_custoCent_(custo.peca) + vdf_custoCent_(custo.frete) + vdf_custoCent_(custo.imp)) / 100;
+      L.push('REMOVIDA: ' + q.fornecedor + ' - ' + nomeP + ' - ' + vd_valorBR_(q.valor));
+      if (!porForn[q.fornecedor]) { porForn[q.fornecedor] = []; ordemF.push(q.fornecedor); }
+      porForn[q.fornecedor].push(vdf_linhaCotLida_(peca, q, valor, custo));
+      var achou = false;
+      out.escolhas.forEach(function (e) { if (e && e.chave === q.chave) { e.fornecedor = q.fornecedor; e.valor = valor; achou = true; } });
+      if (!achou) out.escolhas.push({ chave: q.chave, fornecedor: q.fornecedor, valor: valor });
+      det.push(nomeP + ' ' + vd_valorBR_(q.valor) + ' → ' + vd_valorBR_(valor));
+    });
+    out.avisos.push(rot + ' redividido entre ' + esc.length + ' peça(s) autorizada(s) com ele (as outras peças do pedido ficaram com outro fornecedor ou não serão compradas): ' + det.join('; '));
+  });
+  if (!L.length) return out;
+  var bloco = ['**COTAÇÃO ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy') + ' - frete do pedido redividido na autorização**'].concat(L);
+  ordemF.forEach(function (f) { bloco.push('**' + f + '**'); bloco = bloco.concat(porForn[f]); });
+  var div = vd_dividir_(card.desc);
+  var resto = div.temMarcador ? div.resto.replace(/\s+$/, '') : VD.MARCADOR;
+  out.desc = div.bloco.replace(/\s+$/, '') + '\n\n' + resto + '\n\n' + bloco.join('\n');
+  out.mudou = true;
+  return out;
 }
 
 /** Observações por peça ({chave, texto}) e geral do autorizador -> linhas "OBS PEÇA: texto" + "OBS GERAL: texto" e texto para o comentário. */
@@ -3419,13 +3520,24 @@ function vdf_cotacaoIndisponivel(token, p) {
     if (n && String(n.fornecedor || '').trim()) {
       var nf = foNome(n.fornecedor), nv = vd_valorNum_(n.valor), nd = String(n.dias == null ? '' : n.dias).trim(), nt = vd_tipoNorm_(n.tipo || '') || '', nm = String(n.marca || '').trim().toUpperCase();
       if (isNaN(nv) || nv <= 0) { faltas.push(nomeP + ': valor da cotação nova inválido'); return; }
+      // 01/12/2026 (Weslley: "peça substituta precisa também ter as 3 infos para lançar"): peça + frete + impostos na cotação nova
+      var nCusto = null;
+      if (vdf_custoLigado_()) {
+        var nFr = vdf_custoCampo_(n.frete), nIm = vdf_custoCampo_(n.impostos);
+        if (isNaN(nFr)) { faltas.push(nomeP + ': frete da cotação nova inválido — só o valor em reais (ou deixe vazio)'); return; }
+        if (isNaN(nIm)) { faltas.push(nomeP + ': impostos da cotação nova inválidos — só o valor em reais (ou deixe vazio)'); return; }
+        if (String(n.custoDe || '') === 'todas') { nFr = vdf_custoPorUnidade_(nFr, peca.qtd, true); nIm = vdf_custoPorUnidade_(nIm, peca.qtd, true); }
+        if (nFr > 0 || nIm > 0) { nCusto = { peca: Math.round(nv * 100) / 100, frete: nFr, imp: nIm }; nv = (vdf_custoCent_(nCusto.peca) + vdf_custoCent_(nFr) + vdf_custoCent_(nIm)) / 100; }
+      } else if (String(n.frete == null ? '' : n.frete).trim() || String(n.impostos == null ? '' : n.impostos).trim()) {
+        faltas.push(nomeP + ': frete e impostos separados ainda não estão liberados neste quadro — escreva no valor o custo total da peça'); return;
+      }
       if (nd !== '' && !/^\d+$/.test(nd)) { faltas.push(nomeP + ': prazo da cotação nova em dias úteis (número)'); return; }
       var nl = vdf_linkCot_(n.link);   // link do anúncio da cotação nova (compra online), 07/10/2026
       if (nl === null) { faltas.push(nomeP + ': link da cotação nova inválido — cole o endereço completo, começando com http (ou deixe vazio)'); return; }
       if (!novas[nf]) { novas[nf] = []; ordem.push(nf); }
-      novas[nf].push(nomeP + (nt || nm ? ' - ' + [nt, nm].filter(String).join(' ') : '') + ' - ' + vd_valorBR_(nv) + (nd !== '' ? ' - ' + nd + (nd === '1' ? ' dia útil' : ' dias úteis') : '') + (nl ? ' - [🔗 link](' + nl + ')' : ''));
-      var e2 = ev_peca_(peca); e2.fornecedor = nf; e2.valor = nv; e2.dias = nd; e2.detalhe = 'cotação nova (no lugar da indisponível)'; evs.push(e2);
-      novaTxt = nf + (nt || nm ? ' · ' + [nt, nm].filter(String).join(' ') : '') + ' · ' + vd_valorBR_(nv) + (nd !== '' ? ' · ' + nd + (nd === '1' ? ' dia útil' : ' dias úteis') : '');
+      novas[nf].push(nomeP + (nt || nm ? ' - ' + [nt, nm].filter(String).join(' ') : '') + ' - ' + vd_valorBR_(nv) + (nd !== '' ? ' - ' + nd + (nd === '1' ? ' dia útil' : ' dias úteis') : '') + vdf_custoMarca_({ custo: nCusto }) + (nl ? ' - [🔗 link](' + nl + ')' : ''));
+      var e2 = ev_peca_(peca); e2.fornecedor = nf; e2.valor = nv; e2.dias = nd; if (nCusto) e2.custo = nCusto; e2.detalhe = 'cotação nova (no lugar da indisponível)'; evs.push(e2);
+      novaTxt = nf + (nt || nm ? ' · ' + [nt, nm].filter(String).join(' ') : '') + ' · ' + vd_valorBR_(nv) + (nd !== '' ? ' · ' + nd + (nd === '1' ? ' dia útil' : ' dias úteis') : '') + (nCusto ? ' · 🧾 ' + vdf_custoTxt_(nCusto) : '');
     }
     if (!novaTxt) semNova++;
     resumo.push('- **' + nomeP + '**: ' + forn + ' ' + vd_valorBR_(valor) + ' indisponível — ' + motivo + '\n  ' + (novaTxt ? '↪️ cotação nova: **' + novaTxt + '**' : '↪️ sem cotação nova: volta para cotação'));

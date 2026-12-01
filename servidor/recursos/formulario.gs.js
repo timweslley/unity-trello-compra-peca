@@ -309,16 +309,16 @@ var VDF_LISTA_CHEGAR = 'FALTA CHEGAR';
 // FormularioServidor.gs:1185
 var VDF_RX_REMOVE = /^(REMOVIDA|INDISPON[IÍ]VEL)\s*:\s*(.+?)\s+-\s+(.+)\s+-\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)(?:\s+-\s+(.*))?\s*$/i;
 
-// FormularioServidor.gs:1242
-var VDF_RX_CUSTO = /^(.*?)\s+-\s+🧾\s*PE[ÇC]A\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*FRETE\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*IMP[A-Z.]*\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*$/i;
+// FormularioServidor.gs:1245
+var VDF_RX_CUSTO = /^(.*?)\s+-\s+🧾\s*PE[ÇC]A\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*FRETE\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*IMP[A-Z.]*\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)(?:\s*·\s*🚚\s*PEDIDO\s+([A-Z0-9]{2,10})\s+R?\$?\s*([\d.]+(?:,\d{1,2})?))?\s*$/i;
 
-// FormularioServidor.gs:1955
+// FormularioServidor.gs:1976
 var VDF_ETIQUETA_DIRETORIA = 'APROVAÇÃO DIRETORIA';
 
-// FormularioServidor.gs:1995
+// FormularioServidor.gs:2016
 var VDF_ETIQUETA_PARCIAL = 'COTAÇÃO PARCIAL';
 
-// FormularioServidor.gs:2033
+// FormularioServidor.gs:2054
 var VDF_LISTA_AUTORIZADO = 'AUTORIZADO COMPRA';
 
 // Fornecedores.gs:10
@@ -5265,36 +5265,63 @@ function vdf_tirarLinkCot_(l) {
   if (k) { r.linha = k[1]; r.kit = { id: k[2].toUpperCase(), total: vd_valorNum_(k[3]), n: +k[4] }; }
   // 01/12/2026 (Weslley, custo detalhado): "- 🧾 PEÇA R$ x + FRETE R$ y + IMP R$ z" = abertura do custo (o valor da linha é o TOTAL)
   var cd = r.linha.match(VDF_RX_CUSTO);
-  if (cd) { r.linha = cd[1]; r.custo = { peca: vd_valorNum_(cd[2]), frete: vd_valorNum_(cd[3]), imp: vd_valorNum_(cd[4]) }; }
+  if (cd) {
+    r.linha = cd[1]; r.custo = { peca: vd_valorNum_(cd[2]), frete: vd_valorNum_(cd[3]), imp: vd_valorNum_(cd[4]) };
+    if (cd[5]) r.custo.grupo = { id: cd[5].toUpperCase(), total: vd_valorNum_(cd[6]) };   // frete do pedido de um fornecedor, dividido entre as peças
+  }
   return r;
 }
 
-// FormularioServidor.gs:1243
+// FormularioServidor.gs:1246
 function vdf_custoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_CUSTO_DET', 'NAO') === 'SIM'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:1244
+// FormularioServidor.gs:1247
 function vdf_custoCent_(v) { return Math.round((+v || 0) * 100); }
 
-// FormularioServidor.gs:1246
+// FormularioServidor.gs:1249
 function vdf_custoMarca_(c) {
-  return c && c.custo ? ' - 🧾 PEÇA ' + vd_valorBR_(c.custo.peca) + ' + FRETE ' + vd_valorBR_(c.custo.frete) + ' + IMP ' + vd_valorBR_(c.custo.imp) : '';
+  return c && c.custo ? ' - 🧾 PEÇA ' + vd_valorBR_(c.custo.peca) + ' + FRETE ' + vd_valorBR_(c.custo.frete) + ' + IMP ' + vd_valorBR_(c.custo.imp)
+    + (c.custo.grupo ? ' · 🚚 PEDIDO ' + c.custo.grupo.id + ' ' + vd_valorBR_(c.custo.grupo.total) : '') : '';
 }
 
-// FormularioServidor.gs:1250
+// FormularioServidor.gs:1256
+function vdf_custoRatear_(cent, pesos, qs) {
+  var soma = pesos.reduce(function (a, b) { return a + b; }, 0) || 1, resto = cent;
+  var us = pesos.map(function (w, j) {
+    var u = Math.max(0, Math.floor(Math.min(cent * w / soma, resto) / qs[j] + 1e-9));
+    resto -= u * qs[j];
+    return u;
+  });
+  var ordem = pesos.map(function (w, j) { return j; }).sort(function (a, b) { return pesos[b] - pesos[a]; });
+  for (var volta = 0, deu = true; deu && resto > 1e-9 && volta < 10000; volta++) {
+    deu = false;
+    ordem.forEach(function (j) { if (qs[j] <= resto + 1e-9) { us[j]++; resto -= qs[j]; deu = true; } });
+  }
+  return us;
+}
+
+// FormularioServidor.gs:1271
+function vdf_custoPorUnidade_(v, qtd, deTodas) {
+  if (!deTodas || isNaN(v) || !(v > 0)) return v;
+  var q = vd_qtdNum_(qtd);
+  return q === 1 ? v : Math.round(v * 100 / q) / 100;
+}
+
+// FormularioServidor.gs:1277
 function vdf_custoTxt_(custo) {
   return custo ? 'peça ' + vd_valorBR_(custo.peca) + ' + frete ' + vd_valorBR_(custo.frete) + ' + imp. ' + vd_valorBR_(custo.imp) : '';
 }
 
-// FormularioServidor.gs:1254
+// FormularioServidor.gs:1281
 function vdf_custoCampo_(v) {
   if (v == null || String(v).trim() === '') return 0;
   var n = vd_valorNum_(v);
   return isNaN(n) || n < 0 ? NaN : Math.round(n * 100) / 100;
 }
 
-// FormularioServidor.gs:1263
-function vdf_custoFechar_(cots, fretes, foNome) {
-  var faltas = [];
+// FormularioServidor.gs:1290
+function vdf_custoFechar_(cots, fretes, foNome, idsUsados) {
+  var faltas = []; idsUsados = idsUsados || {};
   (fretes || []).forEach(function (f, i) {
     var forn = foNome(f && f.fornecedor), total = vdf_custoCampo_(f && f.valor), rot = 'frete por fornecedor ' + (i + 1) + (forn ? ' (' + forn + ')' : '');
     if (!forn) { faltas.push(rot + ': falta o fornecedor'); return; }
@@ -5315,42 +5342,31 @@ function vdf_custoFechar_(cots, fretes, foNome) {
     alvo.forEach(function (c) { var k = vd_chavePeca_(c.peca); if (!porPeca[k]) { porPeca[k] = { peca: c.peca, menor: c.valor, cots: [] }; chaves.push(k); } porPeca[k].cots.push(c); if (c.valor < porPeca[k].menor) porPeca[k].menor = c.valor; });
     var qs = chaves.map(function (k) { return vd_qtdNum_(porPeca[k].peca.qtd); });
     var pesos = chaves.map(function (k, j) { return porPeca[k].menor * qs[j]; });
-    var soma = pesos.reduce(function (a, b) { return a + b; }, 0) || 1;
-    /* revisão de 01/12/2026 (GPT/Gemini): a conta antiga arredondava cada parte para o centavo mais próximo e deixava "o resto"
-     * para a última peça — com parte pequena ou quantidade > 1 a soma passava do frete e a última peça saía com frete NEGATIVO.
-     * Agora: cada peça recebe a parte dela arredondada PARA BAIXO, por unidade, sem nunca passar do que resta; os centavos que
-     * sobram vão, um por unidade, para as peças em que ainda cabem (da maior parte para a menor). Nunca sai negativo e nunca
-     * distribui mais que o frete; quando a quantidade não divide, podem ficar de fora alguns centavos (menos que a menor quantidade). */
-    var cent = vdf_custoCent_(total), resto = cent;
-    var us = chaves.map(function (k, j) {
-      var u = Math.max(0, Math.floor(Math.min(cent * pesos[j] / soma, resto) / qs[j] + 1e-9));
-      resto -= u * qs[j];
-      return u;
-    });
-    var ordem = chaves.map(function (k, j) { return j; }).sort(function (a, b) { return pesos[b] - pesos[a]; });
-    for (var volta = 0, deu = true; deu && resto > 1e-9 && volta < 10000; volta++) {
-      deu = false;
-      ordem.forEach(function (j) { if (qs[j] <= resto + 1e-9) { us[j]++; resto -= qs[j]; deu = true; } });
-    }
-    chaves.forEach(function (k, j) { porPeca[k].cots.forEach(function (c) { c.freteV = us[j] / 100; c.freteRateado = true; }); });
+    // rateio em vdf_custoRatear_ (revisão de 01/12/2026: nunca negativo, nunca mais que o frete). O pedido ganha um código
+    // (marca "· 🚚 PEDIDO <id> R$ <frete>") para a autorização poder REDIVIDIR o frete se só parte das peças for autorizada.
+    var cent = vdf_custoCent_(total), us = vdf_custoRatear_(cent, pesos, qs);
+    var gid; do { gid = 'F' + Math.floor(Math.random() * 1679616).toString(36).toUpperCase(); } while (idsUsados[gid]);
+    idsUsados[gid] = 1;
+    chaves.forEach(function (k, j) { porPeca[k].cots.forEach(function (c) { c.freteV = us[j] / 100; c.freteRateado = true; c.freteGrupo = { id: gid, total: cent / 100 }; }); });
   });
   cots.forEach(function (c) {
     if (!c.peca || c.kit) return;
     var fr = c.freteV || 0, im = c.impV || 0;
-    if (!(fr > 0) && !(im > 0)) return;
+    if (!(fr > 0) && !(im > 0) && !c.freteGrupo) return;
     if (isNaN(c.valor) || !(c.valor > 0)) return;   // a falta do valor da peça já foi apontada
     c.custo = { peca: Math.round(c.valor * 100) / 100, frete: fr, imp: im };
+    if (c.freteGrupo) c.custo.grupo = c.freteGrupo;   // parte zero também leva a marca: a redivisão na autorização precisa achar a peça
     c.valor = (vdf_custoCent_(c.custo.peca) + vdf_custoCent_(fr) + vdf_custoCent_(im)) / 100;
   });
   return faltas;
 }
 
-// FormularioServidor.gs:1315
+// FormularioServidor.gs:1331
 function vdf_notaCot_(s) {
   return String(s || '').replace(/\s*\n\s*/g, ' ').replace(/https?:\/\/\S+/gi, '').replace(/\*\*|__|\[|\]/g, '').replace(/📝/g, '').replace(/\s{2,}/g, ' ').trim().slice(0, 200);
 }
 
-// FormularioServidor.gs:1319
+// FormularioServidor.gs:1335
 function vd_cotacoesDaDescricao_(desc, pecas) {
   var out = { cotacoes: [], nt: [], obs: [], semCot: [] };
   var resto = vd_dividir_(desc).resto;
@@ -5446,14 +5462,14 @@ function vd_cotacoesDaDescricao_(desc, pecas) {
   return out;
 }
 
-// FormularioServidor.gs:1414
+// FormularioServidor.gs:1430
 function vdf_nomeLista_(ctx, id) {
   var n = '';
   Object.keys(ctx.listas).forEach(function (k) { if (ctx.listas[k] === id) n = k; });
   return n;
 }
 
-// FormularioServidor.gs:1420
+// FormularioServidor.gs:1436
 function vdf_moverPara_(card, ctx, nomeLista, token, usuario) {
   var id = ctx.listas[nomeLista];
   if (!id) return '';
@@ -5469,7 +5485,7 @@ function vdf_moverPara_(card, ctx, nomeLista, token, usuario) {
   return nomeLista;
 }
 
-// FormularioServidor.gs:1436
+// FormularioServidor.gs:1452
 function vdf_linkComprador_(card, ctx, token, anexos) {
   try {
     var ans = anexos || vd_api_('/cards/' + card.id + '/attachments', { query: { fields: 'name,url' } });
@@ -5478,7 +5494,7 @@ function vdf_linkComprador_(card, ctx, token, anexos) {
   } catch (e) {}
 }
 
-// FormularioServidor.gs:1454
+// FormularioServidor.gs:1470
 function vdf_salvarCotacao(token, p) {
   var cods = (p && p.codigos) || [];
   if (!cods.length) return vdf_salvarCotacaoBase_(token, p);
@@ -5501,10 +5517,10 @@ function vdf_salvarCotacao(token, p) {
   return r;
 }
 
-// FormularioServidor.gs:1483
+// FormularioServidor.gs:1499
 function vdf_autCorrigirLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_AUT_CORRIGIR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:1484
+// FormularioServidor.gs:1500
 function vdf_corrigirPeca(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -5552,7 +5568,7 @@ function vdf_corrigirPeca(token, p) {
   return { ok: true, nome: card.name, url: card.shortUrl, txt: txt };
 }
 
-// FormularioServidor.gs:1532
+// FormularioServidor.gs:1548
 function vdf_trocarDescricaoCard_(token, me, card, an, peca, descNova) {
   var chaves = vdf_chavesPecas_(an.pecas), chaveAnt = vd_chavePeca_(peca);
   var div = vd_dividir_(card.desc), bloco = div.bloco, resto = div.temMarcador ? div.resto : VD.MARCADOR;
@@ -5592,13 +5608,13 @@ function vdf_trocarDescricaoCard_(token, me, card, an, peca, descNova) {
   return { ok: true, chave: vd_chavePeca_(nova) };
 }
 
-// FormularioServidor.gs:1572
+// FormularioServidor.gs:1588
 function vdf_codigoLimpo_(s) {
   var c = String(s || '').replace(/\s+/g, '').toUpperCase();
   return /^[A-Z0-9][A-Z0-9.\-\/]{3,39}$/.test(c) && /\d/.test(c) ? c : '';
 }
 
-// FormularioServidor.gs:1577
+// FormularioServidor.gs:1593
 function vdf_validarCodigos_(lista, card, an) {
   var faltas = [], trocas = [];
   var porChave = {}; an.pecas.forEach(function (x) { porChave[vd_chavePeca_(x)] = x; });
@@ -5624,7 +5640,7 @@ function vdf_validarCodigos_(lista, card, an) {
   return { faltas: faltas, trocas: trocas };
 }
 
-// FormularioServidor.gs:1602
+// FormularioServidor.gs:1618
 function vdf_trocarCodigosCard_(token, me, shortLink, trocas) {
   if (!trocas || !trocas.length) return { n: 0, txt: [] };
   var card = vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,shortLink,shortUrl,idList' } });
@@ -5679,7 +5695,7 @@ function vdf_trocarCodigosCard_(token, me, shortLink, trocas) {
   return { n: feitas.length, txt: txt };
 }
 
-// FormularioServidor.gs:1662
+// FormularioServidor.gs:1678
 function vdf_kitRateio_(total, pecas) {
   var qs = pecas.map(function (p) { return vd_qtdNum_(p.qtd); });
   var orc = pecas.map(function (p) { var v = vd_valorNum_(vd_valorOrcTxt_(p.valorOrc)); return isNaN(v) ? 0 : v; });
@@ -5696,7 +5712,7 @@ function vdf_kitRateio_(total, pecas) {
   return { unit: unit, criterio: porOrc ? 'orçamento' : 'partes iguais' };
 }
 
-// FormularioServidor.gs:1677
+// FormularioServidor.gs:1693
 function vdf_kitExpandir_(k, porChave, foNome, auts, idsUsados, i) {
   var faltas = [], rot = 'kit ' + (i + 1);
   var chaves = (k && k.chaves || []).filter(function (c, j, a) { return c && a.indexOf(c) === j; });
@@ -5723,7 +5739,7 @@ function vdf_kitExpandir_(k, porChave, foNome, auts, idsUsados, i) {
   }) };
 }
 
-// FormularioServidor.gs:1704
+// FormularioServidor.gs:1720
 function vdf_kitConferirAutorizacao_(escolhas, lidas, autsAntes, porChave, naoComprar) {
   var kitDe = function (ch, forn, valor) { var q = lidas.filter(function (x) { return x.chave === ch && x.fornecedor === forn && Math.abs(x.valor - valor) < 0.005; })[0]; return q && q.kit ? q.kit.id : ''; };
   var final = {};
@@ -5743,7 +5759,7 @@ function vdf_kitConferirAutorizacao_(escolhas, lidas, autsAntes, porChave, naoCo
   return faltas;
 }
 
-// FormularioServidor.gs:1723
+// FormularioServidor.gs:1739
 function vdf_salvarCotacaoBase_(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -5773,10 +5789,15 @@ function vdf_salvarCotacaoBase_(token, p) {
       r.freteV = vdf_custoCampo_(c.frete); r.impV = vdf_custoCampo_(c.impostos);
       if (isNaN(r.freteV)) { faltas.push(rot + ': frete inválido — só o valor em reais (ou deixe vazio)'); r.freteV = 0; }
       if (isNaN(r.impV)) { faltas.push(rot + ': impostos inválidos — só o valor em reais (ou deixe vazio)'); r.impV = 0; }
+      // c.custoDe = 'todas': o comprador digitou o frete e os impostos das N peças juntas — o servidor divide pela quantidade
+      if (peca && String(c.custoDe || '') === 'todas') { r.freteV = vdf_custoPorUnidade_(r.freteV, peca.qtd, true); r.impV = vdf_custoPorUnidade_(r.impV, peca.qtd, true); }
     }
     return r;
   });
-  if (custoDet) faltas = faltas.concat(vdf_custoFechar_(cots, p.fretes, foNome));
+  if (custoDet) {
+    var idsFrete = {}; try { vd_cotacoesDaDescricao_(card.desc, an.pecas).cotacoes.forEach(function (q) { if (q.custo && q.custo.grupo) idsFrete[q.custo.grupo.id] = 1; }); } catch (e) {}
+    faltas = faltas.concat(vdf_custoFechar_(cots, p.fretes, foNome, idsFrete));
+  }
   // revisão de 01/12/2026: tela com os campos e quadro sem a chave — recusa, em vez de gravar só a peça e perder frete/impostos calado
   else if ((p.fretes || []).length || (p.cotacoes || []).some(function (c) { return c && (String(c.frete == null ? '' : c.frete).trim() || String(c.impostos == null ? '' : c.impostos).trim()); }))
     faltas.push('Frete e impostos separados ainda não estão liberados neste quadro. Apague esses campos e escreva no valor o custo total da peça.');
@@ -5932,7 +5953,7 @@ function vdf_salvarCotacaoBase_(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, lista: movido || vdf_nomeLista_(ctx, card.idList), n: cots.length, obs: obs.length, faltam: cob.faltam, semCot: cob.semCot.length, anexos: axCot.anexados.length, repetidos: axCot.repetidos };
 }
 
-// FormularioServidor.gs:1912
+// FormularioServidor.gs:1933
 function vdf_descComCotacao_(card, an, me, cots, nt, obs, semCot, rem) {
   var agora = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy');
   var ordem = [], grupos = {};
@@ -5957,7 +5978,7 @@ function vdf_descComCotacao_(card, an, me, cots, nt, obs, semCot, rem) {
   return div.bloco.replace(/\s+$/, '') + '\n\n' + resto + '\n\n' + L.join('\n');
 }
 
-// FormularioServidor.gs:1937
+// FormularioServidor.gs:1958
 function vdf_coberturaCotacao_(desc, pecas) {
   var lidas = vd_cotacoesDaDescricao_(desc, pecas);
   var faltam = [], sem = [];
@@ -5970,14 +5991,14 @@ function vdf_coberturaCotacao_(desc, pecas) {
   return { faltam: faltam, semCot: sem };
 }
 
-// FormularioServidor.gs:1956
+// FormularioServidor.gs:1977
 function vdf_naDiretoria_(card) {
   var ls = card && card.labels;
   if (!ls && card && card.id) { try { ls = vd_api_('/cards/' + card.id + '/labels', { query: { fields: 'name' } }) || []; } catch (e) { ls = []; } card.labels = ls; }   // guarda: não busca de novo a cada peça
   return (ls || []).some(function (l) { return String(l.name || '').toUpperCase() === VDF_ETIQUETA_DIRETORIA; });
 }
 
-// FormularioServidor.gs:1961
+// FormularioServidor.gs:1982
 function vdf_etiquetaDiretoria_(card, por, token) {
   var id = pz_labelId_(card.idBoard || vd_board_(), VDF_ETIQUETA_DIRETORIA, 'purple');
   var tem = (card.labels || []).some(function (l) { return l.id === id || String(l.name || '').toUpperCase() === VDF_ETIQUETA_DIRETORIA; });
@@ -5985,12 +6006,12 @@ function vdf_etiquetaDiretoria_(card, por, token) {
   if (!por && tem) { vd_api_('/cards/' + card.id + '/idLabels/' + id, { method: 'delete' }, token); card.labels = (card.labels || []).filter(function (l) { return l.id !== id && String(l.name || '').toUpperCase() !== VDF_ETIQUETA_DIRETORIA; }); }
 }
 
-// FormularioServidor.gs:1968
+// FormularioServidor.gs:1989
 function vdf_podeEnviarDiretoria_(me, card, an, lista) {
   return lista === VDF_LISTA_FINALIZADA && !!me && (vdf_podeComprar_(me) || vdf_podeAutorizar_(me, card, an));
 }
 
-// FormularioServidor.gs:1972
+// FormularioServidor.gs:1993
 function vdf_enviarDiretoria(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6014,7 +6035,7 @@ function vdf_enviarDiretoria(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, lista: movido || VDF_LISTA_PENDENTE };
 }
 
-// FormularioServidor.gs:1997
+// FormularioServidor.gs:2018
 function vdf_etiquetaParcial_(card, por, token) {
   var id = pz_labelId_(card.idBoard, VDF_ETIQUETA_PARCIAL, 'orange');
   var tem = (card.labels || []).some(function (l) { return l.id === id; });
@@ -6022,7 +6043,7 @@ function vdf_etiquetaParcial_(card, por, token) {
   if (!por && tem) vd_api_('/cards/' + card.id + '/idLabels/' + id, { method: 'delete' }, token);
 }
 
-// FormularioServidor.gs:2010
+// FormularioServidor.gs:2031
 function vd_autorizacoesDaDescricao_(desc, pecas) {
   var resto = vd_dividir_(desc).resto;
   if (!resto) return [];
@@ -6046,16 +6067,16 @@ function vd_autorizacoesDaDescricao_(desc, pecas) {
   return Object.keys(porChave).map(function (k) { return porChave[k]; });
 }
 
-// FormularioServidor.gs:2038
+// FormularioServidor.gs:2059
 function vdf_mencao_(us) {
   if (vd_prop_('MENCAO_FLUXO', 'NAO') === 'NAO') return '';
   return (us || []).filter(function (u, i, a) { return u && a.indexOf(u) === i; }).map(function (u) { return '@' + u + ' '; }).join('');
 }
 
-// FormularioServidor.gs:2045
+// FormularioServidor.gs:2066
 function vdf_ncConsultorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_NC_CONSULTOR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2051
+// FormularioServidor.gs:2072
 function vdf_arquivarRecusado_(card, an, naos, me, token) {
   if (!vdf_ncConsultorLigada_()) return false;
   if (!vdf_ehParticular_(card, an) || an.dados.tipo === 'RETORNO' || /\bRETORNO\b/i.test(card.name || '')) return false;
@@ -6070,7 +6091,7 @@ function vdf_arquivarRecusado_(card, an, naos, me, token) {
   return true;
 }
 
-// FormularioServidor.gs:2070
+// FormularioServidor.gs:2091
 function vdf_autorizar(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6082,6 +6103,12 @@ function vdf_autorizar(token, p) {
     return { ok: false, faltas: [vdf_ehParticular_(card, an) ? 'Pedido particular: quem autoriza é o consultor que fez o pedido (ou a diretoria).' : 'Só a diretoria autoriza as peças da seguradora; as peças particulares, o consultor que as lançou (sua conta: ' + me.username + ').'] };
   }
   var criador; try { criador = vd_criador_(card.id); } catch (e) { criador = ''; }
+  /* 01/12/2026 (Weslley: "não é possível recalcular automaticamente o frete, diluindo o valor na peça autorizada?"): frete do
+   * pedido de um fornecedor dividido entre várias peças — se só parte delas fica com esse fornecedor, o frete é redividido entre
+   * as autorizadas (vdf_freteRedividir_). Só muda a descrição em memória: se a autorização for recusada adiante, nada é gravado. */
+  var redFrete = null;
+  if (vdf_custoLigado_()) { try { redFrete = vdf_freteRedividir_(card, an, p, me, criador); } catch (e) { console.log('frete do pedido/redividir: ' + e); redFrete = null; } }
+  if (redFrete && redFrete.mudou) { card.desc = redFrete.desc; p.escolhas = redFrete.escolhas; }
   var porChave = {};
   an.pecas.forEach(function (x) { porChave[vd_chavePeca_(x)] = x; });
   var lidas = vd_cotacoesDaDescricao_(card.desc, an.pecas).cotacoes;
@@ -6165,6 +6192,7 @@ function vdf_autorizar(token, p) {
   }
   if (faltas.length) return { ok: false, faltas: faltas };
   var obsL = vdf_linhasObs_(p, porChave, 'autorização');
+  if (redFrete && redFrete.avisos.length) obsL.texto += redFrete.avisos.map(function (t) { return '\n🚚 ' + t; }).join('');   // vai no comentário da autorização
   var reenvio = jaEnviada && (iguaisA.length > 0 || trocadasA.length > 0);
   if (reenvio && !linhas.length && !marcadas.length && !obsL.linhas.length) {
     // mesma autorização de novo: nada muda no card; uma linha de registro, sem menção
@@ -6267,10 +6295,75 @@ function vdf_autorizar(token, p) {
   } catch (e) {}
   try { propsA.setProperty(kEnv, agora); } catch (e) {}   // daqui em diante, reenvio compara com esta autorização
   try { vd_marcar_(card); } catch (e) {}
-  return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, semAut: semAut, aguarda: aguarda, marcas: marcadas.length, lista: movido || vdf_nomeLista_(ctx, card.idList), alterada: reenvio };
+  return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, semAut: semAut, aguarda: aguarda, marcas: marcadas.length, lista: movido || vdf_nomeLista_(ctx, card.idList), alterada: reenvio, fretePedido: redFrete ? redFrete.avisos : [] };
 }
 
-// FormularioServidor.gs:2270
+// FormularioServidor.gs:2298
+function vdf_linhaCotLida_(peca, q, valor, custo) {
+  var nomeP = peca.pneu ? 'PNEU ' + String(peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(peca);
+  return nomeP + (q.tipo || q.marca ? ' - ' + [q.tipo, q.marca].filter(String).join(' ') : '') + ' - ' + vd_valorBR_(valor)
+    + (q.dias !== '' && q.dias != null ? ' - ' + q.dias + (+q.dias === 1 ? ' dia útil' : ' dias úteis') : (q.data ? ' - ' + q.data : ''))
+    + vdf_custoMarca_({ custo: custo })
+    + (q.nota ? ' - 📝 ' + q.nota : '') + (q.link ? ' - [🔗 link](' + q.link + ')' : '');
+}
+
+// FormularioServidor.gs:2315
+function vdf_freteRedividir_(card, an, p, me, criador) {
+  var out = { mudou: false, desc: card.desc, escolhas: (p.escolhas || []).map(function (e) { var c = {}; Object.keys(e || {}).forEach(function (k) { c[k] = e[k]; }); return c; }), avisos: [] };   // cópia: o envio original não é alterado
+  var lidas = vd_cotacoesDaDescricao_(card.desc, an.pecas).cotacoes;
+  var grupos = {}, ids = [];
+  lidas.forEach(function (q) { var g = q.custo && q.custo.grupo; if (!g || q.kit) return; if (!grupos[g.id]) { grupos[g.id] = { id: g.id, total: g.total, forn: q.fornecedor, cots: [] }; ids.push(g.id); } grupos[g.id].cots.push(q); });
+  if (!ids.length) return out;
+  var porChave = {}; an.pecas.forEach(function (x) { porChave[vd_chavePeca_(x)] = x; });
+  var final = {};
+  vd_autorizacoesDaDescricao_(card.desc, an.pecas).forEach(function (a) { final[a.chave] = { fornecedor: a.fornecedor, valor: +a.valor || 0 }; });
+  out.escolhas.forEach(function (e) { if (e && porChave[e.chave]) final[e.chave] = { fornecedor: String(e.fornecedor || '').trim().toUpperCase(), valor: vd_valorNum_(e.valor) }; });
+  var nao = {}; (p.marcas || []).forEach(function (m) { if (m && m.naoComprar) nao[m.chave] = 1; });
+  var pagos = null, L = [], porForn = {}, ordemF = [];
+  ids.forEach(function (id) {
+    var g = grupos[id];
+    var membros = g.cots.map(function (q) { return q.chave; }).filter(function (c, j, a) { return a.indexOf(c) === j && porChave[c] && !nao[c]; });
+    if (!membros.length || membros.some(function (c) { return !final[c]; })) return;   // ainda há peça do pedido sem decisão: espera
+    var esc = [];   // peças que ficaram com o fornecedor do pedido, com a cotação escolhida
+    membros.forEach(function (c) {
+      var q = g.cots.filter(function (x) { return x.chave === c && x.fornecedor === final[c].fornecedor && Math.abs(x.valor - final[c].valor) < 0.005; })[0];
+      if (q) esc.push(q);
+    });
+    if (!esc.length) return;
+    var qs = esc.map(function (q) { return vd_qtdNum_(porChave[q.chave].qtd); });
+    var us = vdf_custoRatear_(vdf_custoCent_(g.total), esc.map(function (q, j) { return (+q.custo.peca || 0) * qs[j]; }), qs);
+    var muda = esc.map(function (q, j) { return { q: q, novo: us[j] / 100 }; }).filter(function (x) { return vdf_custoCent_(x.novo) !== vdf_custoCent_(x.q.custo.frete); });
+    if (!muda.length) return;
+    var rot = 'Frete do pedido ' + g.forn + ' ' + vd_valorBR_(g.total);
+    if (pagos === null) { try { pagos = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } })); } catch (e) { pagos = []; } }
+    if (esc.some(function (q) { return pagos.some(function (nm) { return nm.indexOf(q.chave) >= 0; }); })) { out.avisos.push(rot + ': NÃO foi redividido — já há peça desse pedido comprada. Conferir o frete com o comprador.'); return; }
+    if (muda.some(function (x) { return !vdf_podeAutorizarPeca_(me, card, an, porChave[x.q.chave], criador); })) { out.avisos.push(rot + ': NÃO foi redividido — há peça desse pedido que só outra pessoa autoriza. Conferir o frete.'); return; }
+    var det = [];
+    muda.forEach(function (x) {
+      var q = x.q, peca = porChave[q.chave], nomeP = peca.pneu ? 'PNEU ' + String(peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(peca);
+      var custo = { peca: q.custo.peca, frete: x.novo, imp: q.custo.imp, grupo: { id: g.id, total: g.total } };
+      var valor = (vdf_custoCent_(custo.peca) + vdf_custoCent_(custo.frete) + vdf_custoCent_(custo.imp)) / 100;
+      L.push('REMOVIDA: ' + q.fornecedor + ' - ' + nomeP + ' - ' + vd_valorBR_(q.valor));
+      if (!porForn[q.fornecedor]) { porForn[q.fornecedor] = []; ordemF.push(q.fornecedor); }
+      porForn[q.fornecedor].push(vdf_linhaCotLida_(peca, q, valor, custo));
+      var achou = false;
+      out.escolhas.forEach(function (e) { if (e && e.chave === q.chave) { e.fornecedor = q.fornecedor; e.valor = valor; achou = true; } });
+      if (!achou) out.escolhas.push({ chave: q.chave, fornecedor: q.fornecedor, valor: valor });
+      det.push(nomeP + ' ' + vd_valorBR_(q.valor) + ' → ' + vd_valorBR_(valor));
+    });
+    out.avisos.push(rot + ' redividido entre ' + esc.length + ' peça(s) autorizada(s) com ele (as outras peças do pedido ficaram com outro fornecedor ou não serão compradas): ' + det.join('; '));
+  });
+  if (!L.length) return out;
+  var bloco = ['**COTAÇÃO ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy') + ' - frete do pedido redividido na autorização**'].concat(L);
+  ordemF.forEach(function (f) { bloco.push('**' + f + '**'); bloco = bloco.concat(porForn[f]); });
+  var div = vd_dividir_(card.desc);
+  var resto = div.temMarcador ? div.resto.replace(/\s+$/, '') : VD.MARCADOR;
+  out.desc = div.bloco.replace(/\s+$/, '') + '\n\n' + resto + '\n\n' + bloco.join('\n');
+  out.mudou = true;
+  return out;
+}
+
+// FormularioServidor.gs:2371
 function vdf_linhasObs_(p, porChave, rotulo) {
   var linhas = [], txt = [];
   (p.obs || []).forEach(function (o) {
@@ -6285,7 +6378,7 @@ function vdf_linhasObs_(p, porChave, rotulo) {
   return { linhas: linhas, n: linhas.length, texto: txt.length ? '\n📝 ' + txt.map(function (t) { return t.replace(/^- /, ''); }).join(' · ') : '' };
 }
 
-// FormularioServidor.gs:2290
+// FormularioServidor.gs:2391
 function vdf_devolverCotacao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6326,7 +6419,7 @@ function vdf_devolverCotacao(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: obsL.n, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// FormularioServidor.gs:2331
+// FormularioServidor.gs:2432
 function vd_ultimaDevolucao_(desc) {
   var resto = vd_dividir_(desc).resto || '', dev = null;
   resto.split('\n').forEach(function (raw) {
@@ -6338,7 +6431,7 @@ function vd_ultimaDevolucao_(desc) {
   return dev;
 }
 
-// FormularioServidor.gs:2346
+// FormularioServidor.gs:2447
 function vd_obsAutorizacoes_(desc) {
   var resto = vd_dividir_(desc).resto || '', out = [], atual = null;
   resto.split('\n').forEach(function (raw) {
@@ -6353,7 +6446,7 @@ function vd_obsAutorizacoes_(desc) {
   return out;
 }
 
-// FormularioServidor.gs:2364
+// FormularioServidor.gs:2465
 function vdf_marcarOrdemAutorizada(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6374,7 +6467,7 @@ function vdf_marcarOrdemAutorizada(token, p) {
   return { ok: true, nome: card.name, url: card.shortUrl };
 }
 
-// FormularioServidor.gs:2388
+// FormularioServidor.gs:2489
 function vdf_avisarSolicitante(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6401,7 +6494,7 @@ function vdf_avisarSolicitante(token, p) {
   return { ok: true, nome: card.name, url: card.shortUrl, quem: quem };
 }
 
-// FormularioServidor.gs:2418
+// FormularioServidor.gs:2519
 function vdf_salvarCompra(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6587,7 +6680,7 @@ function vdf_salvarCompra(token, p) {
   return { ok: true, parcial: parcial, url: card.shortUrl, nome: card.name, pagas: n, pendentes: pendentes, foraAut: foraAut, anexos: axC.anexados, repetidos: axC.repetidos, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// FormularioServidor.gs:2609
+// FormularioServidor.gs:2710
 function vdf_anexarCompra_(card, arqs, token, tipoAx) {   // tipoAx: AX.COMPRA (padrão) ou AX.COT (23/10/2026, anexos da cotação)
   var out = { anexados: [], repetidos: [] };
   if (!arqs || !arqs.length) return out;
@@ -6615,7 +6708,7 @@ function vdf_anexarCompra_(card, arqs, token, tipoAx) {   // tipoAx: AX.COMPRA (
   return out;
 }
 
-// FormularioServidor.gs:2635
+// FormularioServidor.gs:2736
 function vdf_txtAnexosCompra_(ax) {
   var t = '';
   if (ax.anexados.length) t += '\n📎 Negociação/pagamento: ' + ax.anexados.join(' · ');
@@ -6623,7 +6716,7 @@ function vdf_txtAnexosCompra_(ax) {
   return t;
 }
 
-// FormularioServidor.gs:2644
+// FormularioServidor.gs:2745
 function vd_pecasSemCotacao_(card) {
   var desc = card.desc || '', an = vd_analisar_(desc, card.name || '');
   var cot = { cotacoes: [], semCot: [] }, auts = [], compras = [];
@@ -6640,7 +6733,7 @@ function vd_pecasSemCotacao_(card) {
   }).map(vd_nomePeca_);
 }
 
-// FormularioServidor.gs:2660
+// FormularioServidor.gs:2761
 function vd_comprasDaDescricao_(desc) {
   var out = [];
   vd_limpar_(desc).split('\n').forEach(function (l) {
@@ -6655,7 +6748,7 @@ function vd_comprasDaDescricao_(desc) {
   return out;
 }
 
-// FormularioServidor.gs:2686
+// FormularioServidor.gs:2787
 function vdf_pecasDaBase_(placa, sinistro) {
   if (!placa) return null;
   var sin = String(sinistro || '').replace(/\D/g, ''), melhor = null;
@@ -6683,28 +6776,28 @@ function vdf_pecasDaBase_(placa, sinistro) {
     origem: melhor.B.org, rot: melhor.B.rot + ' ' + cl_rotVersao_(melhor.B, melhor.o.versao_baixada || '') };
 }
 
-// FormularioServidor.gs:2714
+// FormularioServidor.gs:2815
 function vdf_rotinaPecasBase(token, p) {
   if (!vdf_ehAutorizador_(vdf_usuario_(token))) throw new Error('Só a diretoria.');
   return { ok: true, base: vdf_pecasDaBase_(p.placa, p.sinistro) };
 }
 
-// FormularioServidor.gs:2721
+// FormularioServidor.gs:2822
 function vdf_fotoPecaLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_FOTO_PECA', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2723
+// FormularioServidor.gs:2824
 function vdf_soMaoDeObraLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_SO_MO', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2733
+// FormularioServidor.gs:2834
 function vdf_compraAntesAutLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_COMPRA_ANTES_AUT', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2734
+// FormularioServidor.gs:2835
 function vdf_refatLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_REFAT', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2736
+// FormularioServidor.gs:2837
 function vdf_liberadoPorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_LIBERADO_POR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2738
+// FormularioServidor.gs:2839
 function vdf_salvar(token, p) {
   var trocasPart = { paraPart: [], paraSeg: [] };
   // 💾 Salvar parcial (13/10/2026, Weslley): grava o que já tem mesmo com dado faltando — o robô põe o card em FALTA DADOS e
@@ -7347,14 +7440,14 @@ function vdf_salvar(token, p) {
   return { ok: true, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn };
 }
 
-// FormularioServidor.gs:3381
+// FormularioServidor.gs:3482
 function vdf_subirArquivo(token, base64, mime, nome) {
   vdf_usuario_(token);
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nome);
   return { fileId: vdf_pastaTemp_().createFile(blob).getId() };
 }
 
-// FormularioServidor.gs:3393
+// FormularioServidor.gs:3494
 function vdf_cotacaoIndisponivel(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -7384,13 +7477,24 @@ function vdf_cotacaoIndisponivel(token, p) {
     if (n && String(n.fornecedor || '').trim()) {
       var nf = foNome(n.fornecedor), nv = vd_valorNum_(n.valor), nd = String(n.dias == null ? '' : n.dias).trim(), nt = vd_tipoNorm_(n.tipo || '') || '', nm = String(n.marca || '').trim().toUpperCase();
       if (isNaN(nv) || nv <= 0) { faltas.push(nomeP + ': valor da cotação nova inválido'); return; }
+      // 01/12/2026 (Weslley: "peça substituta precisa também ter as 3 infos para lançar"): peça + frete + impostos na cotação nova
+      var nCusto = null;
+      if (vdf_custoLigado_()) {
+        var nFr = vdf_custoCampo_(n.frete), nIm = vdf_custoCampo_(n.impostos);
+        if (isNaN(nFr)) { faltas.push(nomeP + ': frete da cotação nova inválido — só o valor em reais (ou deixe vazio)'); return; }
+        if (isNaN(nIm)) { faltas.push(nomeP + ': impostos da cotação nova inválidos — só o valor em reais (ou deixe vazio)'); return; }
+        if (String(n.custoDe || '') === 'todas') { nFr = vdf_custoPorUnidade_(nFr, peca.qtd, true); nIm = vdf_custoPorUnidade_(nIm, peca.qtd, true); }
+        if (nFr > 0 || nIm > 0) { nCusto = { peca: Math.round(nv * 100) / 100, frete: nFr, imp: nIm }; nv = (vdf_custoCent_(nCusto.peca) + vdf_custoCent_(nFr) + vdf_custoCent_(nIm)) / 100; }
+      } else if (String(n.frete == null ? '' : n.frete).trim() || String(n.impostos == null ? '' : n.impostos).trim()) {
+        faltas.push(nomeP + ': frete e impostos separados ainda não estão liberados neste quadro — escreva no valor o custo total da peça'); return;
+      }
       if (nd !== '' && !/^\d+$/.test(nd)) { faltas.push(nomeP + ': prazo da cotação nova em dias úteis (número)'); return; }
       var nl = vdf_linkCot_(n.link);   // link do anúncio da cotação nova (compra online), 07/10/2026
       if (nl === null) { faltas.push(nomeP + ': link da cotação nova inválido — cole o endereço completo, começando com http (ou deixe vazio)'); return; }
       if (!novas[nf]) { novas[nf] = []; ordem.push(nf); }
-      novas[nf].push(nomeP + (nt || nm ? ' - ' + [nt, nm].filter(String).join(' ') : '') + ' - ' + vd_valorBR_(nv) + (nd !== '' ? ' - ' + nd + (nd === '1' ? ' dia útil' : ' dias úteis') : '') + (nl ? ' - [🔗 link](' + nl + ')' : ''));
-      var e2 = ev_peca_(peca); e2.fornecedor = nf; e2.valor = nv; e2.dias = nd; e2.detalhe = 'cotação nova (no lugar da indisponível)'; evs.push(e2);
-      novaTxt = nf + (nt || nm ? ' · ' + [nt, nm].filter(String).join(' ') : '') + ' · ' + vd_valorBR_(nv) + (nd !== '' ? ' · ' + nd + (nd === '1' ? ' dia útil' : ' dias úteis') : '');
+      novas[nf].push(nomeP + (nt || nm ? ' - ' + [nt, nm].filter(String).join(' ') : '') + ' - ' + vd_valorBR_(nv) + (nd !== '' ? ' - ' + nd + (nd === '1' ? ' dia útil' : ' dias úteis') : '') + vdf_custoMarca_({ custo: nCusto }) + (nl ? ' - [🔗 link](' + nl + ')' : ''));
+      var e2 = ev_peca_(peca); e2.fornecedor = nf; e2.valor = nv; e2.dias = nd; if (nCusto) e2.custo = nCusto; e2.detalhe = 'cotação nova (no lugar da indisponível)'; evs.push(e2);
+      novaTxt = nf + (nt || nm ? ' · ' + [nt, nm].filter(String).join(' ') : '') + ' · ' + vd_valorBR_(nv) + (nd !== '' ? ' · ' + nd + (nd === '1' ? ' dia útil' : ' dias úteis') : '') + (nCusto ? ' · 🧾 ' + vdf_custoTxt_(nCusto) : '');
     }
     if (!novaTxt) semNova++;
     resumo.push('- **' + nomeP + '**: ' + forn + ' ' + vd_valorBR_(valor) + ' indisponível — ' + motivo + '\n  ' + (novaTxt ? '↪️ cotação nova: **' + novaTxt + '**' : '↪️ sem cotação nova: volta para cotação'));
@@ -7429,21 +7533,21 @@ function vdf_cotacaoIndisponivel(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, nova: temNova, semNova: semNova, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// FormularioServidor.gs:3470
+// FormularioServidor.gs:3582
 function vdf_complExige_(peca, card, an) {
   if (!peca || !peca.complemento || peca.particular) return false;
   if (vd_semSeguradora_(an.dados.tipo) || vdf_ehParticular_(card, an)) return false;
   return true;
 }
 
-// FormularioServidor.gs:3476
+// FormularioServidor.gs:3588
 function vdf_complNorm_(status, por) {
   var st = vd_semAcento_(String(status || '')).toUpperCase().replace(/[^A-Z]/g, '');
   if (!/^(AUTORIZADO|ANTECIPADO)$/.test(st)) return null;
   return { status: st, por: st === 'ANTECIPADO' ? String(por || '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/').trim().slice(0, 60).toUpperCase() : '' };
 }
 
-// FormularioServidor.gs:3482
+// FormularioServidor.gs:3594
 function vdf_regravarLinhasPeca_(card, pecas, token) {
   var div = vd_dividir_(card.desc), bloco = div.bloco, mexeu = false;
   pecas.forEach(function (peca) {

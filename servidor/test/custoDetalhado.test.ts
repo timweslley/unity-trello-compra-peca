@@ -167,3 +167,83 @@ describe('custo detalhado da cotação: peça + frete + impostos (Weslley, 01/12
     expect(fns.vdf_custoTxt_({ peca: 1248, frete: 50, imp: 15 })).toBe('peça R$ 1.248,00 + frete R$ 50,00 + imp. R$ 15,00');
   });
 });
+
+describe('frete do pedido redividido na autorização (Weslley, 01/12/2026)', () => {
+  // ambiente mínimo: data fixa, quem autoriza pode tudo, nada comprado ainda (ou o que o teste disser)
+  const amb = (pagas: string[] = [], pode = true) => new Function('console', 'Utilities', src
+    + '\nvdf_podeAutorizarPeca_ = function () { return ' + pode + '; };'
+    + '\nvd_api_ = function () { return { checklists: [{ name: "PAGAS", checkItems: ' + JSON.stringify(pagas.map((n) => ({ name: n }))) + ' }] }; };'
+    + '\nreturn { vdf_freteRedividir_, vd_cotacoesDaDescricao_, vd_analisar_, vdf_tirarLinkCot_, vdf_custoFechar_ };')(console, { formatDate: () => '01/12/2026' }) as Record<string, (...a: any[]) => any>;
+  const DESC = CABECA
+    + '**RUFATO**\n'
+    + '6C3Z8200BD GRADE DO RADIADOR - PARALELO - R$ 360,00 - 5 dias úteis - 🧾 PEÇA R$ 300,00 + FRETE R$ 60,00 + IMP R$ 0,00 · 🚚 PEDIDO F1A2 R$ 80,00\n'
+    + '1C3516044EC PARABARRO DIANT DIR - PARALELO - R$ 120,00 - 5 dias úteis - 🧾 PEÇA R$ 100,00 + FRETE R$ 20,00 + IMP R$ 0,00 · 🚚 PEDIDO F1A2 R$ 80,00 - 📝 só 1 no estoque\n'
+    + '**IMPERIAL**\n'
+    + '1C3516044EC PARABARRO DIANT DIR - PARALELO - R$ 90,00 - 2 dias úteis\n';
+  const NOME = 'ZZT9C01 F350 PRATA TOKIO';
+
+  it('a marca do pedido é lida junto com a abertura', () => {
+    const f = amb();
+    const an = f.vd_analisar_(DESC, NOME);
+    const q = f.vd_cotacoesDaDescricao_(DESC, an.pecas).cotacoes.find((x: any) => x.fornecedor === 'RUFATO' && x.valor === 120);
+    expect(q.custo).toEqual({ peca: 100, frete: 20, imp: 0, grupo: { id: 'F1A2', total: 80 } });
+    expect(q.nota).toBe('só 1 no estoque');
+    expect(q.dias).toBe(5);
+  });
+
+  it('o rateio na cotação grava o código do pedido nas peças', () => {
+    const f = amb();
+    const cots: any[] = [
+      { peca: { codigo: 'A1234', descricao: 'A', qtd: '1' }, fornecedor: 'RUFATO', valor: 300, freteV: 0, impV: 0 },
+      { peca: { codigo: 'B1234', descricao: 'B', qtd: '1' }, fornecedor: 'RUFATO', valor: 100, freteV: 0, impV: 0 },
+    ];
+    expect(f.vdf_custoFechar_(cots, [{ fornecedor: 'RUFATO', valor: '80' }], foNome, {})).toEqual([]);
+    expect(cots[0].custo.grupo.total).toBe(80);
+    expect(cots[0].custo.grupo.id).toBe(cots[1].custo.grupo.id);
+    expect(cots[0].custo.grupo.id).toMatch(/^F[A-Z0-9]+$/);
+  });
+
+  it('só uma das duas peças fica com o fornecedor do pedido: ela passa a carregar o frete inteiro', () => {
+    const f = amb();
+    const an = f.vd_analisar_(DESC, NOME);
+    const p = { escolhas: [{ chave: '6C3Z8200BD', fornecedor: 'RUFATO', valor: '360,00' }, { chave: '1C3516044EC', fornecedor: 'IMPERIAL', valor: '90,00' }] };
+    const r = f.vdf_freteRedividir_({ id: 'x', desc: DESC, name: NOME }, an, p, { username: 'timweslley' }, '');
+    expect(r.mudou).toBe(true);
+    expect(r.escolhas.find((e: any) => e.chave === '6C3Z8200BD').valor).toBe(380);
+    expect(r.escolhas.find((e: any) => e.chave === '1C3516044EC').valor).toBe('90,00');
+    expect(r.avisos[0]).toMatch(/Frete do pedido RUFATO R\$ 80,00 redividido entre 1 peça/);
+    expect(r.avisos[0]).toMatch(/R\$ 360,00 → R\$ 380,00/);
+    const cots = f.vd_cotacoesDaDescricao_(r.desc, an.pecas).cotacoes;
+    const grade = cots.filter((q: any) => q.chave === '6C3Z8200BD');
+    expect(grade).toHaveLength(1);   // a de R$ 360 saiu, ficou a de R$ 380
+    expect(grade[0].valor).toBe(380);
+    expect(grade[0].custo).toEqual({ peca: 300, frete: 80, imp: 0, grupo: { id: 'F1A2', total: 80 } });
+    expect(grade[0].dias).toBe(5);
+    // rodar de novo sobre o resultado não muda mais nada
+    const p2 = { escolhas: [{ chave: '6C3Z8200BD', fornecedor: 'RUFATO', valor: 380 }, { chave: '1C3516044EC', fornecedor: 'IMPERIAL', valor: '90,00' }] };
+    expect(f.vdf_freteRedividir_({ id: 'x', desc: r.desc, name: NOME }, an, p2, { username: 'timweslley' }, '').mudou).toBe(false);
+  });
+
+  it('as duas peças com o fornecedor do pedido: nada muda; peça ainda sem decisão: espera', () => {
+    const f = amb();
+    const an = f.vd_analisar_(DESC, NOME);
+    const todas = { escolhas: [{ chave: '6C3Z8200BD', fornecedor: 'RUFATO', valor: '360,00' }, { chave: '1C3516044EC', fornecedor: 'RUFATO', valor: '120,00' }] };
+    expect(f.vdf_freteRedividir_({ id: 'x', desc: DESC, name: NOME }, an, todas, {}, '').mudou).toBe(false);
+    const umaSo = { escolhas: [{ chave: '6C3Z8200BD', fornecedor: 'RUFATO', valor: '360,00' }] };
+    expect(f.vdf_freteRedividir_({ id: 'x', desc: DESC, name: NOME }, an, umaSo, {}, '').mudou).toBe(false);
+  });
+
+  it('a outra peça marcada como não comprar também redivide; peça já comprada ou sem permissão não redivide e avisa', () => {
+    const an = amb().vd_analisar_(DESC, NOME);
+    const p = { escolhas: [{ chave: '6C3Z8200BD', fornecedor: 'RUFATO', valor: '360,00' }], marcas: [{ chave: '1C3516044EC', naoComprar: true, motivo: 'cliente traz' }] };
+    const r = amb().vdf_freteRedividir_({ id: 'x', desc: DESC, name: NOME }, an, p, {}, '');
+    expect(r.mudou).toBe(true);
+    expect(r.escolhas[0].valor).toBe(380);
+    const comprada = amb(['6C3Z8200BD GRADE DO RADIADOR - RUFATO - R$ 360,00']).vdf_freteRedividir_({ id: 'x', desc: DESC, name: NOME }, an, p, {}, '');
+    expect(comprada.mudou).toBe(false);
+    expect(comprada.avisos[0]).toMatch(/NÃO foi redividido — já há peça desse pedido comprada/);
+    const semPerm = amb([], false).vdf_freteRedividir_({ id: 'x', desc: DESC, name: NOME }, an, p, {}, '');
+    expect(semPerm.mudou).toBe(false);
+    expect(semPerm.avisos[0]).toMatch(/só outra pessoa autoriza/);
+  });
+});
