@@ -2924,7 +2924,12 @@ function vd_vitrine_(desc, nome, pagas) {
       var fS = vd_semAcento_(forn);
       if (/R\$/.test(forn) || (k && fS.indexOf(k) >= 0) || (p.descricao && fS.indexOf(vd_semAcento_(p.descricao)) >= 0)) forn = '';
       var val = (partes[partes.length - 1] || '').match(/R\$\s*[\d.,]+/);
+      // 01/12/2026 (Weslley: régua da nota compara com o valor da PEÇA): a peça comprada continua mostrando a abertura do custo —
+      // o valor do PAGAS é o total (peça + frete + impostos) e o item da nota fiscal é só a peça
+      var qPg = null;
+      try { var vPg = val ? vd_valorNum_(val[0]) : NaN, fPg = String(forn || '').trim().toUpperCase(); qPg = minhas.filter(function (q) { return q.custo && q.fornecedor === fPg && Math.abs(q.valor - vPg) < 0.005; })[0] || null; } catch (e) { qPg = null; }
       sub.push('🛒 ' + vd_md_([forn, val ? val[0] : '', pg.due ? 'previsão ' + vd_dataCurta_(pg.due) : ''].filter(String).join(' · ')) + (pg.state === 'complete' ? ' ✔' : '')
+        + (qPg ? ' · 🧾 ' + vdf_custoTxt_(qPg.custo) : '')
         + (mk.local ? ' · 📍 ' + vd_md_(mk.local) : '') + (mk.retirada ? ' · ✋ ' + vd_md_(mk.retirada) : '')
         + (mk.devolvida ? ' · ↩️ devolução ao fornecedor (' + vd_md_(mk.devolvida) + ')' : ''));   // 12/11/2026 (RHZ4D88)
     } else if (cp) {
