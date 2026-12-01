@@ -71,6 +71,28 @@ describe('orçamentos', () => {
     expect(l.fo?.[0]).toMatchObject({ codigo: '5U0941005' });
   });
 
+  it('Soma/Porto detalhado só de mão de obra (01/12/2026, UBJ9J41): reconhecido como WEBSOMA sem peça, com a marca soMaoDeObra', () => {
+    const t = `Sinistro: 531202 000000 0 Oficina: OFICINA EXEMPLO Licença: ABC1D23 ORÇAMENTO DETALHADO
+      Canal de Regulação: PRESTADOR ORÇAMENTO 1 - OFICINA EXEMPLO LTDA LIBERADO
+      PEÇAS - RECUPERAR Código Descrição Quantidade M.O. Total (R$) Pintura Total (R$) Restaurar
+      52193682 PORTA CJ-LAT TRAS 1 0,00 0,00 5,00 355,00 450,00
+      MONTAGEM - DESMONTAGEM Código Descrição Quantidade M.O. Total (R$)
+      52174943 (RODA DE LL ARO 16") - Val. 2026/ 1 0,50 26,00
+      SERVIÇOS DE TERCEIROS Código Descrição Quantidade Valor 2 440,00 RESUMO TOTAL GERAL LIBERADO`;
+    const o = R.vd_lerOrcamento_(t) as any;
+    expect(o.origem).toBe('WEBSOMA');
+    expect(o.soMaoDeObra).toBe(true);
+    expect(o.oficina).toEqual([]);
+    expect(o.fo).toEqual([]);
+    // com peça de troca continua pelo leitor Websoma normal (sem a marca)
+    const c = R.vd_lerOrcamento_(t.replace('PEÇAS - RECUPERAR', 'PEÇAS - TROCA (COMPRA PELA OFICINA) Código Descrição Tipo Qde Vlr Desc Vlr PINTURA 5U0807221 PARACHOQUE DIANT GENUINO 1 1.000,00 10,00 900,00 PEÇAS - RECUPERAR')) as any;
+    expect(c.origem).toBe('WEBSOMA');
+    expect(c.soMaoDeObra).toBeUndefined();
+    expect(c.oficina.length).toBe(1);
+    // sem "LIBERADO" não é reconhecido (orçamento ainda não autorizado)
+    expect((R.vd_lerOrcamento_(t.replace(/LIBERADO/g, 'EM ANALISE')) as any).origem).toBe('');
+  });
+
   it('pneu vira medida/marca (trecho real "PNEU LANVIGATOR 195/ 55 R15")', () => {
     const l = lerTexto(`Fornecimento T - 2 0000002 PNEU LANVIGATOR 195/ 55 R15 OFICINA R$ 400,00`);
     expect(l.oficina?.[0]).toMatchObject({ pneu: true, medida: '195/55R15' });

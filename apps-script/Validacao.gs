@@ -931,8 +931,12 @@ function vd_anxMigrar_() {
  */
 /* Versão do leitor de anexos: quando o leitor de orçamento muda (ex.: 05/10/2026, layout Soma), as leituras
  * guardadas com a versão antiga são lidas de novo — senão "ler de novo" e o robô do complemento devolvem a leitura velha. */
-var VD_LEITOR_V = 11;   // 05/11/2026: CLIENTE entra como 🚫 cliente fornece (DPJ2D42) · 10: 03/11/2026: pneu "175/65/R14" e código 1756514IMP (DPJ2D42) · 9: 27/10/2026 (noite): 2º código do Cilia de qualquer família + tipo colado no 2º código (AUP2482) — relê os Cilia
+var VD_LEITOR_V = 12;   // 12: 01/12/2026: orçamento detalhado Soma/Porto só de mão de obra (UBJ9J41) · 11: 05/11/2026: CLIENTE entra como 🚫 cliente fornece (DPJ2D42) · 10: 03/11/2026: pneu "175/65/R14" e código 1756514IMP (DPJ2D42) · 9: 27/10/2026 (noite): 2º código do Cilia de qualquer família + tipo colado no 2º código (AUP2482) — relê os Cilia
 var VD_ANX_V = 3;   // 3 (06/10/2026): o cache do orçamento passou a guardar o valor líquido de cada peça
+/** O anexo (data embutida no id do Trello) é de `desde` (aaaa-mm-dd) para cá? */
+function vd_anexoDesde_(id, desde) {
+  try { return parseInt(String(id).substring(0, 8), 16) * 1000 >= new Date(desde + 'T00:00:00-03:00').getTime(); } catch (e) { return false; }
+}
 function vd_lerAnexoTrello_(a, opt) {
   opt = opt || {};
   var cache = vd_anxGet_(a.id);   // aba ANEXOS (16/10/2026; antes VD_ANX3_ nas propriedades)
@@ -950,6 +954,9 @@ function vd_lerAnexoTrello_(a, opt) {
     // leitor do Cilia corrigido (14/10/2026, JDC7H45: código com ponto no fim sumia): o formulário relê orçamento Cilia lido
     // pelo leitor antigo — só quando alguém pede no formulário, sem reler tudo de uma vez
     else if (r && opt.orcCompleto && r.orcamento === 'CILIA' && (r.rl || 0) < VD_LEITOR_V) r = null;
+    // 01/12/2026 (UBJ9J41): PDF recente que o leitor antigo (< 12) não reconheceu como nada — pode ser o orçamento detalhado
+    // Soma/Porto só de mão de obra: lê de novo uma vez (a leitura nova grava rl = 12). Só anexo de 15/11/2026 para cá.
+    else if (r && !r.orcamento && !r.doc && !r.nf && (r.rl || 0) < 12 && /pdf/i.test(String(a.mimeType || a.name || '')) && vd_anexoDesde_(a.id, '2026-11-15')) r = null;
     // 16/11/2026 (régua por peça): a régua pede os códigos da nota e a leitura guardada é de antes deles — lê de novo uma vez
     else if (r && opt.nfCods && r.nf && !r.nf.cods) r = null;
     // 18/11/2026 (ARX9B84): a rotina do Cilia pede a identidade do orçamento (nº + cobertura) e a leitura guardada é de antes
@@ -972,6 +979,7 @@ function vd_lerAnexoTrello_(a, opt) {
       var orc = vd_lerOrcamento_(texto);
       if (api) { orc = cl_juntarApi_(orc, api, r); r.api = api.nv; }
       r.cor = orc.cor; r.seguradora = orc.seguradora; r.sinistro = orc.sinistro; r.orcamento = orc.origem;
+      if (orc.soMaoDeObra) r.soMO = 1;   // 01/12/2026 (UBJ9J41): orçamento reconhecido sem peça de troca nem fornecimento
       if (orc.origem === 'CILIA' && typeof cl_idOrc_ === 'function') { try { r.ci = cl_idOrc_(texto); } catch (e) {} }
       if (!orc.origem) { try { var nfL = ax_dadosNf_(texto); if (nfL) { nfL.cods = ax_codsNf_(texto); r.nf = nfL; } } catch (e) {} }   // nota fiscal: nome no padrão das rotinas (13/10/2026)
       // tipo do documento para o nome padronizado do anexo (05/10/2026): "Status do Pedido" do Cilia = fornecimento
@@ -1075,6 +1083,11 @@ function vd_lerAnexosCard_(card, placa, prazo, batizar) {
           (validos[k].foi || []).forEach(function (fi) { foX.forEach(function (x) { if (fi[0] && x.codigo === fi[0]) { x.fornecedor = fi[1]; x.previsao = fi[2]; } }); });
           return { origem: validos[k].orcamento, oficina: vd_orcExpandir_(o.o), fo: foX, anexo: validos[k].anexo };
         }
+      }
+      // 01/12/2026 (UBJ9J41): nenhum orçamento com peça, mas há orçamento liberado só de mão de obra — vale como orçamento
+      // autorizado no card (sem peça da oficina nem FO); vd_importarOrcamento_ grava a linha "só mão de obra"
+      for (var k2 = 0; k2 < validos.length; k2++) {
+        if (validos[k2].orcamento && validos[k2].soMO) return { origem: validos[k2].orcamento, oficina: [], fo: [], anexo: validos[k2].anexo, soMaoDeObra: true };
       }
       return null;
     })(),
@@ -1864,7 +1877,8 @@ function vd_importarOrcamento_(card, an, lido, ctx) {
     sinistro: d.sinistro || (lido.sinistro && lido.sinistro.v) || '',
     refat: d.refat, refatCnpj: d.refatCnpj,   // 16/11/2026: a marca de refaturamento não se perde quando o robô importa o orçamento
     fo: o.fo,
-    origemOrc: o.origem
+    origemOrc: o.origem,
+    soMaoDeObra: !!o.soMaoDeObra && !o.oficina.length && !o.fo.length   // 01/12/2026 (UBJ9J41)
   };
   var agora = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm');
   var bloco = vd_montarBloco_(dados, o.oficina, '', 'Peças importadas pelo robô do anexo ' + o.anexo + ' em ' + agora, extra);
@@ -1884,6 +1898,7 @@ function vd_importarOrcamento_(card, an, lido, ctx) {
   var titulo = partes.carro ? vd_titulo_(d.placa, partes.carro, partes.cor || extra.cor, partes.seguradora || extra.seguradora) : '';
   var texto = '📄 Orçamento ' + o.origem + ' importado: ' + o.oficina.length + ' peça(s) oficina' +
     (o.oficina.length ? ' (marcar o tipo)' : '') + (o.fo.length ? ' · ' + o.fo.length + ' FO no checklist FORNECIMENTO' : '');
+  if (extra.soMaoDeObra) texto = '📄 Orçamento ' + o.origem + ' importado: só mão de obra (sem peça de troca nem fornecimento)';
   if (!ctx.modoAtivo) return { texto: texto, titulo: titulo };
 
   vd_backup_(card, 'orçamento importado pelo robô (' + o.origem + ')');

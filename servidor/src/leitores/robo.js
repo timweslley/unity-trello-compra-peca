@@ -508,6 +508,18 @@ function vd_lerOrcamento_(texto) {
     return r;
   }
 
+  // ---------- Soma/Porto: ORÇAMENTO DETALHADO liberado SÓ DE MÃO DE OBRA (01/12/2026, Weslley — UBJ9J41 · O.S. 3200) ----------
+  // O orçamento detalhado do Soma/Porto (regulação BrasilReg) sem peça de troca nem fornecimento não tem "PECAS - TROCA" nem
+  // "LISTA DAS PECAS FORNECIDAS": só "PECAS - RECUPERAR" / "MONTAGEM - DESMONTAGEM" / serviços. O leitor não reconhecia, o
+  // robô cobrava "orçamento autorizado" e o card ficava preso em FALTA DADOS. Agora é orçamento WEBSOMA com zero peça e a
+  // marca soMaoDeObra (o card segue pela regra de 06/11 e 17/11: nada a comprar nem a receber → ENTREGUES). Só vale com
+  // "LIBERADO" no documento — orçamento ainda não liberado continua sem ser reconhecido.
+  if (/PECAS - RECUPERAR|MONTAGEM - DESMONTAGEM/.test(U) && /CANAL DE REGULACAO/.test(U) && /\bLIBERADO\b/.test(U) && !/\bNAO LIBERADO\b/.test(U)) {
+    r.origem = 'WEBSOMA';
+    r.soMaoDeObra = true;
+    return r;
+  }
+
   // ---------- "Orçamento - N" com coluna DESCRICAO/CODIGO (08/10/2026, treino — MVU1552 F250 Tokio) ----------
   // "T R&I 0,50 1.00 ESPELHO RETROVISOR INTERNO COD: XC3A17700AA OFICINA R$ 194,00 % 13,00 R$ 168,78"; "CLIENTE - - -" = o
   // cliente fornece (não entra); "SEGURADORA" = FO. Linhas só R&I/R/P (sem T) não são troca.
@@ -1286,7 +1298,7 @@ function vd_extrair_(texto) {
   return r;
 }
 
-// Validacao.gs:1086
+// Validacao.gs:1099
 function vd_dicaNorm_(t) {
   var s = vd_semAcento_(t);
   if (/^GENU/.test(s)) return 'GENUÍNO';
@@ -1297,14 +1309,14 @@ function vd_dicaNorm_(t) {
   return '';
 }
 
-// Validacao.gs:1122
+// Validacao.gs:1135
 function vd_orcCompacto_(lista) {
   return (lista || []).map(function (p) {
     return p.pneu ? ['P', p.medida || '', p.marca || '', p.qtd || '1'] : [p.codigo || '', String(p.descricao || '').slice(0, 60), p.qtd || '1', vd_dicaNorm_(p.dica), vd_valorOrcTxt_(p.valorOrc), p.codigoAntigo || '', p.naoComprar ? (p.naoMotivo || 'cliente fornece (orçamento)') : ''];   // [6] = 🚫 (05/11/2026)   // [4] = valor líquido no orçamento (06/10/2026) · [5] = código antigo riscado (27/10/2026)
   });
 }
 
-// Validacao.gs:1149
+// Validacao.gs:1162
 function vd_orcExpandir_(lista) {
   return (lista || []).map(function (x) {
     return x[0] === 'P' && x.length === 4
