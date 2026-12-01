@@ -8,7 +8,8 @@
 var EV = {
   ABA: 'EVENTOS',
   CAB: ['Data/hora', 'Evento', 'Card', 'Link', 'Placa', 'Unidade', 'Tipo do pedido', 'Peça', 'Particular',
-        'Fornecedor', 'Valor', 'Prazo (dias úteis)', 'Previsão', 'Usuário', 'Detalhe', 'Quadro', 'Registro']
+        'Fornecedor', 'Valor', 'Prazo (dias úteis)', 'Previsão', 'Usuário', 'Detalhe', 'Quadro', 'Registro',
+        'Peça (R$)', 'Frete (R$)', 'Impostos (R$)']   // 01/12/2026 (custo detalhado): abertura do Valor (K) — vazias quando não há frete nem imposto
 };
 /* 26/10/2026 (Weslley): coluna "Registro" = frase pronta "@usuario <o que fez> …" (ex.: "@comprasunity registrou compra — PEÇA",
  * "@comprasunity alterou o prazo de PEÇA de 22/10 para 03/11 pelo motivo: …"). Robô/rotina sem usuário do Trello: sem @. */
@@ -44,7 +45,8 @@ function ev_aba_() {
     sh.getRange('M:M').setNumberFormat('dd/MM/yyyy');
   }
   // aba antiga (16 colunas): ganha o título da coluna nova uma vez
-  if (!EV_CAB_OK) { try { if (sh.getRange(1, EV.CAB.length).getValue() !== EV.CAB[EV.CAB.length - 1]) sh.getRange(1, EV.CAB.length).setValue(EV.CAB[EV.CAB.length - 1]).setFontWeight('bold'); } catch (e) {} EV_CAB_OK = true; }
+  // (01/12/2026: confere da coluna "Registro" em diante — as três do custo detalhado entram do mesmo jeito)
+  if (!EV_CAB_OK) { try { if (sh.getRange(1, EV.CAB.length).getValue() !== EV.CAB[EV.CAB.length - 1]) { sh.getRange(1, 17, 1, EV.CAB.length - 16).setValues([EV.CAB.slice(16)]).setFontWeight('bold'); sh.getRange('R:T').setNumberFormat('R$ #,##0.00'); } } catch (e) {} EV_CAB_OK = true; }
   return sh;
 }
 
@@ -89,7 +91,8 @@ function ev_registrar_(evento, card, usuario, itens, extra) {
         placa, ev_unidade_(card), tipo, it.peca || '', it.particular ? 'SIM' : '',
         it.fornecedor || '', (it.valor === 0 || it.valor) && !isNaN(+it.valor) ? +it.valor : '',
         it.dias === 0 || it.dias ? it.dias : '', prev && !isNaN(prev) ? prev : '',
-        usuario || '', it.detalhe || extra.detalhe || '', vd_board_(), ev_frase_(evento, usuario, { peca: it.peca, dias: it.dias, detalhe: it.detalhe || extra.detalhe || '' })];
+        usuario || '', it.detalhe || extra.detalhe || '', vd_board_(), ev_frase_(evento, usuario, { peca: it.peca, dias: it.dias, detalhe: it.detalhe || extra.detalhe || '' }),
+        it.custo ? +it.custo.peca || 0 : '', it.custo ? +it.custo.frete || 0 : '', it.custo ? +it.custo.imp || 0 : ''];
     };
     var linhas = (itens && itens.length ? itens : [null]).map(base).map(function (l) { return l.map(sg_celula_); });
     // appendRow é atômico por linha: robô e formulário podem gravar ao mesmo tempo sem se atropelar

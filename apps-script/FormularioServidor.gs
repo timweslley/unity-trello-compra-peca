@@ -1224,7 +1224,76 @@ function vdf_tirarLinkCot_(l) {
   // 27/10/2026 (Weslley, kit): "- 🧩 KIT <id> R$ <total do kit> (<n> peças)" = esta cotação faz parte de um kit (valor da linha = parte rateada)
   var k = r.linha.match(/^(.*?)\s+-\s+🧩\s*KIT\s+([A-Z0-9]{2,10})\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\((\d+)\s*PE[ÇC]AS?\)\s*$/i);
   if (k) { r.linha = k[1]; r.kit = { id: k[2].toUpperCase(), total: vd_valorNum_(k[3]), n: +k[4] }; }
+  // 01/12/2026 (Weslley, custo detalhado): "- 🧾 PEÇA R$ x + FRETE R$ y + IMP R$ z" = abertura do custo (o valor da linha é o TOTAL)
+  var cd = r.linha.match(VDF_RX_CUSTO);
+  if (cd) { r.linha = cd[1]; r.custo = { peca: vd_valorNum_(cd[2]), frete: vd_valorNum_(cd[3]), imp: vd_valorNum_(cd[4]) }; }
   return r;
+}
+
+/* ---------- 01/12/2026 (Weslley): CUSTO DETALHADO da cotação — peça + frete + impostos ----------
+ * "preciso ter campos de custo separado por custo da peça, frete, e impostos, precisamos somar também" (só esses três).
+ * O comprador informa o valor da PEÇA (campo de sempre), o FRETE e os IMPOSTOS de cada cotação, por unidade; o servidor soma e
+ * grava o TOTAL como valor da linha — é o total que vale para menor preço, economia contra o orçamento, autorização, compra e
+ * PAGAS (nada muda nessas contas). A abertura fica na própria linha, na marca "- 🧾 PEÇA R$ x + FRETE R$ y + IMP R$ z", logo
+ * depois do prazo. Cotação sem frete nem imposto continua igual à de antes (sem a marca); linha antiga = tudo é peça.
+ * Frete de um fornecedor para várias peças: p.fretes = [{fornecedor, valor}] — rateado entre as peças cotadas com ele NESTE
+ * envio, proporcional a valor da peça × quantidade (como o kit); vale para as cotações que vieram sem frete próprio.
+ * Chave: no TESTE sempre; no principal só com a propriedade VD_CUSTO_DET = SIM (e PU_CFG.CUSTO_DETALHADO na tela). */
+var VDF_RX_CUSTO = /^(.*?)\s+-\s+🧾\s*PE[ÇC]A\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*FRETE\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*IMP[A-Z.]*\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*$/i;
+function vdf_custoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_CUSTO_DET', 'NAO') === 'SIM'; } catch (e) { return false; } }
+function vdf_custoCent_(v) { return Math.round((+v || 0) * 100); }
+/** Texto da marca na linha da cotação ('' quando não há frete nem imposto). */
+function vdf_custoMarca_(c) {
+  return c && c.custo ? ' - 🧾 PEÇA ' + vd_valorBR_(c.custo.peca) + ' + FRETE ' + vd_valorBR_(c.custo.frete) + ' + IMP ' + vd_valorBR_(c.custo.imp) : '';
+}
+/** Abertura em texto curto para comentário, vitrine e eventos: "peça R$ x + frete R$ y + imp. R$ z". */
+function vdf_custoTxt_(custo) {
+  return custo ? 'peça ' + vd_valorBR_(custo.peca) + ' + frete ' + vd_valorBR_(custo.frete) + ' + imp. ' + vd_valorBR_(custo.imp) : '';
+}
+/** Campo de frete/imposto: vazio = 0; devolve NaN quando o texto não é um valor ou é negativo. */
+function vdf_custoCampo_(v) {
+  if (v == null || String(v).trim() === '') return 0;
+  var n = vd_valorNum_(v);
+  return isNaN(n) || n < 0 ? NaN : Math.round(n * 100) / 100;
+}
+/**
+ * Fecha o custo das cotações deste envio: aplica o rateio do frete por fornecedor e troca o valor da linha pelo total.
+ * cots = [{peca, fornecedor, valor (peça), freteV, impV, kit}] — altera no lugar; devolve as faltas.
+ */
+function vdf_custoFechar_(cots, fretes, foNome) {
+  var faltas = [];
+  (fretes || []).forEach(function (f, i) {
+    var forn = foNome(f && f.fornecedor), total = vdf_custoCampo_(f && f.valor), rot = 'frete por fornecedor ' + (i + 1) + (forn ? ' (' + forn + ')' : '');
+    if (!forn) { faltas.push(rot + ': falta o fornecedor'); return; }
+    if (isNaN(total) || !(total > 0)) { faltas.push(rot + ': valor do frete inválido'); return; }
+    var alvo = cots.filter(function (c) { return c.peca && c.fornecedor === forn && !c.kit && !(c.freteV > 0) && c.valor > 0; });
+    if (!alvo.length) {
+      faltas.push(rot + (cots.some(function (c) { return c.fornecedor === forn; }) ? ': as cotações desse fornecedor já têm frete (ou são de kit) — deixe o frete só em um lugar' : ': não há cotação desse fornecedor neste envio'));
+      return;
+    }
+    // uma parte por PEÇA (a peça com duas opções do mesmo fornecedor recebe a mesma parte nas duas — só uma será comprada)
+    var chaves = [], porPeca = {};
+    alvo.forEach(function (c) { var k = vd_chavePeca_(c.peca); if (!porPeca[k]) { porPeca[k] = { peca: c.peca, menor: c.valor, cots: [] }; chaves.push(k); } porPeca[k].cots.push(c); if (c.valor < porPeca[k].menor) porPeca[k].menor = c.valor; });
+    var qs = chaves.map(function (k) { return vd_qtdNum_(porPeca[k].peca.qtd); });
+    var pesos = chaves.map(function (k, j) { return porPeca[k].menor * qs[j]; });
+    var soma = pesos.reduce(function (a, b) { return a + b; }, 0) || 1;
+    var cent = vdf_custoCent_(total), usados = 0;
+    chaves.forEach(function (k, j) {
+      var parte = j === chaves.length - 1 ? cent - usados : Math.round(cent * pesos[j] / soma);
+      var u = Math.round(parte / qs[j]);   // por unidade, como o valor da linha
+      usados += u * qs[j];
+      porPeca[k].cots.forEach(function (c) { c.freteV = u / 100; c.freteRateado = true; });
+    });
+  });
+  cots.forEach(function (c) {
+    if (!c.peca || c.kit) return;
+    var fr = c.freteV || 0, im = c.impV || 0;
+    if (!(fr > 0) && !(im > 0)) return;
+    if (isNaN(c.valor) || !(c.valor > 0)) return;   // a falta do valor da peça já foi apontada
+    c.custo = { peca: Math.round(c.valor * 100) / 100, frete: fr, imp: im };
+    c.valor = (vdf_custoCent_(c.custo.peca) + vdf_custoCent_(fr) + vdf_custoCent_(im)) / 100;
+  });
+  return faltas;
 }
 /** Obs. do comprador numa cotação: uma linha, sem link (o link tem campo próprio) e sem marcação, até 200 caracteres. */
 function vdf_notaCot_(s) {
@@ -1308,6 +1377,7 @@ function vd_cotacoesDaDescricao_(desc, pecas) {
     if (mt) { tipo = vd_tipoNorm_(mt[1]); marca = mt[2].trim(); }
     var qn = { chave: peca.chave, fornecedor: forn, obs: obs, tipo: tipo, marca: marca, valor: vd_valorNum_(m[3]), dias: m[4] !== undefined ? +m[4] : '', data: m[5] || '', link: tl.link, nota: tl.nota || '' };
     if (tl.kit) qn.kit = tl.kit;
+    if (tl.custo) qn.custo = tl.custo;
     if (recot && caiu[peca.chave]) qn.nova = caiu[peca.chave];
     // 19/10/2026 (revisão, ZZT9C01): cotação nova igual a uma que já está no card (mesmo fornecedor, tipo, marca, valor e prazo)
     // fica numa linha só — a mais nova, com a marca de "cotação nova"; antes aparecia duas vezes e ia para o "também cotado"
@@ -1647,6 +1717,7 @@ function vdf_salvarCotacaoBase_(token, p) {
   var faltas = [];
   var foLista = []; try { foLista = fo_lista_(); } catch (e) {}
   var foNome = function (x) { try { return fo_resolver_(x, foLista).nome || String(x || '').trim().toUpperCase(); } catch (e) { return String(x || '').trim().toUpperCase(); } };
+  var custoDet = vdf_custoLigado_();
   var cots = (p.cotacoes || []).map(function (c, i) {
     var peca = porChave[c.chave];
     var r = { peca: peca, fornecedor: foNome(c.fornecedor), tipo: vd_tipoNorm_(c.tipo || '') || '', marca: String(c.marca || '').trim().toUpperCase(), valor: vd_valorNum_(c.valor), dias: String(c.dias == null ? '' : c.dias).trim(), link: vdf_linkCot_(c.link), nota: vdf_notaCot_(c.nota) };
@@ -1657,8 +1728,15 @@ function vdf_salvarCotacaoBase_(token, p) {
     if (r.dias !== '' && !/^\d+$/.test(r.dias)) faltas.push(rot + ': prazo em dias úteis (número)');
     if (r.tipo && r.tipo.charAt(0) === '?') faltas.push(rot + ': tipo inválido');
     if (r.link === null) faltas.push(rot + ': link inválido — cole o endereço completo, começando com http (ou deixe vazio)');
+    // 01/12/2026 (custo detalhado): frete e impostos desta cotação, por unidade (vazio = zero); o total é fechado em vdf_custoFechar_
+    if (custoDet) {
+      r.freteV = vdf_custoCampo_(c.frete); r.impV = vdf_custoCampo_(c.impostos);
+      if (isNaN(r.freteV)) { faltas.push(rot + ': frete inválido — só o valor em reais (ou deixe vazio)'); r.freteV = 0; }
+      if (isNaN(r.impV)) { faltas.push(rot + ': impostos inválidos — só o valor em reais (ou deixe vazio)'); r.impV = 0; }
+    }
     return r;
   });
+  if (custoDet) faltas = faltas.concat(vdf_custoFechar_(cots, p.fretes, foNome));
   // 27/10/2026 (Weslley): cotação de KIT — um preço para várias peças; vira uma linha por peça com o valor rateado
   if ((p.kits || []).length) {
     var autsK = []; try { autsK = vd_autorizacoesDaDescricao_(card.desc, an.pecas); } catch (e) {}
@@ -1744,7 +1822,7 @@ function vdf_salvarCotacaoBase_(token, p) {
     try {
       if (temReaut) try { ev_registrar_('COTAÇÃO INDISPONÍVEL', card, me.username, Object.keys(reaut).map(function (ch) { var e = ev_peca_(porChave[ch]); e.fornecedor = reaut[ch].fornecedor; e.valor = reaut[ch].valor; e.detalhe = 'nova cotação pelo comprador — autorizar de novo'; return e; })); } catch (e2) {}
       ev_registrar_('COTAÇÃO', card, me.username,
-        cots.map(function (c) { var e = ev_peca_(c.peca); e.fornecedor = c.fornecedor; e.valor = c.valor; e.dias = c.dias; e.detalhe = [c.tipo, c.marca].filter(String).join(' ') + (parcial ? ' (parcial)' : registro ? ' (registro, peça já autorizada)' : ''); return e; })
+        cots.map(function (c) { var e = ev_peca_(c.peca); e.fornecedor = c.fornecedor; e.valor = c.valor; e.dias = c.dias; if (c.custo) e.custo = c.custo; e.detalhe = [c.tipo, c.marca].filter(String).join(' ') + (parcial ? ' (parcial)' : registro ? ' (registro, peça já autorizada)' : ''); return e; })
           .concat(semCot.map(function (x) { var e = ev_peca_(x.peca); e.detalhe = 'SEM COTAÇÃO: ' + x.texto; return e; }))
           .concat(nt.map(function (f) { return { fornecedor: f, detalhe: 'NT (não tem)' }; }))
           .concat(rem.map(function (r) { var e = ev_peca_(r.peca); e.fornecedor = r.fornecedor; e.valor = r.valor; e.detalhe = 'COTAÇÃO REMOVIDA'; return e; })));
@@ -1819,6 +1897,7 @@ function vdf_descComCotacao_(card, an, me, cots, nt, obs, semCot, rem) {
     if (!grupos[c.fornecedor]) { grupos[c.fornecedor] = []; ordem.push(c.fornecedor); }
     var nomeP = c.peca.pneu ? 'PNEU ' + String(c.peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(c.peca);
     grupos[c.fornecedor].push(nomeP + (c.tipo || c.marca ? ' - ' + [c.tipo, c.marca].filter(String).join(' ') : '') + ' - ' + vd_valorBR_(c.valor) + (c.dias !== '' ? ' - ' + c.dias + (c.dias === '1' ? ' dia útil' : ' dias úteis') : '')
+      + vdf_custoMarca_(c)   // 01/12/2026: abertura do custo (peça + frete + impostos); o valor da linha é o total
       + (c.kit ? ' - 🧩 KIT ' + c.kit.id + ' ' + vd_valorBR_(c.kit.total) + ' (' + c.kit.n + ' peças)' : '')   // 27/10/2026: parte de um kit (antes da obs.)
       + (c.nota ? ' - 📝 ' + c.nota : '')   // 26/10/2026: obs. do comprador nesta cotação (antes do link, que fica sempre no fim)
       + (c.link ? ' - [🔗 link](' + c.link + ')' : ''));   // link do anúncio (Mercado Livre etc.): vira link clicável na descrição
@@ -2029,7 +2108,7 @@ function vdf_autorizar(token, p) {
     linhas.push('AUTORIZADO: ' + forn + ' - ' + nomeA + ' - ' + vd_valorBR_(valor));
     total += valor * (vd_totaisPorQtd_() ? vd_qtdNum_(peca.qtd) : 1);   // 16/10/2026: valor é da unidade (LÍQUIDO 4 × R$ 40 = R$ 160)
     var doPeca = lidas.filter(function (x) { return x.chave === e.chave; }).map(function (x) { return x.valor; });
-    var ea = ev_peca_(peca); ea.fornecedor = forn; ea.valor = valor; ea.dias = q.dias;
+    var ea = ev_peca_(peca); ea.fornecedor = forn; ea.valor = valor; ea.dias = q.dias; if (q.custo) ea.custo = q.custo;
     ea.detalhe = doPeca.length > 1 ? 'menor ' + vd_valorBR_(Math.min.apply(null, doPeca)) + ' · maior ' + vd_valorBR_(Math.max.apply(null, doPeca)) + ' · ' + doPeca.length + ' cotações' : '1 cotação';
     evAut.push(ea);
   });
@@ -2372,7 +2451,7 @@ function vdf_salvarCompra(token, p) {
       if (stC && stC.status === 'ANTECIPADO' && !stC.por) { faltas.push(rot + ': compra antes da autorização do complementar — informe quem liberou (orçamentista).'); return; }
       if (stC && (stC.status !== peca.compStatus || stC.por !== (peca.compPor || ''))) complMarcas.push({ peca: peca, status: stC.status, por: stC.por });
     }
-    compras.push({ chave: c.chave, codigo: peca.pneu ? '' : peca.codigo, descricao: peca.pneu ? vd_nomePeca_(peca) : peca.descricao, fornecedor: forn, valor: valor, dias: String(c.dias == null ? '' : c.dias).trim(), particular: vdf_pecaParticular_(peca, card, an) && !vdf_ehParticular_(card, an), complemento: !!peca.complemento, just: String(c.just || '').replace(/\s*\n\s*/g, ' ').trim(), anexos: c.anexos || [] });
+    compras.push({ chave: c.chave, codigo: peca.pneu ? '' : peca.codigo, descricao: peca.pneu ? vd_nomePeca_(peca) : peca.descricao, fornecedor: forn, valor: valor, dias: String(c.dias == null ? '' : c.dias).trim(), particular: vdf_pecaParticular_(peca, card, an) && !vdf_ehParticular_(card, an), complemento: !!peca.complemento, just: String(c.just || '').replace(/\s*\n\s*/g, ' ').trim(), anexos: c.anexos || [], custo: (qc && qc.custo) || null });
   });
   // situação do complementar marcada em peça já comprada (ex.: comprada antecipada, agora a seguradora autorizou)
   (p.complementos || []).forEach(function (m) {
@@ -2465,7 +2544,7 @@ function vdf_salvarCompra(token, p) {
   var axC = vdf_anexarCompra_(card, arqs, token);
   try {
     ev_registrar_('COMPRA', card, me.username, compras.map(function (c) {
-      var e = ev_peca_(porChave[c.chave]); e.fornecedor = c.fornecedor; e.valor = c.valor; e.dias = c.dias;
+      var e = ev_peca_(porChave[c.chave]); e.fornecedor = c.fornecedor; e.valor = c.valor; e.dias = c.dias; if (c.custo) e.custo = c.custo;
       e.previsao = c.dias !== '' ? vd_dataMaisDias_(c.dias) : '';
       var fa = foraAut.filter(function (f) { return f.indexOf(vd_nomePeca_(porChave[c.chave])) === 0; })[0];
       e.detalhe = fa ? 'FORA DA AUTORIZAÇÃO: ' + fa : '';

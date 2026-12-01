@@ -84,6 +84,11 @@ window.PU_CFG = {
   /* 27/11/2026 (Weslley, ATP5105): quem escolheu "Card novo … (retorno interno)" não recebe de novo a pergunta "Já existe card
    * aberto… criar OUTRO card?" no envio (segue direto; só pergunta se já houver card de RETORNO aberto para o carro).
    * 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley). */
+  /* 01/12/2026 (Weslley: "preciso ter campos de custo separado por custo da peça, frete, e impostos, precisamos somar também"):
+   * cotação com Peça + Frete + Impostos e o custo total somado (o total é o valor oficial da cotação); frete de um fornecedor
+   * para várias peças é rateado pelo servidor. 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley + propriedade
+   * VD_CUSTO_DET=SIM no robô). A abertura já gravada aparece sempre. */
+  CUSTO_DETALHADO: 'teste',
   RETORNO_DIRETO: 'todos',   // 27/11/2026 18h20 — Weslley: "Ligar no principal" (conferido no TESTE no computador, card ZZT9C01; voltar: 'teste')
   /* 27/11/2026 (Weslley): aba Autorizar — o consultor também marca 🚫 Não comprar com motivo ("cliente não autorizou") nas peças
    * que ele autoriza; particular puro com tudo 🚫 e nada comprado é arquivado. 'teste' = só no TESTE; 'todos' = principal
