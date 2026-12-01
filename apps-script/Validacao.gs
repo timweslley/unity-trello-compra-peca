@@ -931,7 +931,7 @@ function vd_anxMigrar_() {
  */
 /* Versão do leitor de anexos: quando o leitor de orçamento muda (ex.: 05/10/2026, layout Soma), as leituras
  * guardadas com a versão antiga são lidas de novo — senão "ler de novo" e o robô do complemento devolvem a leitura velha. */
-var VD_LEITOR_V = 12;   // 12: 01/12/2026: orçamento detalhado Soma/Porto só de mão de obra (UBJ9J41) · 11: 05/11/2026: CLIENTE entra como 🚫 cliente fornece (DPJ2D42) · 10: 03/11/2026: pneu "175/65/R14" e código 1756514IMP (DPJ2D42) · 9: 27/10/2026 (noite): 2º código do Cilia de qualquer família + tipo colado no 2º código (AUP2482) — relê os Cilia
+var VD_LEITOR_V = 13;   // 13: 01/12/2026: marca do pneu depois da medida (AVZ3I63) + seguradora forte (UBJ9J41) · 12: 01/12/2026: orçamento detalhado Soma/Porto só de mão de obra (UBJ9J41) · 11: 05/11/2026: CLIENTE entra como 🚫 cliente fornece (DPJ2D42) · 10: 03/11/2026: pneu "175/65/R14" e código 1756514IMP (DPJ2D42) · 9: 27/10/2026 (noite): 2º código do Cilia de qualquer família + tipo colado no 2º código (AUP2482) — relê os Cilia
 var VD_ANX_V = 3;   // 3 (06/10/2026): o cache do orçamento passou a guardar o valor líquido de cada peça
 /** O anexo (data embutida no id do Trello) é de `desde` (aaaa-mm-dd) para cá? */
 function vd_anexoDesde_(id, desde) {
@@ -979,6 +979,7 @@ function vd_lerAnexoTrello_(a, opt) {
       var orc = vd_lerOrcamento_(texto);
       if (api) { orc = cl_juntarApi_(orc, api, r); r.api = api.nv; }
       r.cor = orc.cor; r.seguradora = orc.seguradora; r.sinistro = orc.sinistro; r.orcamento = orc.origem;
+      if (orc.seguradoraForte) r.segF = 1;   // 01/12/2026: seguradora nomeada sem dúvida no orçamento (pode corrigir a do card)
       if (orc.soMaoDeObra) r.soMO = 1;   // 01/12/2026 (UBJ9J41): orçamento reconhecido sem peça de troca nem fornecimento
       if (orc.origem === 'CILIA' && typeof cl_idOrc_ === 'function') { try { r.ci = cl_idOrc_(texto); } catch (e) {} }
       if (!orc.origem) { try { var nfL = ax_dadosNf_(texto); if (nfL) { nfL.cods = ax_codsNf_(texto); r.nf = nfL; } } catch (e) {} }   // nota fiscal: nome no padrão das rotinas (13/10/2026)
@@ -1044,7 +1045,7 @@ function vd_lerAnexosCard_(card, placa, prazo, batizar) {
     if (!r) continue;
     // orçamento/Status do Pedido subido à mão: ganha o nome padronizado ("📄 ORÇ · PLACA · …", 05/10/2026)
     if (batizar && card.id && !anexos[i]._batizado) { anexos[i]._batizado = true; ax_batizarLido_(card, anexos[i], r, false); }
-    r.anexo = anexos[i].name;
+    r.anexo = anexos[i].name; r.anexoId = anexos[i].id;
     achados.push(r);
   }
 
@@ -1075,6 +1076,13 @@ function vd_lerAnexosCard_(card, placa, prazo, batizar) {
     cor: pega('cor'),
     seguradora: pega('seguradora'),
     sinistro: pega('sinistro'),
+    // 01/12/2026 (regra geral do Weslley): seguradora que o ORÇAMENTO nomeia sem dúvida — só quando todos os orçamentos
+    // "fortes" do card dizem a mesma; dois orçamentos com seguradoras diferentes = não corrige nada
+    seguradoraOrc: (function () {
+      var fs = validos.filter(function (x) { return x.orcamento && x.segF && x.seguradora; });
+      if (!fs.length || fs.some(function (x) { return x.seguradora !== fs[0].seguradora; })) return null;
+      return { v: fs[0].seguradora, anexo: fs[0].anexo, id: fs[0].anexoId || '' };
+    })(),
     orcamento: (function () {
       for (var k = 0; k < validos.length; k++) {
         var o = validos[k].orc;
@@ -1746,6 +1754,22 @@ function vd_conferirCard_(card, ctx) {
     poe(!d.motor, lido.motor, VD_ROT.motor, 'MOTOR/VERSÃO', 'motor/versão');
     poe(!d.ano, lido.ano, VD_ROT.ano, 'ANO', 'ano');
     poe(!d.modelo, lido.modelo, VD_ROT.modelo, 'MODELO', 'modelo');
+    // 01/12/2026 (Weslley, UBJ9J41 — regra geral: "manter a unidade dada pelo consultor e corrigir a seguradora pelo orçamento"):
+    // card de seguradora conhecida diferente da que o orçamento nomeia sem dúvida -> corrige descrição, título e (pelo cf_)
+    // o campo Seguradora; comenta uma vez. Uma correção por orçamento: se a diretoria voltar atrás, o robô não insiste.
+    // Não mexe em PARTICULAR/RETORNO nem em card cujo "seguradora" não é seguradora da lista (concessionária, locadora…).
+    var segFix = null;
+    try {
+      var so = lido.seguradoraOrc;
+      if (ctx.modoAtivo && so && so.v && d.seguradora && !vd_semSeguradora_(d.tipo) && vd_prop_('VD_SEG_ORC', 'SIM') !== 'NAO') {
+        var kCardSeg = vd_chaveSeguradora_(d.seguradora), marcaSeg = (so.id || so.anexo) + '|' + so.v;
+        if (kCardSeg && kCardSeg !== so.v && PropertiesService.getScriptProperties().getProperty('VD_SEGC_' + card.id) !== marcaSeg) {
+          segFix = { de: d.seguradora, para: so.v, anexo: so.anexo, marca: marcaSeg };
+          novaDesc = vd_definirCampo_(novaDesc, VD_ROT_EXTRA.seguradora, 'SEGURADORA', so.v);
+          res.preenchido.push('seguradora corrigida pelo orçamento (' + d.seguradora + ' → ' + so.v + ')'); origem.push(so.anexo);
+        }
+      }
+    } catch (eSeg) { console.log('seguradora pelo orçamento: ' + eSeg); segFix = null; }
     if (!d.chassi && lido.chassiInvalido) res.avisos.push('o anexo ' + lido.chassiInvalido.anexo + ' traz o chassi ' + lido.chassiInvalido.v + ' com ' + lido.chassiInvalido.v.length + ' caracteres (chassi tem 17) — confira no documento do carro e preencha pelo ✏️ EDITAR');
     if (!d.chassi && lido.chassiDivergente) avisoAnexo = 'chassi divergente nos anexos (' + lido.chassiDivergente.join(' / ') + ')';
     else if (!d.chassi && lido.semPlaca) avisoAnexo = 'os anexos lidos não mostram a placa ' + d.placa + ', então o chassi não foi puxado';
@@ -1768,15 +1792,34 @@ function vd_conferirCard_(card, ctx) {
       novaDesc = linhasN.join('\n');
       if (ctx.modoAtivo) {
         vd_backup_(card, 'preenchido do anexo: ' + res.preenchido.join(', '));
-        vd_gravarDesc_(card.id, novaDesc);
+        // seguradora corrigida: o título leva o nome novo (troca a ÚLTIMA ocorrência do nome antigo — "POLO AZUL AZUL": a cor fica)
+        var nomeSeg = '';
+        if (segFix) {
+          try {
+            var reDe = new RegExp('\\b' + String(segFix.de).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi'), ult = -1, mm;
+            while ((mm = reDe.exec(nome))) ult = mm.index;
+            if (ult >= 0) nomeSeg = (nome.slice(0, ult) + segFix.para + nome.slice(ult + String(segFix.de).length)).replace(/\s+/g, ' ').trim();
+          } catch (eT) { nomeSeg = ''; }
+        }
+        vd_gravarDesc_(card.id, novaDesc, null, nomeSeg && nomeSeg !== nome ? { name: nomeSeg } : null);
         card.desc = novaDesc;
+        if (nomeSeg && nomeSeg !== nome) { card.name = nomeSeg; nome = nomeSeg; res.card = nomeSeg; }
+        if (segFix) {
+          try { PropertiesService.getScriptProperties().setProperty('VD_SEGC_' + card.id, segFix.marca); } catch (eP) {}
+          try { vd_comentar_(card, '🔁 **Seguradora corrigida pelo orçamento**: ' + segFix.de + ' → **' + segFix.para + '** (anexo «' + segFix.anexo + '»). A unidade continua a informada no pedido.'); } catch (eC) {}
+        }
       }
       an = vd_analisar_(novaDesc, nome, { base: base, tipo: tipoEtiq });
     }
 
     // orçamento anexado e card sem lista de peças no padrão: importa as peças
     var lp0 = vd_linhasPecas_(an.div.bloco);
-    if (lido.orcamento && !an.doOrcamento && !lp0.linhas.length && !lp0.semOficina) {
+    // 01/12/2026 (UBJ9J41): orçamento só de mão de obra em card que já tinha a linha "nenhuma peça…" (sem a marca de M.O. e
+    // sem fornecimento declarado) também é importado — sem a marca, o formulário recusava editar o card depois ("Adicione pelo
+    // menos uma peça")
+    var soMoSemMarca = false;
+    try { soMoSemMarca = !!(lido.orcamento && lido.orcamento.soMaoDeObra) && lp0.semOficina && !vd_soMaoDeObra_(card.desc) && !vd_foDeclarado_(card.desc); } catch (eMo) { soMoSemMarca = false; }
+    if (lido.orcamento && !an.doOrcamento && !lp0.linhas.length && (!lp0.semOficina || soMoSemMarca)) {
       res.importado = vd_importarOrcamento_(card, an, lido, ctx);
       if (res.importado && ctx.modoAtivo) { nome = card.name; an = vd_analisar_(card.desc, nome, { base: base, tipo: tipoEtiq }); }
     }

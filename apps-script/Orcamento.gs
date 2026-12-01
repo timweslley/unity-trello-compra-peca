@@ -15,6 +15,13 @@ var VD_SEGURADORAS = [
   ['JUSTOS', /\bJUSTOS\b/], ['PIER', /\bPIER SEGURADORA\b/], ['COONECTA', /\bCOONECTA\b/], ['PORTO', /\bPORTO\b/]
 ];
 
+/** Nome de seguradora (texto livre do card ou do documento) -> chave da lista VD_SEGURADORAS ('' se não for seguradora conhecida). */
+function vd_chaveSeguradora_(txt) {
+  var t = vd_semAcento_(String(txt || '')).toUpperCase();
+  for (var i = 0; i < VD_SEGURADORAS.length; i++) if (VD_SEGURADORAS[i][1].test(t)) return VD_SEGURADORAS[i][0];
+  return '';
+}
+
 function vd_normTexto_(texto) {
   return vd_semAcento_(String(texto || '').replace(/\r/g, '')).replace(/[\s ]+/g, ' ');
 }
@@ -75,6 +82,13 @@ function vd_pneuDaDescricao_(desc) {
     var resto = d.replace(/\bPNEUS?\b/, '').replace(new RegExp(reMed.source + '.*'), '').replace(/[^A-Z0-9 ]/g, ' ').trim().split(/\s+/);
     // pula siglas (D.D., DD, DT) e palavras genéricas: a marca é a 1ª palavra "de verdade"
     marca = resto.filter(function (w) { return w.length >= 3 && !/^(DD|DT|DE|DO|DA|NACIONAL|RADIAL|ARO|NOVO|NOVA|TROCA|JOGO|KIT)$/.test(w); })[0] || '';
+    // 01/12/2026 (Weslley, AVZ3I63: "PNEU 265/65R17 ROADCRUZA RA1100"): a marca também vem DEPOIS da medida — o card ficava em
+    // FALTA DADOS pedindo "categoria ou marca" com a marca escrita no orçamento. Vale a 1ª palavra só de letras (4+), fora
+    // as genéricas; índice de carga/modelo ("112T", "RA1100") tem número e não entra.
+    if (!marca && m) {
+      var depois = d.slice(d.search(reMed)).replace(reMed, ' ').replace(/[^A-Z0-9 ]/g, ' ').trim().split(/\s+/);
+      marca = depois.filter(function (w) { return /^[A-Z]{4,}$/.test(w) && !/^(NACIONAL|RADIAL|NOVO|NOVA|TROCA|JOGO|DIANT|DIANTEIRO|TRAS|TRASEIRO|ESQUERDO|DIREITO|LADO|OFICINA|SEGURADORA|CLIENTE|REFORCADO|EXTRA|LOAD|RUNFLAT|FLAT|TUBELESS|ESTEPE|RODA|LIGA|LEVE|PARA|COM|SEM|UNIDADE|UNIDADES|PNEU|PNEUS|MEDIDA|MARCA|GENUINA|GENUINO|ORIGINAL|PARALELA|PARALELO|USADO|USADA)$/.test(w); })[0] || '';
+    }
   }
   return { pneu: true, medida: medida, marca: marca, categoria: categoria };
 }
@@ -228,9 +242,16 @@ function vd_lerOrcamento_(texto) {
 
   // seguradora: primeiro o nome colado em "SEGURADORA/SEGUROS" (cabeçalho do Cilia: "Yelum Seguradora"); só depois qualquer
   // menção solta — o e-mail do regulador (@hdi-yelum.com.br) fazia a Yelum virar HDI (07/10/2026, RHM1J09)
-  for (var s = 0; s < VD_SEGURADORAS.length && !r.seguradora; s++) {
-    if (new RegExp('\\b' + VD_SEGURADORAS[s][0] + ' SEGUR(ADORA|OS)\\b').test(U)) r.seguradora = VD_SEGURADORAS[s][0];
+  // 01/12/2026 (Weslley, UBJ9J41: "corrigir seguradora pelo orçamento" — regra geral): a seguradora lida só é "forte" (pode
+  // CORRIGIR a do card, não só preencher o campo vazio) quando o documento a nomeia sem dúvida — rótulo "Seguradora: NOME"
+  // (resumo do Soma/Porto) ou UM único nome colado em SEGURADORA/SEGUROS (cabeçalho do Cilia). Menção solta não corrige nada.
+  var mSegR = U.match(/\bSEGURADORA: ([A-Z0-9 .&\-]{3,60}?) (?:CNPJ|CIA\b|COMPANHIA|S\.? ?A\b|SEGUR)/);
+  if (mSegR) { var kSegR = vd_chaveSeguradora_(mSegR[1]); if (kSegR) { r.seguradora = kSegR; r.seguradoraForte = true; } }
+  var fortesSeg = [];
+  for (var s = 0; s < VD_SEGURADORAS.length; s++) {
+    if (new RegExp('\\b' + VD_SEGURADORAS[s][0] + ' SEGUR(ADORA|OS)\\b').test(U)) { if (fortesSeg.indexOf(VD_SEGURADORAS[s][0]) < 0) fortesSeg.push(VD_SEGURADORAS[s][0]); }
   }
+  if (!r.seguradora && fortesSeg.length) { r.seguradora = fortesSeg[0]; if (fortesSeg.length === 1) r.seguradoraForte = true; }
   for (var s2 = 0; s2 < VD_SEGURADORAS.length && !r.seguradora; s2++) {
     if (VD_SEGURADORAS[s2][1].test(U)) r.seguradora = VD_SEGURADORAS[s2][0];
   }

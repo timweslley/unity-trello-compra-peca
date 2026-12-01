@@ -97,6 +97,27 @@ describe('orçamentos', () => {
     const l = lerTexto(`Fornecimento T - 2 0000002 PNEU LANVIGATOR 195/ 55 R15 OFICINA R$ 400,00`);
     expect(l.oficina?.[0]).toMatchObject({ pneu: true, medida: '195/55R15' });
   });
+  it('pneu com a marca DEPOIS da medida (AVZ3I63, 01/12): "PNEU 265/65R17 ROADCRUZA RA1100"', () => {
+    const l = lerTexto(`Fornecimento T - 1 0001 PNEU 265/65R17 ROADCRUZA RA1100 OFICINA R$ 850,00 - R$ 850,00`);
+    expect(l.oficina?.[0]).toMatchObject({ pneu: true, medida: '265/65R17', marca: 'ROADCRUZA', valorOrc: 850 });
+    expect((R.vd_pneuDaDescricao_('PNEU 205/55R16 91V') as any).marca).toBe('');
+    expect((R.vd_pneuDaDescricao_('PNEU 205/55R16 DIANTEIRO DIREITO') as any).marca).toBe('');
+    expect((R.vd_pneuDaDescricao_('PNEU LANVIGATOR 195/ 55 R15') as any).marca).toBe('LANVIGATOR');
+  });
+  it('seguradora "forte" (01/12, regra geral): rótulo "Seguradora: NOME" ou um único "NOME SEGUROS"; menção solta não é forte', () => {
+    const soma = R.vd_lerOrcamento_('PEÇAS - TROCA (COMPRA PELA OFICINA) RESUMO Seguradora: AZUL COMPANHIA DE SEGUROS GERAIS CNPJ Faturamento: 00 agende no link Porto Seguro') as any;
+    expect([soma.seguradora, soma.seguradoraForte]).toEqual(['AZUL', true]);
+    const porto = R.vd_lerOrcamento_('PEÇAS - TROCA (COMPRA PELA OFICINA) Seguradora: PORTO SEGURO CIA DE SEGUROS GERAIS CNPJ Faturamento: 00') as any;
+    expect([porto.seguradora, porto.seguradoraForte]).toEqual(['PORTO', true]);
+    const cilia = R.vd_lerOrcamento_('Yelum Seguradora Fornecimento T - 1 5U0941005 FAROL ESQUERDO OFICINA R$ 10,00 regulador@hdi-yelum.com.br') as any;
+    expect([cilia.seguradora, cilia.seguradoraForte]).toEqual(['YELUM', true]);
+    const dois = R.vd_lerOrcamento_('Yelum Seguradora HDI Seguros Fornecimento T - 1 5U0941005 FAROL ESQUERDO OFICINA R$ 10,00') as any;
+    expect(dois.seguradoraForte).toBeUndefined();
+    const solta = R.vd_lerOrcamento_('Fornecimento T - 1 5U0941005 FAROL ESQUERDO OFICINA R$ 10,00 sinistro tokio') as any;
+    expect([solta.seguradora, solta.seguradoraForte]).toEqual(['TOKIO', undefined]);
+    expect(R.vd_chaveSeguradora_('Tokio Marine')).toBe('TOKIO');
+    expect(R.vd_chaveSeguradora_('ZACARIAS')).toBe('');
+  });
   it('"Orçamento - N" (COD:) com pneu "175/65/R14" e código 1756514IMP = pneu importado (DPJ2D42, 03/11)', () => {
     const t = 'Peças e Mão de Obra (9 itens) Operações Qtd Descrição/Código Fornecimento Preço Desconto Preço Líquido ' +
       'T R&I 0,50 1.00 ARO DE RODA DE AÇO Cód: H3BC1015BA Oficina R$ 563,99 - R$ 563,99 ' +

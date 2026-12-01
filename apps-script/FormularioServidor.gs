@@ -2950,6 +2950,14 @@ function vdf_salvar(token, p) {
   // 23/10/2026: card só de mão de obra (marca no bloco PEÇAS) continua sem peça quando é editado (unidade, ordem, obs…)
   var temMoNoCard = false;
   if (card && !pecas.length && !fo.length && !compFo.length) { try { temMoNoCard = vd_soMaoDeObra_(card.desc); } catch (e) {} }
+  // 01/12/2026 (UBJ9J41): card só de mão de obra importado pelo robô ANTES da marca (linha "nenhuma peça…", orçamento 📄 ORÇ
+  // anexado, sem fornecimento declarado nem item de checklist) também é editável (seguradora, ordem, unidade…) — e ganha a marca
+  if (card && !temMoNoCard && !temFoNoCard && !pecas.length && !fo.length && !compFo.length) {
+    try {
+      temMoNoCard = vd_linhasPecas_(vd_dividir_(card.desc).bloco).semOficina && !vd_foDeclarado_(card.desc) && vd_temOrcAnexo_(card.attachments || []) &&
+        !(card.checklists || []).some(function (k) { return (k.checkItems || []).length; });
+    } catch (e) { temMoNoCard = false; }
+  }
   if (temMoNoCard) extra.soMaoDeObra = true;
   if (soMO) {
     var faltasMO = [];
