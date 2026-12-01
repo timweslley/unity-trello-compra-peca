@@ -11385,7 +11385,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   // a camada 2.0 reescreve os títulos da linha nova depois de montada: o do valor vira "Peça" (o total fica no quadro azul)
   function titulos() {
     Array.prototype.forEach.call(document.querySelectorAll('#cotItens .cot'), function (row) {
-      if (row.dataset.v2cu || !row.dataset.v2c || !row.querySelector('.q-frete')) return;
+      if (row.dataset.v2cu || !row.querySelector('.q-frete')) return;
+      if (html.classList.contains('v2pc') && !row.dataset.v2c) return;   // no computador, espera a camada 2.0 montar a linha (no celular ela não reescreve os títulos)
       var v = row.querySelector('.q-valor'), l = v && v.parentNode ? v.parentNode.querySelector('label') : null; if (!l) return;
       var item = row.closest('.item'); row.dataset.v2cu = '1';
       l.innerHTML = (item && qtdDe(item) > 1 ? 'Peça — valor unitário (R$)' : 'Peça (R$)') + ' <span class="obr" aria-hidden="true">*</span>';
