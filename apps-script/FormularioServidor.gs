@@ -1266,9 +1266,15 @@ function vdf_custoFechar_(cots, fretes, foNome) {
     var forn = foNome(f && f.fornecedor), total = vdf_custoCampo_(f && f.valor), rot = 'frete por fornecedor ' + (i + 1) + (forn ? ' (' + forn + ')' : '');
     if (!forn) { faltas.push(rot + ': falta o fornecedor'); return; }
     if (isNaN(total) || !(total > 0)) { faltas.push(rot + ': valor do frete inválido'); return; }
-    var alvo = cots.filter(function (c) { return c.peca && c.fornecedor === forn && !c.kit && !(c.freteV > 0) && c.valor > 0; });
+    // revisão de 01/12/2026 (GPT/Gemini): frete em dois lugares para o mesmo fornecedor (numa cotação E aqui) é recusado — antes o
+    // frete do pedido ia inteiro para as peças que tinham ficado sem frete
+    if (cots.some(function (c) { return c.peca && c.fornecedor === forn && !c.kit && c.freteV > 0; })) {
+      faltas.push(rot + ': há cotação desse fornecedor que já tem frete — deixe o frete só em um lugar (na cotação ou aqui)');
+      return;
+    }
+    var alvo = cots.filter(function (c) { return c.peca && c.fornecedor === forn && !c.kit && c.valor > 0; });
     if (!alvo.length) {
-      faltas.push(rot + (cots.some(function (c) { return c.fornecedor === forn; }) ? ': as cotações desse fornecedor já têm frete (ou são de kit) — deixe o frete só em um lugar' : ': não há cotação desse fornecedor neste envio'));
+      faltas.push(rot + (cots.some(function (c) { return c.fornecedor === forn; }) ? ': as cotações desse fornecedor são de kit ou estão sem valor — o frete do pedido não tem onde entrar' : ': não há cotação desse fornecedor neste envio'));
       return;
     }
     // uma parte por PEÇA (a peça com duas opções do mesmo fornecedor recebe a mesma parte nas duas — só uma será comprada)
@@ -1277,13 +1283,23 @@ function vdf_custoFechar_(cots, fretes, foNome) {
     var qs = chaves.map(function (k) { return vd_qtdNum_(porPeca[k].peca.qtd); });
     var pesos = chaves.map(function (k, j) { return porPeca[k].menor * qs[j]; });
     var soma = pesos.reduce(function (a, b) { return a + b; }, 0) || 1;
-    var cent = vdf_custoCent_(total), usados = 0;
-    chaves.forEach(function (k, j) {
-      var parte = j === chaves.length - 1 ? cent - usados : Math.round(cent * pesos[j] / soma);
-      var u = Math.round(parte / qs[j]);   // por unidade, como o valor da linha
-      usados += u * qs[j];
-      porPeca[k].cots.forEach(function (c) { c.freteV = u / 100; c.freteRateado = true; });
+    /* revisão de 01/12/2026 (GPT/Gemini): a conta antiga arredondava cada parte para o centavo mais próximo e deixava "o resto"
+     * para a última peça — com parte pequena ou quantidade > 1 a soma passava do frete e a última peça saía com frete NEGATIVO.
+     * Agora: cada peça recebe a parte dela arredondada PARA BAIXO, por unidade, sem nunca passar do que resta; os centavos que
+     * sobram vão, um por unidade, para as peças em que ainda cabem (da maior parte para a menor). Nunca sai negativo e nunca
+     * distribui mais que o frete; quando a quantidade não divide, podem ficar de fora alguns centavos (menos que a menor quantidade). */
+    var cent = vdf_custoCent_(total), resto = cent;
+    var us = chaves.map(function (k, j) {
+      var u = Math.max(0, Math.floor(Math.min(cent * pesos[j] / soma, resto) / qs[j] + 1e-9));
+      resto -= u * qs[j];
+      return u;
     });
+    var ordem = chaves.map(function (k, j) { return j; }).sort(function (a, b) { return pesos[b] - pesos[a]; });
+    for (var volta = 0, deu = true; deu && resto > 1e-9 && volta < 10000; volta++) {
+      deu = false;
+      ordem.forEach(function (j) { if (qs[j] <= resto + 1e-9) { us[j]++; resto -= qs[j]; deu = true; } });
+    }
+    chaves.forEach(function (k, j) { porPeca[k].cots.forEach(function (c) { c.freteV = us[j] / 100; c.freteRateado = true; }); });
   });
   cots.forEach(function (c) {
     if (!c.peca || c.kit) return;
@@ -1737,6 +1753,9 @@ function vdf_salvarCotacaoBase_(token, p) {
     return r;
   });
   if (custoDet) faltas = faltas.concat(vdf_custoFechar_(cots, p.fretes, foNome));
+  // revisão de 01/12/2026: tela com os campos e quadro sem a chave — recusa, em vez de gravar só a peça e perder frete/impostos calado
+  else if ((p.fretes || []).length || (p.cotacoes || []).some(function (c) { return c && (String(c.frete == null ? '' : c.frete).trim() || String(c.impostos == null ? '' : c.impostos).trim()); }))
+    faltas.push('Frete e impostos separados ainda não estão liberados neste quadro. Apague esses campos e escreva no valor o custo total da peça.');
   // 27/10/2026 (Weslley): cotação de KIT — um preço para várias peças; vira uma linha por peça com o valor rateado
   if ((p.kits || []).length) {
     var autsK = []; try { autsK = vd_autorizacoesDaDescricao_(card.desc, an.pecas); } catch (e) {}

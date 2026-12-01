@@ -95,8 +95,66 @@ describe('custo detalhado da cotação: peça + frete + impostos (Weslley, 01/12
     const base = (): any[] => [{ peca: a, fornecedor: 'RUFATO', valor: 100, freteV: 10, impV: 0 }];
     expect(fns.vdf_custoFechar_(base(), [{ fornecedor: 'IMPERIAL', valor: '50' }], foNome)[0]).toMatch(/não há cotação desse fornecedor/);
     expect(fns.vdf_custoFechar_(base(), [{ fornecedor: 'RUFATO', valor: 'abc' }], foNome)[0]).toMatch(/valor do frete inválido/);
-    expect(fns.vdf_custoFechar_(base(), [{ fornecedor: 'RUFATO', valor: '50' }], foNome)[0]).toMatch(/já têm frete/);
+    expect(fns.vdf_custoFechar_(base(), [{ fornecedor: 'RUFATO', valor: '50' }], foNome)[0]).toMatch(/já tem frete/);
     expect(fns.vdf_custoFechar_(base(), [{ fornecedor: '', valor: '50' }], foNome)[0]).toMatch(/falta o fornecedor/);
+  });
+
+  it('frete em dois lugares para o mesmo fornecedor é recusado (não vai inteiro para a peça que ficou sem frete)', () => {
+    const a = { codigo: 'A1234', descricao: 'FAROL', qtd: '1' }, b = { codigo: 'B5678', descricao: 'GRADE', qtd: '1' };
+    const cots: any[] = [
+      { peca: a, fornecedor: 'RUFATO', valor: 100, freteV: 20, impV: 0 },
+      { peca: b, fornecedor: 'RUFATO', valor: 100, freteV: 0, impV: 0 },
+    ];
+    const f = fns.vdf_custoFechar_(cots, [{ fornecedor: 'RUFATO', valor: '100' }], foNome);
+    expect(f[0]).toMatch(/já tem frete/);
+    expect(cots[1].freteV).toBe(0);
+  });
+
+  it('rateio nunca sai negativo nem distribui mais que o frete (casos apontados na revisão)', () => {
+    const soma = (cots: any[]) => Math.round(cots.reduce((t, c) => t + (c.freteV || 0) * (parseFloat(String(c.peca.qtd).replace(',', '.')) || 1) * 100, 0));
+    // R$ 0,02 em quatro peças iguais: antes 0,01 + 0,01 + 0,01 − 0,01
+    let cots: any[] = ['A', 'B', 'C', 'D'].map((x) => ({ peca: { codigo: x + '1234', descricao: 'PECA ' + x, qtd: '1' }, fornecedor: 'F', valor: 10, freteV: 0, impV: 0 }));
+    expect(fns.vdf_custoFechar_(cots, [{ fornecedor: 'F', valor: '0,02' }], foNome)).toEqual([]);
+    expect(cots.every((c) => c.freteV >= 0)).toBe(true);
+    expect(soma(cots)).toBe(2);
+    // R$ 1,10: duas peças de 10 unidades a R$ 5,00 e uma de R$ 0,50 com imposto — antes a última saía com frete −0,10
+    cots = [
+      { peca: { codigo: 'A1234', descricao: 'A', qtd: '10' }, fornecedor: 'F', valor: 5, freteV: 0, impV: 0 },
+      { peca: { codigo: 'B1234', descricao: 'B', qtd: '10' }, fornecedor: 'F', valor: 5, freteV: 0, impV: 0 },
+      { peca: { codigo: 'C1234', descricao: 'C', qtd: '1' }, fornecedor: 'F', valor: 0.5, freteV: 0, impV: 5 },
+    ];
+    expect(fns.vdf_custoFechar_(cots, [{ fornecedor: 'F', valor: '1,10' }], foNome)).toEqual([]);
+    expect(cots.every((c) => c.freteV >= 0)).toBe(true);
+    expect(soma(cots)).toBeLessThanOrEqual(110);
+    expect(soma(cots)).toBeGreaterThanOrEqual(101);
+    expect(cots[2].valor).toBeGreaterThanOrEqual(5.5);   // peça + imposto, nunca menos
+    // caso achado na revisão de QA: R$ 63,61 em 5 peças (três de 10 unidades) — a de R$ 12,04 com imposto saía com frete −0,10 e a linha perdia o prazo
+    cots = [
+      { peca: { codigo: 'A1234', descricao: 'A', qtd: '10' }, fornecedor: 'F', valor: 1815.85, freteV: 0, impV: 0 },
+      { peca: { codigo: 'B1234', descricao: 'B', qtd: '1' }, fornecedor: 'F', valor: 1752.87, freteV: 0, impV: 0 },
+      { peca: { codigo: 'C1234', descricao: 'C', qtd: '10' }, fornecedor: 'F', valor: 394.23, freteV: 0, impV: 0 },
+      { peca: { codigo: 'D1234', descricao: 'D', qtd: '10' }, fornecedor: 'F', valor: 1443.31, freteV: 0, impV: 0 },
+      { peca: { codigo: 'E1234', descricao: 'E', qtd: '1' }, fornecedor: 'F', valor: 12.04, freteV: 0, impV: 1 },
+    ];
+    expect(fns.vdf_custoFechar_(cots, [{ fornecedor: 'F', valor: '63,61' }], foNome)).toEqual([]);
+    expect(cots.every((c) => c.freteV >= 0)).toBe(true);
+    expect(soma(cots)).toBeLessThanOrEqual(6361);
+    expect(soma(cots)).toBeGreaterThanOrEqual(6352);
+    expect(fns.vdf_custoMarca_(cots[4])).not.toMatch(/-\d/);
+    expect(fns.vdf_tirarLinkCot_('E1234 E - R$ ' + String(cots[4].valor.toFixed(2)).replace('.', ',') + ' - 5 dias úteis' + fns.vdf_custoMarca_(cots[4])).custo.imp).toBe(1);
+    // R$ 0,01 numa peça de 2 unidades: antes virava 0,01 por unidade (0,02 no total)
+    cots = [{ peca: { codigo: 'A1234', descricao: 'A', qtd: '2' }, fornecedor: 'F', valor: 5, freteV: 0, impV: 0 }];
+    expect(fns.vdf_custoFechar_(cots, [{ fornecedor: 'F', valor: '0,01' }], foNome)).toEqual([]);
+    expect(soma(cots)).toBeLessThanOrEqual(1);
+    // R$ 10,00 numa peça de 3 unidades: 3,33 por unidade (9,99), nunca 10,02
+    cots = [{ peca: { codigo: 'A1234', descricao: 'A', qtd: '3' }, fornecedor: 'F', valor: 5, freteV: 0, impV: 0 }];
+    expect(fns.vdf_custoFechar_(cots, [{ fornecedor: 'F', valor: '10' }], foNome)).toEqual([]);
+    expect(cots[0].freteV).toBe(3.33);
+    // quantidade fracionária não trava nem passa do frete
+    cots = [{ peca: { codigo: 'A1234', descricao: 'A', qtd: '0,5' }, fornecedor: 'F', valor: 5, freteV: 0, impV: 0 }, { peca: { codigo: 'B1234', descricao: 'B', qtd: '1' }, fornecedor: 'F', valor: 5, freteV: 0, impV: 0 }];
+    expect(fns.vdf_custoFechar_(cots, [{ fornecedor: 'F', valor: '9,99' }], foNome)).toEqual([]);
+    expect(cots.every((c) => c.freteV >= 0)).toBe(true);
+    expect(soma(cots)).toBeLessThanOrEqual(999);
   });
 
   it('campo de frete/imposto: vazio é zero; negativo e texto são inválidos', () => {
