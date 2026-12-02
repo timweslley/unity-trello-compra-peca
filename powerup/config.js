@@ -86,9 +86,9 @@ window.PU_CFG = {
    * 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley). */
   /* 01/12/2026 (Weslley: "preciso ter campos de custo separado por custo da peça, frete, e impostos, precisamos somar também"):
    * cotação com Peça + Frete + Impostos e o custo total somado (o total é o valor oficial da cotação); frete de um fornecedor
-   * para várias peças é rateado pelo servidor. 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley + propriedade
-   * VD_CUSTO_DET=SIM no robô). A abertura já gravada aparece sempre. */
-  CUSTO_DETALHADO: 'teste',
+   * para várias peças é rateado pelo servidor. 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley; desligar no robô:
+   * propriedade VD_CUSTO_DET=NAO). A abertura já gravada aparece sempre. */
+  CUSTO_DETALHADO: 'todos',   // 01/12/2026 21h — Weslley: "após novo teste de ponta a ponta dar como ok podemos levar ao principal" (conferido no TESTE no computador e no celular, card ZZT9C01; voltar: 'teste' + VD_CUSTO_DET=NAO)
   RETORNO_DIRETO: 'todos',   // 27/11/2026 18h20 — Weslley: "Ligar no principal" (conferido no TESTE no computador, card ZZT9C01; voltar: 'teste')
   /* 27/11/2026 (Weslley): aba Autorizar — o consultor também marca 🚫 Não comprar com motivo ("cliente não autorizou") nas peças
    * que ele autoriza; particular puro com tudo 🚫 e nada comprado é arquivado. 'teste' = só no TESTE; 'todos' = principal

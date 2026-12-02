@@ -1241,9 +1241,12 @@ function vdf_tirarLinkCot_(l) {
  * depois do prazo. Cotação sem frete nem imposto continua igual à de antes (sem a marca); linha antiga = tudo é peça.
  * Frete de um fornecedor para várias peças: p.fretes = [{fornecedor, valor}] — rateado entre as peças cotadas com ele NESTE
  * envio, proporcional a valor da peça × quantidade (como o kit); vale para as cotações que vieram sem frete próprio.
- * Chave: no TESTE sempre; no principal só com a propriedade VD_CUSTO_DET = SIM (e PU_CFG.CUSTO_DETALHADO na tela). */
+ * Chave: no TESTE sempre; no principal ligado em 01/12/2026 (desligar: propriedade VD_CUSTO_DET = NAO e PU_CFG.CUSTO_DETALHADO = 'teste'). */
 var VDF_RX_CUSTO = /^(.*?)\s+-\s+🧾\s*PE[ÇC]A\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*FRETE\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*IMP[A-Z.]*\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)(?:\s*·\s*🚚\s*PEDIDO\s+([A-Z0-9]{2,10})\s+R?\$?\s*([\d.]+(?:,\d{1,2})?))?\s*$/i;
-function vdf_custoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_CUSTO_DET', 'NAO') === 'SIM'; } catch (e) { return false; } }
+// 01/12/2026 21h — Weslley: "após novo teste de ponta a ponta dar como ok podemos levar ao principal" (teste refeito no TESTE, card ZZT9C01,
+// pela tela: cotação, autorização com frete redividido, compra e cotação indisponível com substituta). Desligar: propriedade VD_CUSTO_DET=NAO
+// (+ PU_CFG.CUSTO_DETALHADO: 'teste').
+function vdf_custoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_CUSTO_DET', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 function vdf_custoCent_(v) { return Math.round((+v || 0) * 100); }
 /** Texto da marca na linha da cotação ('' quando não há frete nem imposto). */
 function vdf_custoMarca_(c) {
@@ -2323,6 +2326,8 @@ function vdf_freteRedividir_(card, an, p, me, criador) {
   vd_autorizacoesDaDescricao_(card.desc, an.pecas).forEach(function (a) { final[a.chave] = { fornecedor: a.fornecedor, valor: +a.valor || 0 }; });
   out.escolhas.forEach(function (e) { if (e && porChave[e.chave]) final[e.chave] = { fornecedor: String(e.fornecedor || '').trim().toUpperCase(), valor: vd_valorNum_(e.valor) }; });
   var nao = {}; (p.marcas || []).forEach(function (m) { if (m && m.naoComprar) nao[m.chave] = 1; });
+  // peças mexidas NESTE envio: o aviso de "não foi redividido" só sai quando o envio toca o pedido (senão repetia em toda autorização do card)
+  var tocadas = {}; out.escolhas.forEach(function (e) { if (e) tocadas[e.chave] = 1; }); Object.keys(nao).forEach(function (c) { tocadas[c] = 1; });
   var pagos = null, L = [], porForn = {}, ordemF = [];
   ids.forEach(function (id) {
     var g = grupos[id];
@@ -2339,9 +2344,10 @@ function vdf_freteRedividir_(card, an, p, me, criador) {
     var muda = esc.map(function (q, j) { return { q: q, novo: us[j] / 100 }; }).filter(function (x) { return vdf_custoCent_(x.novo) !== vdf_custoCent_(x.q.custo.frete); });
     if (!muda.length) return;
     var rot = 'Frete do pedido ' + g.forn + ' ' + vd_valorBR_(g.total);
+    var tocou = g.cots.some(function (q) { return tocadas[q.chave]; });
     if (pagos === null) { try { pagos = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } })); } catch (e) { pagos = []; } }
-    if (esc.some(function (q) { return pagos.some(function (nm) { return nm.indexOf(q.chave) >= 0; }); })) { out.avisos.push(rot + ': NÃO foi redividido — já há peça desse pedido comprada. Conferir o frete com o comprador.'); return; }
-    if (muda.some(function (x) { return !vdf_podeAutorizarPeca_(me, card, an, porChave[x.q.chave], criador); })) { out.avisos.push(rot + ': NÃO foi redividido — há peça desse pedido que só outra pessoa autoriza. Conferir o frete.'); return; }
+    if (esc.some(function (q) { return pagos.some(function (nm) { return nm.indexOf(q.chave) >= 0; }); })) { if (tocou) out.avisos.push(rot + ': NÃO foi redividido — já há peça desse pedido comprada. Conferir o frete com o comprador.'); return; }
+    if (muda.some(function (x) { return !vdf_podeAutorizarPeca_(me, card, an, porChave[x.q.chave], criador); })) { if (tocou) out.avisos.push(rot + ': NÃO foi redividido — há peça desse pedido que só outra pessoa autoriza. Conferir o frete.'); return; }
     var det = [];
     muda.forEach(function (x) {
       var q = x.q, peca = porChave[q.chave], nomeP = peca.pneu ? 'PNEU ' + String(peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(peca);

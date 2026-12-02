@@ -11276,7 +11276,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
  *  3) A abertura já gravada (q.custo) aparece como selo na Cotação, na Autorização e na Compra — sempre, com a chave ou sem.
  *  4) A cotação nova da "cotação indisponível" (aba Compra) tem os mesmos três campos.
  * Só aparência e coleta: a soma oficial, as divisões e as validações são do servidor (vdf_custoFechar_, vdf_freteRedividir_).
- * Liga por PU_CFG.CUSTO_DETALHADO: 'teste' (só no TESTE) | 'todos' (com OK do Weslley + VD_CUSTO_DET=SIM no robô). */
+ * Liga por PU_CFG.CUSTO_DETALHADO: 'teste' (só no TESTE) | 'todos' (principal — ligado em 01/12/2026 com o OK do Weslley). */
 (function () {
   var html = document.documentElement;
   if (!html.classList.contains('v2')) return;
@@ -11450,6 +11450,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       while (ancora && ancora.parentNode !== box && ancora.parentNode && ancora.parentNode.parentNode !== box) ancora = ancora.parentNode;
       if (ancora && ancora.parentNode && box.contains(ancora) && ancora !== box) ancora.parentNode.insertBefore(cx, ancora); else box.appendChild(cx);
       iv.addEventListener('input', function () { atualizar(box); });
+      var lv = iv.parentNode ? iv.parentNode.querySelector('label') : null;   // o valor da cotação nova também passa a se chamar "Peça"
+      if (lv) lv.textContent = qtdDe(item) !== 1 ? 'Peça — valor de 1 peça (R$)' : 'Peça (R$)';
       atualizar(box);
     });
   }

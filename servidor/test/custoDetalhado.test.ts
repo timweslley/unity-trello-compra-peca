@@ -242,6 +242,10 @@ describe('frete do pedido redividido na autorização (Weslley, 01/12/2026)', ()
     const comprada = amb(['6C3Z8200BD GRADE DO RADIADOR - RUFATO - R$ 360,00']).vdf_freteRedividir_({ id: 'x', desc: DESC, name: NOME }, an, p, {}, '');
     expect(comprada.mudou).toBe(false);
     expect(comprada.avisos[0]).toMatch(/NÃO foi redividido — já há peça desse pedido comprada/);
+    // envio que não mexe em peça do pedido: não redivide e NÃO repete o aviso
+    const outro = amb(['6C3Z8200BD GRADE DO RADIADOR - RUFATO - R$ 360,00']).vdf_freteRedividir_({ id: 'x', desc: DESC + 'AUTORIZAÇÃO 01/12/2026 10:00 - timweslley\nAUTORIZADO: RUFATO - GRADE DO RADIADOR - R$ 360,00\nAUTORIZADO: IMPERIAL - PARABARRO DIANT DIR - R$ 90,00\n', name: NOME }, an, { escolhas: [] }, {}, '');
+    expect(outro.mudou).toBe(false);
+    expect(outro.avisos).toEqual([]);
     const semPerm = amb([], false).vdf_freteRedividir_({ id: 'x', desc: DESC, name: NOME }, an, p, {}, '');
     expect(semPerm.mudou).toBe(false);
     expect(semPerm.avisos[0]).toMatch(/só outra pessoa autoriza/);
