@@ -3177,7 +3177,7 @@ function vdf_salvar(token, p) {
   var faltasRotina = [];
   // 19/10/2026: limpeza de card que a Rotina abriu (vdf_limparCardRotina) tolera o mesmo que a Rotina tolerou ao abrir
   var limpezaRotina = !!p.limpezaRotina && vdf_ehAutorizador_(me) && !!p.shortLink;
-  if (rotina || limpezaRotina) { faltasRotina = faltas.filter(function (f) { return /falta o tipo de pe|falta o c[óo]digo|fora do padr|falta categoria/i.test(f); }); faltas = faltas.filter(function (f) { return faltasRotina.indexOf(f) < 0; }); }   // 21/10/2026: pneu sem categoria também abre o card (vai para FALTA DADOS) em vez de recusar
+  if (rotina || limpezaRotina) { faltasRotina = faltas.filter(function (f) { return /falta o tipo de pe|falta o c[óo]digo|fora do padr|falta categoria|falta a marca do pneu/i.test(f); }); faltas = faltas.filter(function (f) { return faltasRotina.indexOf(f) < 0; }); }   // 21/10/2026: pneu sem categoria também abre o card (vai para FALTA DADOS) em vez de recusar
   /* 22/10/2026 (Weslley): peça particular (pedido particular, peça 👤 em card de seguradora) e de retorno — onde o código é
    * opcional — precisa do código OU de uma foto da peça (📷 no pedido). Só peça nova ou alterada (peça que já estava no card
    * fica como está). TESTE sempre; principal com a propriedade VD_FOTO_PECA=SIM. */

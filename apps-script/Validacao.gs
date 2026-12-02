@@ -3,7 +3,7 @@
  * Confere se a descrição do card tem os dados completos:
  *   carro: MODELO, ANO, CHASSI, PLACA (MOTOR/VERSÃO é opcional)
  *   peças: CÓDIGO | DESCRIÇÃO | TIPO (GENUÍNO, ORIGINAL, PARALELO, USADO — máx. 2)
- *   pneu:  PNEU | MEDIDA | CATEGORIA (IMPORTADO / 1ª LINHA) ou MARCA
+ *   pneu:  PNEU | MEDIDA | CATEGORIA (IMPORTADO / 1ª LINHA) ou MARCA  (seguradora: MARCA obrigatória — 02/12/2026)
  * Incompleto  -> move para FALTA DADOS PARA COTAR + comentário marcando quem criou.
  * Completo    -> volta para EM COTAÇÃO.
  * Sem chassi/modelo/ano -> tenta ler dos anexos (PDF/foto) e preencher.
@@ -366,6 +366,76 @@ function vd_categPneu_(t) {
   return '';
 }
 
+/* 02/12/2026 (Weslley, AXJ3164 — "PNEU 185/65R15 IMPORTADO" chegou cotado sem marca): em pedido de SEGURADORA o pneu precisa
+ * da MARCA; só a categoria (IMPORTADO / 1ª LINHA) não basta. A regra antiga (categoria OU marca) vale só para particular
+ * (pedido PARTICULAR ou peça 👤 particular) — retorno segue a antiga. Vale do AUTORIZADO COMPRA para trás; pneu já comprado
+ * fica como está. Desliga com a propriedade VD_PNEU_MARCA=NAO. */
+function vd_pneuMarcaLigada_() { try { return String(vd_prop_('VD_PNEU_MARCA', 'SIM')).toUpperCase() !== 'NAO'; } catch (e) { return true; } }
+/** "Marca" que não é marca: IMPORT, IMP, NACIONAL, QUALQUER, SEM MARCA… (o pedido continua sem dizer qual pneu). */
+function vd_marcaGenerica_(m) {
+  var s = vd_semAcento_(String(m || '')).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return !s || /^(IMP|IMPORT|IMPORTS|IMPORTADO|IMPORTADA|IMPORTADOS|NACIONAL|NACIONAIS|QUALQUER|QUALQUER UMA?|QUALQUER MARCA|DIVERSOS?|DIVERSAS?|SEM MARCA|S M|MARCA|PNEU|PNEUS|1A? LINHA|PRIMEIRA LINHA|2A? LINHA|SEGUNDA LINHA)$/.test(s);
+}
+/** Falta da marca do pneu em pedido de seguradora ('' = não falta). semSeg = pedido PARTICULAR/RETORNO. */
+function vd_faltaMarcaPneu_(p, semSeg) {
+  if (!p || !p.pneu || semSeg || p.particular || p.naoComprar || !vd_pneuMarcaLigada_()) return '';
+  if (p.marca && !vd_marcaGenerica_(p.marca)) return '';
+  var so = p.categoria || p.marca || '';
+  return '(PNEU ' + (p.medida || '?') + '): falta a marca do pneu — pedido de seguradora precisa da marca (ex.: PIRELLI)' + (so ? '; só ' + so + ' não basta' : '');
+}
+/** Devolve o teste "este pneu já foi comprado?" (linha COMPRADO: … PNEU <medida> … na descrição). Pneu comprado fica como está. */
+function vd_pneuCompradoFn_(desc) {
+  var nz = function (x) { return vd_semAcento_(String(x || '')).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  var compradas = null;
+  return function (p) {
+    if (!p || !p.pneu) return false;
+    if (compradas === null) { try { compradas = vd_comprasDaDescricao_(desc).map(function (c) { return nz((c.codigo || '') + (c.descricao || '')); }); } catch (e) { compradas = []; } }
+    var k = 'PNEU' + nz(p.medida);
+    return compradas.some(function (c) { return c.indexOf(k) >= 0; });
+  };
+}
+/** Põe a falta da marca na peça (no lugar da "falta categoria … ou marca"). n = número do item; rotulo troca "item n". */
+function vd_aplicarMarcaPneu_(p, semSeg, n, rotulo) {
+  var f = vd_faltaMarcaPneu_(p, semSeg);
+  if (!f) return p;
+  p.faltas = (p.faltas || []).filter(function (x) { return !/falta categoria/i.test(x); });
+  p.faltas.push((rotulo || ('item ' + n)) + ' ' + f);
+  return p;
+}
+/** Pneus de seguradora sem marca e ainda não comprados num card que já passou da cotação. */
+function vd_pneusSemMarca_(card) {
+  if (!vd_pneuMarcaLigada_() || !/PNEU/i.test(card.desc || '')) return [];
+  try { if (vd_ehVitrineSemCompleta_(card.desc)) return []; } catch (e) {}
+  var an = vd_analisar_(card.desc, card.name);
+  var semSeg = vd_semSeguradora_(an.dados.tipo);
+  try { semSeg = semSeg || vdf_ehParticular_(card, an); } catch (e) {}
+  if (semSeg) return [];
+  // vd_analisar_ já deixa de fora o pneu comprado: sobra na peça só a falta de quem ainda não foi comprado
+  return an.pecas.filter(function (p) { return (p.faltas || []).some(function (f) { return /falta a marca do pneu/.test(f); }); });
+}
+/** Ciclo do robô: card em PENDENTE AUTORIZAR / COTAÇÃO FINALIZADA / AUTORIZADO COMPRA com pneu de seguradora sem marca volta
+ *  para FALTA DADOS; o aviso ⚠️ sai pela conferência normal da coluna (no ciclo seguinte), com o link do formulário. */
+function vd_pneuSemMarcaVarrer_(cards, ctx, out) {
+  if (!ctx.modoAtivo || !vd_pneuMarcaLigada_()) return 0;
+  var idFalta = ctx.listas[VD.LISTA_FALTA]; if (!idFalta) return 0;
+  var alvo = [VDF_LISTA_PENDENTE, VDF_LISTA_FINALIZADA, VDF_LISTA_AUTORIZADO].map(function (n) { return ctx.listas[n]; }).filter(String);
+  var props = PropertiesService.getScriptProperties(), n = 0;
+  (cards || []).forEach(function (c) {
+    if (Date.now() > ctx.prazo || !c || alvo.indexOf(c.idList) < 0 || vd_legado_(c.id)) return;
+    if (/^\s*AVISO\b/i.test(c.name || '') || /NOVO PEDIDO DE PE[ÇC]A/i.test(c.name || '')) return;
+    var sem = []; try { sem = vd_pneusSemMarca_(c); } catch (e) { console.log('pneu sem marca: ' + e); return; }
+    if (!sem.length) return;
+    var nomeL = ''; Object.keys(ctx.listas).forEach(function (k) { if (ctx.listas[k] === c.idList) nomeL = k; });
+    try {
+      props.deleteProperty('VD_NOVAS_' + c.id);   // conferência completa em FALTA DADOS (não só "peça nova")
+      vd_mover_(c, idFalta, 'top');
+      n++;
+      if (out) out.push({ card: c.name, url: c.shortUrl, acao: 'pneu de seguradora sem marca (estava em ' + nomeL + ') → FALTA DADOS', faltas: sem.map(function (p) { return 'PNEU ' + p.medida; }), preenchido: [], avisos: [] });
+    } catch (e) { console.log('pneu sem marca/mover: ' + e); }
+  });
+  return n;
+}
+
 function vd_medidaPneu_(m) {
   return /\d{3}\s*\/\s*\d{2}\s*Z?R?\s*\d{2}/i.test(String(m || ''));
 }
@@ -513,9 +583,11 @@ function vd_analisar_(desc, nomeCard, opts) {
   var semComp = function (s) { return String(s || '').replace(/\|COMPLEMENTO(?: \d{1,2}\/\d{1,2})?(?=\||$)/g, ''); };
   var baseSem = base.map(semComp);
   var pecas = [], novas = [], naoComprar = [];
+  var pneuComprado = vd_pneuCompradoFn_(desc);
   lp.linhas.forEach(function (l) {
     var p = vd_analisarPeca_(l, pecas.length + 1, { codigoOpcional: semSeg });
     if (particular) p.particular = true;
+    if (p.pneu && !pneuComprado(p)) vd_aplicarMarcaPneu_(p, semSeg, pecas.length + 1);   // 02/12/2026: pneu de seguradora precisa da marca (comprado fica como está)
     p.sig = vd_sigItem_(l);
     // "NÃO COMPRAR": fica só de registro — fora de cotação, autorização, compra, totais e coluna (como se não existisse)
     if (p.naoComprar) { naoComprar.push(p); return; }
@@ -2065,6 +2137,8 @@ function vd_conferirPosCotacao_(card, ctx) {
   novas = novas.filter(function (l) { return !/^\s*OBS\.?\s*[:\-–]/i.test(l); });
   if (!novas.length) { vd_pkSet_(card.id, sigs); res.acao = res.pagas ? 'pagas' : 'sem peça nova'; return res; }
   var faltas = [];
+  var semSegNova = false;
+  try { var anNova = vd_analisar_(card.desc, card.name); semSegNova = vd_semSeguradora_(anNova.dados.tipo) || vdf_ehParticular_(card, anNova); } catch (eN) {}
   var nomes = novas.map(function (l, i) {
     if (l.indexOf('|') < 0 && !/^PNEUS?\b/i.test(l)) {
       // texto livre acima da linha de cotação: trata como pedido novo fora do padrão
@@ -2072,6 +2146,7 @@ function vd_conferirPosCotacao_(card, ctx) {
       return l.slice(0, 60);
     }
     var p = vd_analisarPeca_(l, i + 1);
+    vd_aplicarMarcaPneu_(p, semSegNova, i + 1);   // 02/12/2026: pneu novo de seguradora precisa da marca
     p.faltas.forEach(function (f) { faltas.push(f.replace(/^item \d+/, 'peça nova')); });
     return p.pneu ? 'PNEU ' + p.medida : (p.descricao + (p.codigo ? ' ' + p.codigo : '') + (p.tipos && p.tipos.length ? ' (' + p.tipos.join('/') + ')' : ''));
   });
@@ -2365,6 +2440,9 @@ function vd_executarNucleo_() {
     if (r.acao !== 'base registrada' && r.acao !== 'sem peça nova' && r.acao !== 'ignorado') { out.push(r); vd_marcar_(c); }
     else props.setProperty('VD_AT_' + c.id, c.dateLastActivity + '|' + c.idList);
   });
+
+  // 1b) 02/12/2026 (Weslley, AXJ3164): pneu de seguradora sem marca, do AUTORIZADO COMPRA para trás → FALTA DADOS
+  try { vd_pneuSemMarcaVarrer_(listaPos, ctx, out); } catch (ePn) { console.log('pneu sem marca: ' + ePn); }
 
   // 2) EM COTAÇÃO e FALTA DADOS: conferência completa (ou só da peça nova)
   listaCot.forEach(function (c) {
