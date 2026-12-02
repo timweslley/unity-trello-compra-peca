@@ -256,7 +256,7 @@ function sla_executar_(forcar) {
   etapas.forEach(function (et) {
     var idL = ls[et.lista];
     if (!idL || Date.now() > fim) return;
-    vd_api_('/lists/' + idL + '/cards', { query: { fields: 'name,desc,idList,shortLink,shortUrl,labels' } }).forEach(function (c) {
+    vd_api_('/lists/' + idL + '/cards', { query: { fields: 'name,desc,idList,shortLink,shortUrl,labels,dateLastActivity' } }).forEach(function (c) {
       if (Date.now() > fim) { if (et.quem === 'faturar') fatCompleto = false; return; }
       if (vdf_cardProtegido_(c.name || '') || /^\s*AVISO\b/i.test(c.name || '')) return;
       if (et.quem === 'faturar' && fat_semCobranca_(c.labels)) return;   // card das rotinas de NF (10/10/2026)

@@ -1584,6 +1584,28 @@ function vd_anosSeCruzam_(a, b) {
   return x.some(function (v) { return y.indexOf(v) >= 0; });
 }
 
+/* 01/12/2026 (monitor 17/11–01/12: EPU6J15 2 avisos em 25 s só com menções diferentes; PXuQU3rQ 4 avisos em 6 min na criação
+ * do card pela Rotina): o ⚠️ FALTA DADOS menciona a equipe, então cada aviso a mais é uma notificação a mais.
+ *  - mesma lista de faltas avisada neste card há menos de 10 min (por outra execução) -> 'IGUAL': não comenta de novo;
+ *  - lista diferente, mas saiu aviso há menos de 5 min -> 'ESPERAR': segura; o próximo ciclo avisa o estado final;
+ *  - card aberto pela Rotina há menos de 3 min (orçamento ainda entrando) -> 'ESPERAR'.
+ * A coluna muda na hora de qualquer jeito — só o comentário espera. Sempre no TESTE; no principal com VD_FD_CALMA=SIM. */
+var VD_FD = { IGUAL_MS: 10 * 60 * 1000, ESPERA_MS: 5 * 60 * 1000, ROTINA_MS: 3 * 60 * 1000 };
+function vd_fdCalma_(idCard, sig, agora, props) {
+  try {
+    if (!(vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_FD_CALMA', 'NAO') === 'SIM')) return '';
+    var g = String(props.getProperty('VD_FDT_' + idCard) || ''), i = g.indexOf('|');
+    var t = i > 0 ? +g.slice(0, i) : 0, sigAnt = i > 0 ? g.slice(i + 1) : '';
+    if (t && agora - t < VD_FD.IGUAL_MS && sigAnt === sig) return 'IGUAL';
+    if (t && agora - t < VD_FD.ESPERA_MS) return 'ESPERAR';
+    if (!t && props.getProperty('VD_ROTINA_' + idCard)) {
+      var criado = parseInt(String(idCard).slice(0, 8), 16) * 1000;   // o id do card do Trello começa com a hora da criação
+      if (criado && agora - criado < VD_FD.ROTINA_MS) return 'ESPERAR';
+    }
+  } catch (e) { console.log('aviso FALTA DADOS (calma): ' + e); }
+  return '';
+}
+
 function vd_comentar_(card, txt) {
   vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: txt } });
 }
@@ -1865,7 +1887,10 @@ function vd_conferirCard_(card, ctx) {
     }
     if (ctx.modoAtivo) {
       if (card.idList !== idFalta) vd_mover_(card, idFalta, 'top');
-      if (sigAtual !== sigAnterior) {
+      var calma = sigAtual !== sigAnterior ? vd_fdCalma_(card.id, sigAtual, Date.now(), props) : '';
+      if (calma === 'IGUAL') props.setProperty(chaveSig, sigAtual);   // outra execução acabou de avisar a mesma coisa: não repete
+      else if (calma === 'ESPERAR') { res.acao += ' (aviso segurado: acabou de sair outro neste card)'; res.pular = true; }   // o próximo ciclo olha de novo
+      else if (sigAtual !== sigAnterior) {
         var quem = vd_criador_(card.id);
         // 03/11/2026: card aberto pela Rotina (criador = usuário do Weslley): menciona a equipe da unidade (Rondon/Cascavel), senão ninguém
         // (06/11/2026, RED2H92: Cascavel não viu o card da rotina e abriu outro à mão)
@@ -1876,6 +1901,7 @@ function vd_conferirCard_(card, ctx) {
           (res.preenchido.length ? '\n🤖 Lido dos anexos: ' + res.preenchido.join(', ') : '') + txtAviso +
           (ctx.urlForm ? '\n✏️ ' + ctx.urlForm + '?card=' + card.shortLink + (soTipo ? '&so=tipos' : '') : ''));
         props.setProperty(chaveSig, sigAtual);
+        try { props.setProperty('VD_FDT_' + card.id, Date.now() + '|' + sigAtual); } catch (eT) {}
       }
     }
   } else {
@@ -2475,9 +2501,15 @@ var PZ = {
 };
 
 /** Quando o card entrou na coluna atual (ISO). Guarda em PZ_COL_<id> = idList|data; busca no histórico do card só na 1ª vez por coluna. */
+/* 01/12/2026 (monitor 19–26/11: AZV7F58 "ENTREGUES há 11 d.u." 1 h depois de entrar; AWF9286 "AUTORIZADO COMPRA há 5 d.u." 40 min
+ * depois da compra cancelada): card que saía da coluna e VOLTAVA para ela reaproveitava a data antiga, porque o que estava
+ * guardado ainda dizia "esta coluna". Agora o guardado leva também a última atividade do card (3º campo): se o card mexeu desde
+ * então, a entrada é conferida de novo no histórico (1 chamada). Sempre no TESTE; no principal com PZ_COL_REVALIDA=SIM. */
+function pz_colRevalida_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('PZ_COL_REVALIDA', 'NAO') === 'SIM'; } catch (e) { return false; } }
 function pz_entradaColuna_(c, props) {
   var k = 'PZ_COL_' + c.id, g = String(props.getProperty(k) || '').split('|');
-  if (g[0] === c.idList && g[1]) return g[1];
+  var at = pz_colRevalida_() && c.dateLastActivity ? String(c.dateLastActivity) : '';
+  if (g[0] === c.idList && g[1] && (!at || g[2] === at)) return g[1];
   var quando = '';
   try {
     var acts = vd_api_('/cards/' + c.id + '/actions', { cru: true, query: { filter: 'updateCard:idList,createCard', limit: 5, fields: 'date,data,type' } }) || [];
@@ -2486,8 +2518,8 @@ function pz_entradaColuna_(c, props) {
       if (a.type === 'createCard' || (d.listAfter && d.listAfter.id === c.idList)) { quando = a.date; break; }
     }
   } catch (e) {}
-  if (!quando) quando = new Date().toISOString();
-  props.setProperty(k, c.idList + '|' + quando);
+  if (!quando) quando = (g[0] === c.idList && g[1]) ? g[1] : new Date().toISOString();   // histórico não respondeu: fica com o que já tinha
+  props.setProperty(k, c.idList + '|' + quando + (at ? '|' + at : ''));
   return quando;
 }
 
