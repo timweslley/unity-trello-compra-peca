@@ -81,6 +81,7 @@ Legenda da coluna "Proposta": **M** manter como está · **S** silenciar · **J*
 | `🔁 Autorização reenviada sem alteração` | reenvio igual (21/10) | não | **?** manter (registro) ou silenciar |
 | `💾 AUTORIZAÇÃO PARCIAL salva — …` | Salvar parcial | não | **S** (mesma regra da cotação) |
 | `✏️ Peças marcadas na autorização — Nome` (➕/🚫 sem autorizar) | só marcas | não | **M** |
+| o mesmo, quando quem marcou 🚫 foi o **comprador** (01/12/2026) | só marcas | equipe do card / quem abriu, se `MENCAO_FLUXO` ligado | **M** |
 | `↩️ COTAÇÃO DEVOLVIDA — Nome → EM COTAÇÃO` + obs | Devolver para cotação | não (21/10) | **M** |
 | `🏷️ ORDEM AUTORIZADA marcada por Nome (conferido no Databox)` | comprador pôs a etiqueta pelo formulário | não | **M** |
 | `🏷️ ORDEM AUTORIZADA PENDENTE — Nome conferiu no Databox…` | comprador avisa o consultor do que falta | **@criador** | **M** (pergunta direta) |

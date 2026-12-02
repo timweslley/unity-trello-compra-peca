@@ -2066,6 +2066,8 @@ function vdf_mencao_(us) {
 
 /* 27/11/2026 (Weslley): 🚫 não comprar pelo consultor na aba Autorizar e arquivamento do particular puro sem nada autorizado.
  * 27/11 23h37: ligado no principal (Weslley: "Pode"). Desligar: propriedade VD_NC_CONSULTOR=NAO + chave NC_CONSULTOR='teste'. */
+/** 01/12/2026: comprador marca 🚫 não comprar — sempre no TESTE; no principal só com VD_NC_COMPRADOR=SIM (+ PU_CFG.NC_COMPRADOR). */
+function vdf_ncCompradorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_NC_COMPRADOR', 'NAO') === 'SIM'; } catch (e) { return false; } }
 function vdf_ncConsultorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_NC_CONSULTOR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 /**
  * Particular PURO (não retorno, sem peça da seguradora) em que TODAS as peças ficaram 🚫 não comprar e nada foi autorizado,
@@ -2098,7 +2100,13 @@ function vdf_autorizar(token, p) {
   var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels' } });
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro — não recebe autorização.'] };
   var an = vd_analisar_(card.desc, card.name);
-  if (!vdf_podeAutorizar_(me, card, an)) {
+  /* 01/12/2026 (Weslley, ATV4G70 F350 · O.S. 2802: "meu comprador deve poder marcar isso também, hoje isso só eu posso" — a compra
+   * cancelada de uma peça incluída por engano deixou o card um dia em AUTORIZADO COMPRA esperando a diretoria): o COMPRADOR marca
+   * 🚫 NÃO COMPRAR com motivo em qualquer peça da oficina ainda não comprada — só essa marca (não autoriza cotação nem marca
+   * complemento). Envio só de marcas 🚫 do comprador passa mesmo sem ele poder autorizar o card. */
+  var ncComp = vdf_ncCompradorLigada_() && vdf_ehComprador_(me) && !vdf_ehAutorizador_(me);
+  var soNcComp = ncComp && !(p.escolhas || []).length && (p.marcas || []).length > 0 && (p.marcas || []).every(function (m) { return m && m.naoComprar; });
+  if (!vdf_podeAutorizar_(me, card, an) && !soNcComp) {
     return { ok: false, faltas: [vdf_ehParticular_(card, an) ? 'Pedido particular: quem autoriza é o consultor que fez o pedido (ou a diretoria).' : 'Só a diretoria autoriza as peças da seguradora; as peças particulares, o consultor que as lançou (sua conta: ' + me.username + ').'] };
   }
   var criador; try { criador = vd_criador_(card.id); } catch (e) { criador = ''; }
@@ -2127,6 +2135,23 @@ function vdf_autorizar(token, p) {
       return true;
     });
     if (semMot.length) return { ok: false, faltas: semMot.map(function (n) { return n + ': não comprar — escreva o motivo (ex.: cliente não autorizou).'; }) };
+  }
+  if (ncComp) {
+    // comprador: 🚫 em qualquer peça da oficina, com motivo, desde que não esteja comprada (comprada: cancelar a compra antes)
+    var semMotC = [], compradasC = [], pagasC = null;
+    var doComp = (p.marcas || []).filter(function (m) {
+      var pc = m && m.naoComprar && porChave[m.chave];
+      if (!pc || marcas.indexOf(m) >= 0) return false;
+      if (String(m.motivo || '').replace(/[^A-Za-zÀ-ÿ]/g, '').length < 3) { semMotC.push(vd_nomePeca_(pc)); return false; }
+      if (pagasC === null) { try { pagasC = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } })); } catch (e) { pagasC = []; } }
+      if (pagasC.some(function (nm) { return nm.indexOf(m.chave) >= 0; })) { compradasC.push(vd_nomePeca_(pc)); return false; }
+      return true;
+    });
+    var faltasC = semMotC.map(function (n) { return n + ': não comprar — escreva o motivo (ex.: peça incluída por engano).'; })
+      .concat(compradasC.map(function (n) { return n + ': já está comprada — cancele a compra antes (aba Compra) e depois marque não comprar.'; }));
+    if (faltasC.length) return { ok: false, faltas: faltasC };
+    marcas = marcas.concat(doComp);
+    if (soNcComp && !marcas.length) return { ok: false, faltas: ['Não achei a peça no pedido — abra o card de novo e marque outra vez.'] };
   }
   /* 07/10/2026 (Weslley): como na cotação — "Salvar parcial" guarda as autorizações sem mover o card nem avisar o
    * comprador; "Enviar autorização" fecha (move) e pode vir sem escolha nova, só para fechar o que foi salvo antes */
@@ -2181,6 +2206,7 @@ function vdf_autorizar(token, p) {
     }).join('\n');
     if (feito) marcadas.push({ peca: peca, m: m });
   });
+  if (soNcComp && !marcadas.length) return { ok: false, faltas: ['Não consegui marcar a peça como não comprar — abra o card de novo e tente outra vez (nada foi gravado).'] };
   var fechar = !parcial && !linhas.length && !marcadas.length && autsAntes.length > 0;   // só fechar o que já foi salvo
   if (!linhas.length && !marcadas.length && !faltas.length && !fechar) {
     // 10/10/2026: toda peça "sem cotação" = nada a autorizar — a saída é decidir por peça (🚫 não comprar) ou devolver
@@ -2219,7 +2245,10 @@ function vdf_autorizar(token, p) {
       + marcadas.filter(function (x) { return x.m.complStatus; }).map(function (x) { return '\n' + (x.peca.compStatus === 'AUTORIZADO' ? '✅ Complementar autorizado pela seguradora e importado no Databox: ' : '⚠️ **Comprado antes da autorização do complementar** — liberado por ' + x.peca.compPor + ': ') + cp_nome_(x.peca); }).join('');
     if (!linhas.length) {
       // só marcas, sem autorização nova: comentário próprio; a coluna é reavaliada (card pode ter ficado sem peça da oficina)
-      try { vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '✏️ **Peças marcadas na autorização** — ' + me.fullName + txtM + obsL.texto } }, token); } catch (e) {}
+      // comprador marcou 🚫: o consultor do card é avisado (Weslley, 01/12/2026) — equipe do card, senão quem abriu o pedido
+      var avisarC = '';
+      if (soNcComp) { try { var eqN = vdf_equipeDoCard_(card); avisarC = vdf_mencao_((eqN && eqN.length ? eqN : [criador]).filter(function (u, i, a) { return u && u !== String(me.username).toLowerCase() && a.indexOf(u) === i; })); } catch (e) { avisarC = ''; } }
+      try { vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: avisarC + '✏️ **Peças marcadas na autorização** — ' + me.fullName + txtM + obsL.texto } }, token); } catch (e) {}
       // 27/11/2026 (Weslley): particular puro em que nada foi autorizado/comprado -> arquivado (antes ia para ENTREGUES pela regra de 06/11)
       try { if (naos.length && vdf_arquivarRecusado_(card, an, naos, me, token)) return { ok: true, arquivado: true, url: card.shortUrl, nome: card.name, n: 0, total: 0, semAut: 0, aguarda: [], marcas: marcadas.length, lista: 'ARQUIVADO — nenhuma peça autorizada' }; } catch (e) { console.log('arquivar recusado: ' + e); }
       var mv = ''; try { mv = rc_reavaliarColuna_(card.id, token, me.username); } catch (e) {}

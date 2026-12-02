@@ -11552,5 +11552,136 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   };
 })();
 </script>
+<script>
+/* 01/12/2026 (Weslley, ATV4G70 F350 · O.S. 2802: "meu comprador deve poder marcar isso também, hoje isso só eu posso") — camada 2.0,
+ * computador e celular. O COMPRADOR (setor de compras, sem ser diretoria) marca 🚫 Não comprar com motivo:
+ *  1) aba Autorizar: botão "🚫 Não comprar" em cada peça que ainda não foi comprada → balão com o motivo (obrigatório) → grava na hora;
+ *  2) aba Compra, em "compra cancelada": caixinha "Não vamos mais comprar esta peça" → cancela a compra e já marca 🚫 com o mesmo
+ *     motivo, num passo só (vale para o comprador e para a diretoria).
+ * Só tela: as duas coisas usam os envios que já existem (vdf_autorizar com p.marcas, vdf_cancelarCompra); quem confere a permissão,
+ * o motivo e se a peça está comprada é o servidor. Chave PU_CFG.NC_COMPRADOR: 'teste' | 'todos' (com OK do Weslley + VD_NC_COMPRADOR=SIM). */
+(function () {
+  var html = document.documentElement;
+  if (!html.classList.contains('v2')) return;
+  var cfg = window.PU_CFG && PU_CFG.NC_COMPRADOR, ehTeste = typeof URL_CHAMADA !== 'undefined' && window.PU_CFG && URL_CHAMADA === PU_CFG.URL_SERVIDOR;
+  if (!(cfg === 'todos' || (cfg === 'teste' && ehTeste))) return;
+  if (typeof window.chamar !== 'function' || typeof window.sucesso !== 'function') return;
+  function e3(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function motivoOk(t) { return String(t || '').replace(/[^A-Za-zÀ-ÿ]/g, '').length >= 3; }
+  function nomeDe(it) { return ((it.querySelector('.item-topo strong') || {}).textContent || 'Peça').replace(/\s+/g, ' ').trim(); }
+  var st = document.createElement('style');
+  st.textContent = [
+    '.v2nc-btn{display:inline-flex;align-items:center;gap:4px;min-height:28px;margin-top:6px;padding:0 10px;border:1px solid #c9372c;border-radius:var(--r-sm,6px);background:#fff;color:#ae2e24;font:inherit;font-size:13px;cursor:pointer}',
+    '.v2nc-btn:hover{background:#ffeceb}',
+    'html.v2toque .v2nc-btn{min-height:44px;font-size:15px}',
+    '#v2ncBal input[type=text]{width:100%;box-sizing:border-box}',
+    '#v2ncBal input[aria-invalid=true]{border:2px solid #c9372c;background:#ffeceb}',
+    '#v2ncErro{color:#ae2e24;font-weight:600;font-size:13px;margin-top:2px}',
+    '#v2ncErro:empty{display:none}',
+    '.cancel .v2nc-junto-cx{display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-weight:600;color:#172b4d}',
+    '.cancel .v2nc-junto-cx input{margin-top:3px}',
+    'html.v2toque .cancel .v2nc-junto-cx{min-height:44px;align-items:center}',
+    'html.v2toque .cancel .v2nc-junto-cx input{width:22px;height:22px;margin:0}'
+  ].join('\n');
+  document.head.appendChild(st);
+
+  /* ---------- 1) aba Autorizar: o comprador marca 🚫 direto na peça ---------- */
+  function comprador() { var c = window.CARD; return !!(c && c.podeComprar && !c.diretoria); }
+  function enviarNc(it, bt, motivo, bal) {
+    var botoes = [document.getElementById('v2ncSim'), document.getElementById('v2ncNao')];
+    botoes.forEach(function (b) { if (b) b.disabled = true; });
+    chamar('vdf_autorizar', TOKEN, { shortLink: CARD_EDICAO, escolhas: [], marcas: [{ chave: it.dataset.chave, naoComprar: true, motivo: motivo }], obs: [], geral: '', parcial: false }).then(function (r) {
+      botoes.forEach(function (b) { if (b) b.disabled = false; });
+      if (!r || !r.ok) { var er = document.getElementById('v2ncErro'); if (er) er.textContent = ((r && r.faltas) || ['Não consegui gravar. Tente de novo.']).join(' '); return; }
+      try { V2_BALAO.fechar(bal, false); } catch (e) {}
+      sucesso('🚫 Peça marcada como <b>não comprar</b> no card <b>' + e3(r.nome) + '</b>: ' + e3(nomeDe(it)) + '.<br>Motivo: ' + e3(motivo) + '.' + (r.lista ? '<br>O card está em <b>' + e3(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
+    }).catch(function (x) { botoes.forEach(function (b) { if (b) b.disabled = false; }); var er = document.getElementById('v2ncErro'); if (er) er.textContent = String((x && x.message) || x); });
+  }
+  function abrir(it, bt) {
+    if (!window.V2_BALAO) return;
+    var bal = V2_BALAO.abrir('v2ncBal', bt, '<p class="v2-bt">Não comprar esta peça?</p>'
+      + '<div class="dica"><b>' + e3(nomeDe(it)) + '</b> sai da cotação, da autorização e da compra. O motivo fica escrito no card.</div>'
+      + '<label for="v2ncMot" style="display:block;font-weight:600;margin:8px 0 2px">Motivo <span class="obr">*</span></label>'
+      + '<input type="text" id="v2ncMot" class="maiusc" maxlength="80" autocomplete="off" aria-required="true" aria-describedby="v2ncErro" placeholder="Ex.: peça incluída por engano">'
+      + '<div id="v2ncErro" role="alert"></div>'
+      + '<div class="bts"><button type="button" class="secundario" id="v2ncNao">Voltar</button><button type="button" class="principal" id="v2ncSim">Marcar não comprar</button></div>', 'v2ncMot');
+    var inp = document.getElementById('v2ncMot'), er = document.getElementById('v2ncErro');
+    inp.addEventListener('input', function () { inp.removeAttribute('aria-invalid'); er.textContent = ''; });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('v2ncSim').click(); } });
+    document.getElementById('v2ncNao').onclick = function () { V2_BALAO.fechar(bal, true); };
+    document.getElementById('v2ncSim').onclick = function () {
+      if (bal._t0 && performance.now() - bal._t0 < 400) return;   // clique sem querer logo ao abrir
+      var m = String(inp.value || '').trim();
+      if (!motivoOk(m)) { inp.setAttribute('aria-invalid', 'true'); er.textContent = 'Escreva o motivo (ex.: peça incluída por engano).'; inp.focus(); return; }
+      enviarNc(it, bt, m, bal);
+    };
+  }
+  function decorarAut() {
+    var box = document.getElementById('autItens'); if (!box || !comprador()) return;
+    Array.prototype.forEach.call(box.children, function (it) {
+      if (!it.classList || !it.classList.contains('item') || !it.dataset.chave || it.dataset.ncComp) return;
+      if (it.querySelector('.a-nao')) return;   // já tem o chip (peça que ele mesmo autoriza)
+      var txt = it.textContent || '';
+      if (/já comprado/i.test(txt)) { it.dataset.ncComp = '0'; return; }   // comprada: cancelar a compra antes (aba Compra)
+      it.dataset.ncComp = '1';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'v2nc-btn';
+      b.innerHTML = '<span aria-hidden="true">🚫</span> Não comprar';
+      b.setAttribute('aria-label', 'Não comprar — ' + nomeDe(it));
+      b.title = 'A peça não vai ser comprada (incluída por engano, cliente desistiu…): você escreve o motivo e ela sai da compra';
+      b.onclick = function () { abrir(it, b); };
+      it.appendChild(b);
+    });
+  }
+
+  /* ---------- 2) aba Compra: "compra cancelada" + não comprar mais, num passo só ---------- */
+  var nJ = 0, PEND = null, AVISO = null;
+  function decorarCancel() {
+    var c = window.CARD; if (!c || !c.podeComprar) return;
+    Array.prototype.forEach.call(document.querySelectorAll('#compraItens .cancel'), function (box) {
+      if (box.querySelector('.v2nc-junto')) return;
+      var bt = box.querySelector('button.principal'); if (!bt) return;
+      var id = 'v2ncJ' + (++nJ), l = document.createElement('label'); l.className = 'v2nc-junto-cx'; l.htmlFor = id;
+      l.innerHTML = '<input type="checkbox" id="' + id + '" class="v2nc-junto"><span>Não vamos mais comprar esta peça <span style="font-weight:400">(sai da compra; o motivo acima vai para o card)</span></span>';
+      bt.parentNode.insertBefore(l, bt);
+    });
+  }
+  if (typeof window.enviarCancelamento === 'function') {
+    var cancOrig = window.enviarCancelamento;
+    window.enviarCancelamento = function (btn) {
+      PEND = null;
+      try {
+        var box = btn.closest('.cancel'), ck = box && box.querySelector('.v2nc-junto'), it = box && box.closest('.item');
+        var motivo = box ? String((box.querySelector('.c-motivo') || {}).value || '').trim() : '';
+        if (ck && ck.checked && it && it.dataset.chave) {
+          if (!motivoOk(motivo)) return errosComprador(['Escreva o motivo do cancelamento com palavras (ex.: peça incluída por engano) — ele vai para o card.']);
+          PEND = { chave: it.dataset.chave, motivo: motivo.slice(0, 80), nome: nomeDe(it) };
+        }
+      } catch (e) { PEND = null; }
+      return cancOrig.apply(this, arguments);
+    };
+  }
+  var chamarOrig = window.chamar;
+  window.chamar = function (fn) {
+    if (fn !== 'vdf_cancelarCompra' || !PEND) return chamarOrig.apply(this, arguments);
+    var pn = PEND, token = arguments[1], sl = (arguments[2] || {}).shortLink; PEND = null;
+    return chamarOrig.apply(this, arguments).then(function (r) {
+      if (!r || !r.ok) return r;   // o cancelamento não entrou: nada de marcar
+      return chamarOrig('vdf_autorizar', token, { shortLink: sl, escolhas: [], marcas: [{ chave: pn.chave, naoComprar: true, motivo: pn.motivo }], obs: [], geral: '', parcial: false }).then(function (r2) {
+        if (r2 && r2.ok) { if (r2.lista) r.lista = r2.lista; AVISO = '🚫 ' + pn.nome + ' ficou como <b>não comprar</b>.'; }
+        else AVISO = '⚠️ A compra foi cancelada, mas a peça NÃO ficou como não comprar: ' + e3(((r2 && r2.faltas) || ['erro ao gravar']).join(' ')) + ' Marque pela aba Autorizar.';
+        return r;
+      }).catch(function (x) { AVISO = '⚠️ A compra foi cancelada, mas a peça NÃO ficou como não comprar (' + e3(String((x && x.message) || x)) + '). Marque pela aba Autorizar.'; return r; });
+    });
+  };
+  var sucOrig = window.sucesso;
+  window.sucesso = function (h) {
+    if (AVISO && typeof h === 'string') arguments[0] = h + '<br>' + AVISO;
+    AVISO = null;
+    return sucOrig.apply(this, arguments);
+  };
+
+  setInterval(function () { try { decorarAut(); decorarCancel(); } catch (x) {} }, 700);
+})();
+</script>
 </body>
 </html>

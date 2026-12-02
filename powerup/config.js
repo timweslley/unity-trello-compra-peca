@@ -89,6 +89,10 @@ window.PU_CFG = {
    * para várias peças é rateado pelo servidor. 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley; desligar no robô:
    * propriedade VD_CUSTO_DET=NAO). A abertura já gravada aparece sempre. */
   CUSTO_DETALHADO: 'todos',   // 01/12/2026 21h — Weslley: "após novo teste de ponta a ponta dar como ok podemos levar ao principal" (conferido no TESTE no computador e no celular, card ZZT9C01; voltar: 'teste' + VD_CUSTO_DET=NAO)
+  /* 01/12/2026 (Weslley, ATV4G70: "meu comprador deve poder marcar isso também, hoje isso só eu posso"): o comprador marca
+   * 🚫 Não comprar com motivo — botão em cada peça na aba Autorizar e caixinha "não vamos mais comprar" no cancelamento da compra.
+   * 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley + propriedade VD_NC_COMPRADOR=SIM no robô). */
+  NC_COMPRADOR: 'teste',
   RETORNO_DIRETO: 'todos',   // 27/11/2026 18h20 — Weslley: "Ligar no principal" (conferido no TESTE no computador, card ZZT9C01; voltar: 'teste')
   /* 27/11/2026 (Weslley): aba Autorizar — o consultor também marca 🚫 Não comprar com motivo ("cliente não autorizou") nas peças
    * que ele autoriza; particular puro com tudo 🚫 e nada comprado é arquivado. 'teste' = só no TESTE; 'todos' = principal
