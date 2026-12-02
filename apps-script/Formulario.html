@@ -11579,9 +11579,10 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     '#v2ncErro{color:#ae2e24;font-weight:600;font-size:13px;margin-top:2px}',
     '#v2ncErro:empty{display:none}',
     '.cancel .v2nc-junto-cx{display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-weight:600;color:#172b4d}',
-    '.cancel .v2nc-junto-cx input{margin-top:3px}',
+    '.cancel .v2nc-junto-cx input{flex:0 0 auto;width:auto !important;min-width:0;margin:3px 0 0}',
+    '.cancel .v2nc-junto-cx > span{flex:1 1 auto;text-align:left}',
     'html.v2toque .cancel .v2nc-junto-cx{min-height:44px;align-items:center}',
-    'html.v2toque .cancel .v2nc-junto-cx input{width:22px;height:22px;margin:0}'
+    'html.v2toque .cancel .v2nc-junto-cx input{width:22px !important;height:22px;margin:0}'
   ].join('\n');
   document.head.appendChild(st);
 
@@ -11622,7 +11623,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       if (!it.classList || !it.classList.contains('item') || !it.dataset.chave || it.dataset.ncComp) return;
       if (it.querySelector('.a-nao')) return;   // já tem o chip (peça que ele mesmo autoriza)
       var txt = it.textContent || '';
-      if (/já comprado/i.test(txt)) { it.dataset.ncComp = '0'; return; }   // comprada: cancelar a compra antes (aba Compra)
+      if (/já comprado|comprad[oa]\s+de\s/i.test(txt)) { it.dataset.ncComp = '0'; return; }   // comprada (texto clássico ou da camada 2.0): cancelar a compra antes (aba Compra)
       it.dataset.ncComp = '1';
       var b = document.createElement('button'); b.type = 'button'; b.className = 'v2nc-btn';
       b.innerHTML = '<span aria-hidden="true">🚫</span> Não comprar';
@@ -11675,9 +11676,20 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   };
   var sucOrig = window.sucesso;
   window.sucesso = function (h) {
+    var marcou = !!AVISO && /^🚫/.test(AVISO);
     if (AVISO && typeof h === 'string') arguments[0] = h + '<br>' + AVISO;
     AVISO = null;
-    return sucOrig.apply(this, arguments);
+    var r = sucOrig.apply(this, arguments);
+    if (marcou) {
+      // o cartão de "compra cancelada" manda registrar compra nova — aqui a peça não vai mais ser comprada
+      var acerta = function () {
+        var t = document.getElementById('v2resTit'), cx = t && t.closest('.v2r-cx'); if (!cx || cx.dataset.ncj) return;
+        cx.dataset.ncj = '1';
+        var px = cx.querySelector('.v2r-prox > div'); if (px) px.innerHTML = '<b>Próximo passo</b>Nada a fazer com esta peça: a compra foi cancelada e ela ficou como não comprar. As outras peças seguem normalmente.';
+      };
+      setTimeout(acerta, 60); setTimeout(acerta, 400);
+    }
+    return r;
   };
 
   setInterval(function () { try { decorarAut(); decorarCancel(); } catch (x) {} }, 700);
