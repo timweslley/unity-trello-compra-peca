@@ -44,10 +44,10 @@ describe('aviso ⚠️ FALTA DADOS sem rajada', () => {
     const eq = mundo({});
     expect(eq.vd_fdCalma_(ID, 'chassi', CRIADO + 60000, eq.props)).toBe('');
   });
-  it('no principal, sem a chave, nada muda', () => {
-    const m = mundo({ quadro: 'PRINCIPAL', props: { ['VD_FDT_' + ID]: (CRIADO + 600000) + '|chassi' } });
+  it('no principal vem ligado (02/12/2026); VD_FD_CALMA=NAO desliga', () => {
+    const m = mundo({ quadro: 'PRINCIPAL', props: { VD_FD_CALMA: 'NAO', ['VD_FDT_' + ID]: (CRIADO + 600000) + '|chassi' } });
     expect(m.vd_fdCalma_(ID, 'chassi', CRIADO + 601000, m.props)).toBe('');
-    const l = mundo({ quadro: 'PRINCIPAL', props: { VD_FD_CALMA: 'SIM', ['VD_FDT_' + ID]: (CRIADO + 600000) + '|chassi' } });
+    const l = mundo({ quadro: 'PRINCIPAL', props: { ['VD_FDT_' + ID]: (CRIADO + 600000) + '|chassi' } });
     expect(l.vd_fdCalma_(ID, 'chassi', CRIADO + 601000, l.props)).toBe('IGUAL');
   });
 });
@@ -72,20 +72,20 @@ describe('entrada na coluna quando o card sai e volta', () => {
     const m = mundo({ historico: null, props: { PZ_COL_c1: 'ENT|2026-11-04T10:00:00.000Z|x' } });
     expect(m.pz_entradaColuna_({ id: 'c1', idList: 'ENT', dateLastActivity: 'y' }, m.props)).toBe('2026-11-04T10:00:00.000Z');
   });
-  it('no principal, sem a chave, segue como antes (guardado vale)', () => {
-    const m = mundo({ quadro: 'PRINCIPAL', historico: volta, props: { PZ_COL_c1: 'ENT|2026-11-04T10:00:00.000Z' } });
+  it('no principal com PZ_COL_REVALIDA=NAO segue como antes (guardado vale)', () => {
+    const m = mundo({ quadro: 'PRINCIPAL', historico: volta, props: { PZ_COL_REVALIDA: 'NAO', PZ_COL_c1: 'ENT|2026-11-04T10:00:00.000Z' } });
     expect(m.pz_entradaColuna_({ id: 'c1', idList: 'ENT', dateLastActivity: '2026-11-19T13:58:00.000Z' }, m.props)).toBe('2026-11-04T10:00:00.000Z');
     expect(m.chamadas.api).toBe(0);
   });
 });
 
 describe('link do formulário anexado uma vez só', () => {
-  function mundoLink(quadro: string, jaTem: any[]) {
+  function mundoLink(quadro: string, jaTem: any[], chave?: string) {
     const posts: any[] = [];
     const f = new Function('posts', `
       var VD_LINK = { EDITAR: '✏️ EDITAR/INCLUIR PEÇA', COMPRA: '💰 COTAÇÃO/COMPRA/RECEBIMENTO', RX_EDITAR: /EDITAR/, RX_COMPRA: /COTA[ÇC][ÃA]O/ };
       var vd_board_ = function () { return ${JSON.stringify(quadro)}; };
-      var vd_prop_ = function (k, d) { return d; };
+      var vd_prop_ = function (k, d) { return ${JSON.stringify(chave || '')} || d; };
       var vd_api_ = function (c, o) { if (o && o.method === 'post') { posts.push(o.payload); return {}; } return ${JSON.stringify(jaTem)}; };
       ${trecho('function vd_linkUnicoLigado_()', '/**\n * Garante em TODOS')}
       return vd_anexarLink_;`);
@@ -99,9 +99,11 @@ describe('link do formulário anexado uma vez só', () => {
     expect(m.anexar(card, 'COMPRA', 'https://f')).toBe(true);
     expect(m.posts[0]).toMatchObject({ url: 'https://f?card=abc&modo=compras', name: '💰 COTAÇÃO/COMPRA/RECEBIMENTO' });
   });
-  it('no principal, sem a chave, anexa como antes', () => {
-    const m = mundoLink('PRINCIPAL', [{ name: '✏️ EDITAR/INCLUIR PEÇA', url: 'u' }]);
+  it('no principal vem ligado; com VD_LINK_UNICO=NAO anexa como antes', () => {
+    const m = mundoLink('PRINCIPAL', [{ name: '✏️ EDITAR/INCLUIR PEÇA', url: 'u' }], 'NAO');
     expect(m.anexar(card, 'EDITAR', 'https://f')).toBe(true);
+    const l = mundoLink('PRINCIPAL', [{ name: '✏️ EDITAR/INCLUIR PEÇA', url: 'u' }]);
+    expect(l.anexar(card, 'EDITAR', 'https://f')).toBe(false);
   });
 });
 
@@ -120,14 +122,15 @@ describe('cópia oficial lida em lote: card com duas linhas na TRAVA', () => {
 describe('resumo do comentário 💰 COTAÇÃO', () => {
   const srcF = readFileSync(path.resolve(__dirname, '..', '..', 'apps-script', 'FormularioServidor.gs'), 'utf8');
   const a = srcF.indexOf('function vdf_resumoCotacao_('), b = srcF.indexOf('/** Card já existe', a);
-  const faz = (quadro: string) => new Function(`var vd_board_ = function () { return ${JSON.stringify(quadro)}; }; var vd_prop_ = function (k, d) { return d; }; ${srcF.slice(a, b)} return vdf_resumoCotacao_;`)() as (...x: any[]) => string;
+  const faz = (quadro: string, chave?: string) => new Function(`var vd_board_ = function () { return ${JSON.stringify(quadro)}; }; var vd_prop_ = function (k, d) { return ${JSON.stringify(chave || '')} || d; }; ${srcF.slice(a, b)} return vdf_resumoCotacao_;`)() as (...x: any[]) => string;
   it('envio só com observação depois de salvar aos poucos: não diz "0 cotação(ões)" (STG3I57)', () => {
     expect(faz('ZX4gRmnX')(false, 0, 0, 0, 1, 0, 0)).toBe('enviada (salva antes aos poucos) · 1 observação(ões)');
     expect(faz('ZX4gRmnX')(false, 6, 6, 1, 0, 2, 0)).toBe('6 cotação(ões) em 6 peça(s) · 1 NT · 2 sem cotação (com motivo)');
     expect(faz('ZX4gRmnX')(true, 0, 0, 0, 0, 0, 0)).toBe('enviada (salva antes aos poucos)');
   });
-  it('no principal, sem a chave, o texto é o de antes', () => {
-    expect(faz('PRINCIPAL')(false, 0, 0, 0, 1, 0, 0)).toBe('0 cotação(ões) em 0 peça(s)');
-    expect(faz('PRINCIPAL')(false, 6, 6, 1, 0, 0, 0)).toBe('6 cotação(ões) em 6 peça(s) · 1 NT');
+  it('no principal vem ligado; com VD_COT_RESUMO=NAO o texto é o de antes', () => {
+    expect(faz('PRINCIPAL', 'NAO')(false, 0, 0, 0, 1, 0, 0)).toBe('0 cotação(ões) em 0 peça(s)');
+    expect(faz('PRINCIPAL', 'NAO')(false, 6, 6, 1, 0, 0, 0)).toBe('6 cotação(ões) em 6 peça(s) · 1 NT');
+    expect(faz('PRINCIPAL')(false, 0, 0, 0, 1, 0, 0)).toBe('enviada (salva antes aos poucos) · 1 observação(ões)');
   });
 });

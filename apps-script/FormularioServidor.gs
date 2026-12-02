@@ -1453,10 +1453,10 @@ function vdf_moverPara_(card, ctx, nomeLista, token, usuario) {
 
 /* 01/12/2026 (monitor: STG3I57 18/11 e ELR8A21 19/11 — "💰 0 cotação(ões) em 0 peça(s)"): quando o envio não traz cotação nova
  * (já foram salvas aos poucos) mas traz observação, justificativa ou remoção, o comentário dizia "0 em 0". Agora diz o que
- * de fato entrou. Sempre no TESTE; no principal com VD_COT_RESUMO=SIM. */
+ * de fato entrou. Ligado no principal em 02/12/2026 00h05 (OK do Weslley); VD_COT_RESUMO=NAO desliga. */
 function vdf_resumoCotacao_(nada, nCots, nPc, nNt, nObs, nSem, nRem) {
   var ntTxt = nNt ? ' · ' + nNt + ' NT' : '';
-  var novo = false; try { novo = vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_COT_RESUMO', 'NAO') === 'SIM'; } catch (e) {}
+  var novo = false; try { novo = vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_COT_RESUMO', 'SIM') !== 'NAO'; } catch (e) {}
   if (!novo) return nada ? 'enviada (salva antes aos poucos)' : nCots + ' cotação(ões) em ' + nPc + ' peça(s)' + ntTxt;
   var extra = ntTxt + (nObs ? ' · ' + nObs + ' observação(ões)' : '') + (nSem ? ' · ' + nSem + ' sem cotação (com motivo)' : '') + (nRem ? ' · ' + nRem + ' removida(s)' : '');
   return (nCots ? nCots + ' cotação(ões) em ' + nPc + ' peça(s)' : 'enviada (salva antes aos poucos)') + extra;

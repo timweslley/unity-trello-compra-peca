@@ -5491,7 +5491,7 @@ function vdf_moverPara_(card, ctx, nomeLista, token, usuario) {
 // FormularioServidor.gs:1457
 function vdf_resumoCotacao_(nada, nCots, nPc, nNt, nObs, nSem, nRem) {
   var ntTxt = nNt ? ' · ' + nNt + ' NT' : '';
-  var novo = false; try { novo = vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_COT_RESUMO', 'NAO') === 'SIM'; } catch (e) {}
+  var novo = false; try { novo = vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_COT_RESUMO', 'SIM') !== 'NAO'; } catch (e) {}
   if (!novo) return nada ? 'enviada (salva antes aos poucos)' : nCots + ' cotação(ões) em ' + nPc + ' peça(s)' + ntTxt;
   var extra = ntTxt + (nObs ? ' · ' + nObs + ' observação(ões)' : '') + (nSem ? ' · ' + nSem + ' sem cotação (com motivo)' : '') + (nRem ? ' · ' + nRem + ' removida(s)' : '');
   return (nCots ? nCots + ' cotação(ões) em ' + nPc + ' peça(s)' : 'enviada (salva antes aos poucos)') + extra;
@@ -13099,7 +13099,7 @@ function vd_anosSeCruzam_(a, b) {
 // Validacao.gs:1594
 function vd_fdCalma_(idCard, sig, agora, props) {
   try {
-    if (!(vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_FD_CALMA', 'NAO') === 'SIM')) return '';
+    if (!(vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_FD_CALMA', 'SIM') !== 'NAO')) return '';
     var g = String(props.getProperty('VD_FDT_' + idCard) || ''), i = g.indexOf('|');
     var t = i > 0 ? +g.slice(0, i) : 0, sigAnt = i > 0 ? g.slice(i + 1) : '';
     if (t && agora - t < VD_FD.IGUAL_MS && sigAnt === sig) return 'IGUAL';
@@ -13657,7 +13657,7 @@ function vd_marcar_(card) {
 }
 
 // Validacao.gs:2172
-function vd_linkUnicoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_LINK_UNICO', 'NAO') === 'SIM'; } catch (e) { return false; } }
+function vd_linkUnicoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_LINK_UNICO', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
 // Validacao.gs:2174
 function vd_anexarLink_(card, tipo, urlForm, token) {
@@ -13917,7 +13917,7 @@ function vd_instalarAcionador() {
 }
 
 // Validacao.gs:2544
-function pz_colRevalida_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('PZ_COL_REVALIDA', 'NAO') === 'SIM'; } catch (e) { return false; } }
+function pz_colRevalida_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('PZ_COL_REVALIDA', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
 // Validacao.gs:2545
 function pz_entradaColuna_(c, props) {

@@ -1589,11 +1589,11 @@ function vd_anosSeCruzam_(a, b) {
  *  - mesma lista de faltas avisada neste card há menos de 10 min (por outra execução) -> 'IGUAL': não comenta de novo;
  *  - lista diferente, mas saiu aviso há menos de 5 min -> 'ESPERAR': segura; o próximo ciclo avisa o estado final;
  *  - card aberto pela Rotina há menos de 3 min (orçamento ainda entrando) -> 'ESPERAR'.
- * A coluna muda na hora de qualquer jeito — só o comentário espera. Sempre no TESTE; no principal com VD_FD_CALMA=SIM. */
+ * A coluna muda na hora de qualquer jeito — só o comentário espera. Ligado no principal em 02/12/2026 00h05 (OK do Weslley); VD_FD_CALMA=NAO desliga. */
 var VD_FD = { IGUAL_MS: 10 * 60 * 1000, ESPERA_MS: 5 * 60 * 1000, ROTINA_MS: 3 * 60 * 1000 };
 function vd_fdCalma_(idCard, sig, agora, props) {
   try {
-    if (!(vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_FD_CALMA', 'NAO') === 'SIM')) return '';
+    if (!(vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_FD_CALMA', 'SIM') !== 'NAO')) return '';
     var g = String(props.getProperty('VD_FDT_' + idCard) || ''), i = g.indexOf('|');
     var t = i > 0 ? +g.slice(0, i) : 0, sigAnt = i > 0 ? g.slice(i + 1) : '';
     if (t && agora - t < VD_FD.IGUAL_MS && sigAnt === sig) return 'IGUAL';
@@ -2168,8 +2168,8 @@ var VD_LINK = {
 /* 01/12/2026 (monitor 25/11–01/12: oVDGpYB5, dosOOzsk, jrwkuGdz, nQ3Z4VUq com 2 anexos ✏️/💰 na criação; pendência conhecida desde
  * 20/10): o formulário e o ciclo do robô anexavam o mesmo link quase juntos — cada um olhava uma lista de anexos lida antes do
  * outro gravar. Agora quem vai anexar relê os anexos do card NA HORA e só anexa se o link ainda não existe; e a passada de
- * hora em hora tira o link repetido (fica o mais antigo). Sempre no TESTE; no principal com VD_LINK_UNICO=SIM. */
-function vd_linkUnicoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_LINK_UNICO', 'NAO') === 'SIM'; } catch (e) { return false; } }
+ * hora em hora tira o link repetido (fica o mais antigo). Ligado no principal em 02/12/2026 00h05 (OK do Weslley); VD_LINK_UNICO=NAO desliga. */
+function vd_linkUnicoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_LINK_UNICO', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 /** Anexa o link do formulário (tipo 'EDITAR' | 'COMPRA') se o card ainda não tem. Devolve true quando anexou. */
 function vd_anexarLink_(card, tipo, urlForm, token) {
   var compra = tipo === 'COMPRA', rx = compra ? VD_LINK.RX_COMPRA : VD_LINK.RX_EDITAR;
@@ -2540,8 +2540,8 @@ var PZ = {
 /* 01/12/2026 (monitor 19–26/11: AZV7F58 "ENTREGUES há 11 d.u." 1 h depois de entrar; AWF9286 "AUTORIZADO COMPRA há 5 d.u." 40 min
  * depois da compra cancelada): card que saía da coluna e VOLTAVA para ela reaproveitava a data antiga, porque o que estava
  * guardado ainda dizia "esta coluna". Agora o guardado leva também a última atividade do card (3º campo): se o card mexeu desde
- * então, a entrada é conferida de novo no histórico (1 chamada). Sempre no TESTE; no principal com PZ_COL_REVALIDA=SIM. */
-function pz_colRevalida_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('PZ_COL_REVALIDA', 'NAO') === 'SIM'; } catch (e) { return false; } }
+ * então, a entrada é conferida de novo no histórico (1 chamada). Ligado no principal em 02/12/2026 00h05 (OK do Weslley); PZ_COL_REVALIDA=NAO desliga. */
+function pz_colRevalida_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('PZ_COL_REVALIDA', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 function pz_entradaColuna_(c, props) {
   var k = 'PZ_COL_' + c.id, g = String(props.getProperty(k) || '').split('|');
   var at = pz_colRevalida_() && c.dateLastActivity ? String(c.dateLastActivity) : '';
