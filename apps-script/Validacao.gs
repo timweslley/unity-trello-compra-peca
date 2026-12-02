@@ -1606,6 +1606,19 @@ function vd_fdCalma_(idCard, sig, agora, props) {
   return '';
 }
 
+/** Cards com aviso ⚠️ segurado (VD_FD_PEND = ids separados por vírgula): o ciclo olha de novo mesmo sem ação no quadro. */
+function vd_fdPendentes_() {
+  try { return String(PropertiesService.getScriptProperties().getProperty('VD_FD_PEND') || '').split(',').filter(function (x) { return /^[0-9a-f]{24}$/.test(x); }); } catch (e) { return []; }
+}
+function vd_fdPendente_(idCard, por) {
+  try {
+    var l = vd_fdPendentes_(), k = l.indexOf(idCard);
+    if (por ? k >= 0 : k < 0) return;
+    if (por) l.push(idCard); else l.splice(k, 1);
+    PropertiesService.getScriptProperties().setProperty('VD_FD_PEND', l.slice(-50).join(','));
+  } catch (e) { console.log('aviso segurado (lista): ' + e); }
+}
+
 function vd_comentar_(card, txt) {
   vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: txt } });
 }
@@ -1885,8 +1898,9 @@ function vd_conferirCard_(card, ctx) {
     if (ctx.modoAtivo) {
       if (card.idList !== idFalta) vd_mover_(card, idFalta, 'top');
       var calma = sigAtual !== sigAnterior ? vd_fdCalma_(card.id, sigAtual, Date.now(), props) : '';
+      if (calma !== 'ESPERAR') vd_fdPendente_(card.id, false);
       if (calma === 'IGUAL') props.setProperty(chaveSig, sigAtual);   // outra execução acabou de avisar a mesma coisa: não repete
-      else if (calma === 'ESPERAR') { res.acao += ' (aviso segurado: acabou de sair outro neste card)'; res.pular = true; }   // o próximo ciclo olha de novo
+      else if (calma === 'ESPERAR') { res.acao += ' (aviso segurado: acabou de sair outro neste card)'; res.pular = true; vd_fdPendente_(card.id, true); }   // o próximo ciclo olha de novo
       else if (sigAtual !== sigAnterior) {
         var quem = vd_criador_(card.id);
         // 03/11/2026: card aberto pela Rotina (criador = usuário do Weslley): menciona a equipe da unidade (Rondon/Cascavel), senão ninguém
@@ -1903,6 +1917,7 @@ function vd_conferirCard_(card, ctx) {
     }
   } else {
     res.acao = card.idList === idFalta ? 'volta para EM COTAÇÃO' : 'ok';
+    if (ctx.modoAtivo) vd_fdPendente_(card.id, false);
     if (ctx.modoAtivo) {
       // 13/10/2026: antes de mandar para EM COTAÇÃO (ou já nela — AUX4331: peça marcada 🚫 pela edição), vê se ainda há o que cotar (tudo já comprado / 🚫 não comprar -> coluna certa)
       var mvJ = ''; if (card.idList === idFalta || card.idList === idCot) { try { mvJ = rc_reavaliarColuna_(card.id, null, 'robô'); } catch (e) { console.log('falta/coluna: ' + e); } }
@@ -2320,6 +2335,9 @@ function vd_executarNucleo_() {
       var acts = vd_acoesQuadro_(ctx.board, { since: new Date(new Date(marca).getTime() - 5000).toISOString(), limit: 1000, fields: 'data' });
       var ids = [];
       acts.forEach(function (a) { var id = a.data && a.data.card && a.data.card.id; if (id && ids.indexOf(id) < 0 && !vd_legado_(id)) ids.push(id); });
+      // 01/12/2026 (teste no card eEuGxWuH do TESTE): card com aviso ⚠️ segurado entra no ciclo mesmo parado — este ciclo só olha
+      // card que teve ação no quadro, e o aviso do estado final ficava para a varredura completa (30 min)
+      vd_fdPendentes_().forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
       listaPos = []; listaCot = [];
       ids.forEach(function (id) {
         if (Date.now() > ctx.prazo) return;
@@ -2327,6 +2345,7 @@ function vd_executarNucleo_() {
         // SEM cru: a desc precisa ser a COMPLETA (a vitrine do Trello não tem o bloco PEÇAS). Com cru (02/10 a 05/10) o robô
         // comparava a vitrine com a base e acusava "PEÇA NOVA fora do padrão" em card que só ganhou cotação (RAM9I31, TST9Z99).
         try { c = vd_api_('/cards/' + id, { query: { fields: 'name,desc,idList,shortLink,shortUrl,dateLastActivity,labels,closed', attachments: 'true', attachment_fields: 'name,mimeType,isUpload,bytes,url,date', customFieldItems: 'true' } }); } catch (e) { return; }
+        if (!c || c.closed || idCot.indexOf(c.idList) < 0) vd_fdPendente_(id, false);   // saiu da conferência: não há aviso a soltar
         if (!c || c.closed) return;
         if (posCot.indexOf(c.idList) >= 0) listaPos.push(c);
         else if (idCot.indexOf(c.idList) >= 0) listaCot.push(c);
