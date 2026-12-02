@@ -1456,7 +1456,7 @@ function vdf_linkComprador_(card, ctx, token, anexos) {
   try {
     var ans = anexos || vd_api_('/cards/' + card.id + '/attachments', { query: { fields: 'name,url' } });
     if (ans.some(function (a) { return VD_LINK.RX_COMPRA.test(a.name || ''); })) return;
-    vd_api_('/cards/' + card.id + '/attachments', { method: 'post', payload: { url: ctx.urlForm + '?card=' + card.shortLink + '&modo=compras', name: VD_LINK.COMPRA, setCover: false } }, token);
+    vd_anexarLink_(card, 'COMPRA', ctx.urlForm, token);   // relê os anexos na hora (o robô pode ter anexado no meio — 01/12/2026)
   } catch (e) {}
 }
 
@@ -3261,9 +3261,7 @@ function vdf_salvar(token, p) {
       } catch (e) {}
     }
     try { vd_gravarDesc_(card.id, corpo.desc, token); } catch (e) { try { tr_guardar_(card.id, corpo.desc); } catch (e2) {} }
-    try {
-      vd_api_('/cards/' + card.id + '/attachments', { method: 'post', payload: { url: ctx.urlForm + '?card=' + card.shortLink, name: VD_LINK.EDITAR, setCover: false } }, token);
-    } catch (e) {}
+    try { vd_anexarLink_(card, 'EDITAR', ctx.urlForm, token); } catch (e) {}
   }
   // nº da ordem (Databox) e unidade: campo personalizado + etiqueta, no pedido novo e na edição
   try { if (vdf_gravarOrdem_(card.id, p.dados.ordem, card)) cardCampos = true; } catch (e) { console.log('ordem: ' + e); }

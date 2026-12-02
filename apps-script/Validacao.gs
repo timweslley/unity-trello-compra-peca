@@ -1710,15 +1710,12 @@ function vd_conferirCard_(card, ctx) {
     var temLink = card.attachments.some(function (a) { return VD_LINK.RX_EDITAR.test(a.name || '') || (String(a.url || '').indexOf(ctx.urlForm) === 0 && String(a.url).indexOf('modo=') < 0); });
     if (!temLink) {
       try {
-        vd_api_('/cards/' + card.id + '/attachments', { method: 'post', payload: { url: ctx.urlForm + '?card=' + card.shortLink, name: VD_LINK.EDITAR, setCover: false } });
-        res.linkCriado = true;
+        if (vd_anexarLink_(card, 'EDITAR', ctx.urlForm)) res.linkCriado = true;
       } catch (e) {}
     }
     // link do comprador (cotação / compra)
     if (!card.attachments.some(function (a) { return VD_LINK.RX_COMPRA.test(a.name || ''); })) {
-      try {
-        vd_api_('/cards/' + card.id + '/attachments', { method: 'post', payload: { url: ctx.urlForm + '?card=' + card.shortLink + '&modo=compras', name: VD_LINK.COMPRA, setCover: false } });
-      } catch (e) {}
+      try { vd_anexarLink_(card, 'COMPRA', ctx.urlForm); } catch (e) {}
     }
   }
 
@@ -2153,6 +2150,24 @@ var VD_LINK = {
   RX_COMPRA: /Cota[çc][ãa]o \/ Compra|COTA[ÇC][ÃA]O\/COMPRA/i
 };
 
+/* 01/12/2026 (monitor 25/11–01/12: oVDGpYB5, dosOOzsk, jrwkuGdz, nQ3Z4VUq com 2 anexos ✏️/💰 na criação; pendência conhecida desde
+ * 20/10): o formulário e o ciclo do robô anexavam o mesmo link quase juntos — cada um olhava uma lista de anexos lida antes do
+ * outro gravar. Agora quem vai anexar relê os anexos do card NA HORA e só anexa se o link ainda não existe; e a passada de
+ * hora em hora tira o link repetido (fica o mais antigo). Sempre no TESTE; no principal com VD_LINK_UNICO=SIM. */
+function vd_linkUnicoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_LINK_UNICO', 'NAO') === 'SIM'; } catch (e) { return false; } }
+/** Anexa o link do formulário (tipo 'EDITAR' | 'COMPRA') se o card ainda não tem. Devolve true quando anexou. */
+function vd_anexarLink_(card, tipo, urlForm, token) {
+  var compra = tipo === 'COMPRA', rx = compra ? VD_LINK.RX_COMPRA : VD_LINK.RX_EDITAR;
+  if (vd_linkUnicoLigado_()) {
+    try {
+      var agora = vd_api_('/cards/' + card.id + '/attachments', { cru: true, query: { fields: 'name,url' } }, token) || [];
+      if (agora.some(function (a) { return rx.test(a.name || ''); })) return false;
+    } catch (e) { console.log('link do formulário (releitura): ' + e); }
+  }
+  vd_api_('/cards/' + card.id + '/attachments', { method: 'post', payload: { url: urlForm + '?card=' + card.shortLink + (compra ? '&modo=compras' : ''), name: compra ? VD_LINK.COMPRA : VD_LINK.EDITAR, setCover: false } }, token);
+  return true;
+}
+
 /**
  * Garante em TODOS os cards abertos do quadro os dois links do formulário
  * ("✏️ Editar peças" e "💰 Cotação / Compra"). Roda no máximo a cada 15 min.
@@ -2185,6 +2200,8 @@ function vd_garantirLinks_(forcar) {
         // link apontando para outro formulário (ex.: o servidor.html do TESTE num card do principal): troca pelo deste quadro
         var base = String(urlForm).replace(/[?#].*$/, '');
         if (a.url && /\/servidor\.html\?/.test(String(a.url)) && !/\/servidor\.html$/.test(base)) { vd_api_('/cards/' + c.id + '/attachments/' + a.id, { method: 'delete' }); return; }
+        // repetido (dois anexos com o mesmo nome do link): fica o primeiro, o outro sai
+        if (vd_linkUnicoLigado_() && ((ed && temEditar) || (co && temCompra))) { vd_api_('/cards/' + c.id + '/attachments/' + a.id, { method: 'delete' }); return; }
         if (ed) temEditar = true; else temCompra = true;
       });
       if (!temEditar) { vd_api_('/cards/' + c.id + '/attachments', { method: 'post', payload: { url: urlForm + '?card=' + c.shortLink, name: VD_LINK.EDITAR, setCover: false } }); n++; }

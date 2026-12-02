@@ -6,7 +6,7 @@ import path from 'node:path';
  * antiga quando o card volta para a mesma coluna. Os testes rodam as funções de apps-script/Validacao.gs com dublês. */
 const src = readFileSync(path.resolve(__dirname, '..', '..', 'apps-script', 'Validacao.gs'), 'utf8');
 function trecho(ini: string, fim: string) { const a = src.indexOf(ini), b = src.indexOf(fim, a); if (a < 0 || b < 0) throw new Error('trecho não achado: ' + ini); return src.slice(a, b); }
-const codigo = trecho('var VD_FD = {', 'function vd_comentar_(') + trecho('function pz_colRevalida_()', 'function pz_labelId_(');
+const codigo = trecho('var VD_FD = {', 'function vd_comentar_(') + trecho('function pz_colRevalida_()', 'function pz_labelId_(') + trecho('function vd_linkUnicoLigado_()', '/**\n * Garante em TODOS');
 
 function mundo(o: { quadro?: string; props?: Record<string, string>; historico?: any[] | null }) {
   const p: Record<string, string> = { ...(o.props || {}) };
@@ -16,7 +16,7 @@ function mundo(o: { quadro?: string; props?: Record<string, string>; historico?:
     var vd_prop_ = function (k, d) { return props.getProperty(k) || d; };
     var vd_api_ = function () { chamadas.api++; ${o.historico === null ? "throw new Error('Trello 502');" : 'return ' + JSON.stringify(o.historico || []) + ';'} };
     ${codigo}
-    return { vd_fdCalma_, pz_entradaColuna_ };`);
+    return { vd_fdCalma_, pz_entradaColuna_, vd_anexarLink_ };`);
   const props = { getProperty: (k: string) => (k in p ? p[k] : null), setProperty: (k: string, v: string) => { p[k] = v; } };
   return { ...(f(console, props, chamadas) as any), props, p, chamadas };
 }
@@ -76,5 +76,31 @@ describe('entrada na coluna quando o card sai e volta', () => {
     const m = mundo({ quadro: 'PRINCIPAL', historico: volta, props: { PZ_COL_c1: 'ENT|2026-11-04T10:00:00.000Z' } });
     expect(m.pz_entradaColuna_({ id: 'c1', idList: 'ENT', dateLastActivity: '2026-11-19T13:58:00.000Z' }, m.props)).toBe('2026-11-04T10:00:00.000Z');
     expect(m.chamadas.api).toBe(0);
+  });
+});
+
+describe('link do formulário anexado uma vez só', () => {
+  function mundoLink(quadro: string, jaTem: any[]) {
+    const posts: any[] = [];
+    const f = new Function('posts', `
+      var VD_LINK = { EDITAR: '✏️ EDITAR/INCLUIR PEÇA', COMPRA: '💰 COTAÇÃO/COMPRA/RECEBIMENTO', RX_EDITAR: /EDITAR/, RX_COMPRA: /COTA[ÇC][ÃA]O/ };
+      var vd_board_ = function () { return ${JSON.stringify(quadro)}; };
+      var vd_prop_ = function (k, d) { return d; };
+      var vd_api_ = function (c, o) { if (o && o.method === 'post') { posts.push(o.payload); return {}; } return ${JSON.stringify(jaTem)}; };
+      ${trecho('function vd_linkUnicoLigado_()', '/**\n * Garante em TODOS')}
+      return vd_anexarLink_;`);
+    return { anexar: f(posts) as (c: any, t: string, u: string) => boolean, posts };
+  }
+  const card = { id: 'c1', shortLink: 'abc' };
+  it('o outro lado já anexou: não anexa de novo (jrwkuGdz)', () => {
+    const m = mundoLink('ZX4gRmnX', [{ name: '✏️ EDITAR/INCLUIR PEÇA', url: 'u' }]);
+    expect(m.anexar(card, 'EDITAR', 'https://f')).toBe(false);
+    expect(m.posts.length).toBe(0);
+    expect(m.anexar(card, 'COMPRA', 'https://f')).toBe(true);
+    expect(m.posts[0]).toMatchObject({ url: 'https://f?card=abc&modo=compras', name: '💰 COTAÇÃO/COMPRA/RECEBIMENTO' });
+  });
+  it('no principal, sem a chave, anexa como antes', () => {
+    const m = mundoLink('PRINCIPAL', [{ name: '✏️ EDITAR/INCLUIR PEÇA', url: 'u' }]);
+    expect(m.anexar(card, 'EDITAR', 'https://f')).toBe(true);
   });
 });
