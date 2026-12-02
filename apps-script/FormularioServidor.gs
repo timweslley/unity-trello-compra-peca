@@ -1451,6 +1451,17 @@ function vdf_moverPara_(card, ctx, nomeLista, token, usuario) {
   return nomeLista;
 }
 
+/* 01/12/2026 (monitor: STG3I57 18/11 e ELR8A21 19/11 — "💰 0 cotação(ões) em 0 peça(s)"): quando o envio não traz cotação nova
+ * (já foram salvas aos poucos) mas traz observação, justificativa ou remoção, o comentário dizia "0 em 0". Agora diz o que
+ * de fato entrou. Sempre no TESTE; no principal com VD_COT_RESUMO=SIM. */
+function vdf_resumoCotacao_(nada, nCots, nPc, nNt, nObs, nSem, nRem) {
+  var ntTxt = nNt ? ' · ' + nNt + ' NT' : '';
+  var novo = false; try { novo = vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_COT_RESUMO', 'NAO') === 'SIM'; } catch (e) {}
+  if (!novo) return nada ? 'enviada (salva antes aos poucos)' : nCots + ' cotação(ões) em ' + nPc + ' peça(s)' + ntTxt;
+  var extra = ntTxt + (nObs ? ' · ' + nObs + ' observação(ões)' : '') + (nSem ? ' · ' + nSem + ' sem cotação (com motivo)' : '') + (nRem ? ' · ' + nRem + ' removida(s)' : '');
+  return (nCots ? nCots + ' cotação(ões) em ' + nPc + ' peça(s)' : 'enviada (salva antes aos poucos)') + extra;
+}
+
 /** Card já existe: garante o link do comprador nos anexos. */
 function vdf_linkComprador_(card, ctx, token, anexos) {
   try {
@@ -1920,7 +1931,7 @@ function vdf_salvarCotacaoBase_(token, p) {
     var quem = particular ? vd_criador_(card.id) : '';
     var eqC = vdf_equipeDoCard_(card), temPartC = particular || an.pecas.some(function (x) { return x.particular; });
     var mencoes = [compr].concat(temPartC && eqC.length ? eqC : [quem].concat(an.pecas.map(function (x) { return x.partPor; }))).filter(function (u, i, a) { return u && u !== String(me.username).toLowerCase() && a.indexOf(u) === i; });
-    var txt = vdf_mencao_(mencoes) + '💰 **COTAÇÃO** — ' + me.fullName + ' · ' + (nada ? 'enviada (salva antes aos poucos)' : cots.length + ' cotação(ões) em ' + nPc + ' peça(s)' + (nt.length ? ' · ' + nt.length + ' NT' : '')) + (movido ? ' → **' + movido + '**' : '');
+    var txt = vdf_mencao_(mencoes) + '💰 **COTAÇÃO** — ' + me.fullName + ' · ' + vdf_resumoCotacao_(nada, cots.length, nPc, nt.length, obs.length, semCot.length, rem.length) + (movido ? ' → **' + movido + '**' : '');
     if (cob.faltam.length) txt += '\n⏳ **PARCIAL** — falta cotar ou justificar: ' + cob.faltam.join(', ');
     else if (cob.semCot.length) txt += '\n⛔ **NÃO COTADAS:** ' + cob.semCot.map(function (s) { return s.nome + ' (' + s.texto + ')'; }).join('; ');
     if (misto && !cob.faltam.length) txt += '\n👤 Particulares: autoriza o consultor pela aba Autorizar.';

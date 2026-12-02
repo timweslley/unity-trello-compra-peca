@@ -104,3 +104,30 @@ describe('link do formulário anexado uma vez só', () => {
     expect(m.anexar(card, 'EDITAR', 'https://f')).toBe(true);
   });
 });
+
+describe('cópia oficial lida em lote: card com duas linhas na TRAVA', () => {
+  it('vale a primeira linha com texto, não a última (RHH0C51)', () => {
+    const linhas = [['c1', 'h', 'd', 'v', 'TEXTO ATUAL'], ['c2', 'h', 'd', 'v', ''], ['c1', 'h', 'd', 'v', 'TEXTO VELHO'], ['c2', 'h', 'd', 'v', 'SÓ NA SEGUNDA'], ['c3', 'h', 'd', 'v', '']];
+    const f = new Function(`
+      var VD_CMP_MEM = null;
+      var tr_aba_ = function () { return { getLastRow: function () { return ${linhas.length + 1}; }, getRange: function (l, c) { return { getValues: function () { return ${JSON.stringify(linhas)}.map(function (r) { return [r[c - 1]]; }); } }; } }; };
+      ${trecho('function vd_completasTodas_()', '/** Troca, no que o Trello devolveu')}
+      return vd_completasTodas_();`);
+    expect(f()).toEqual({ c1: 'TEXTO ATUAL', c2: 'SÓ NA SEGUNDA', c3: '' });
+  });
+});
+
+describe('resumo do comentário 💰 COTAÇÃO', () => {
+  const srcF = readFileSync(path.resolve(__dirname, '..', '..', 'apps-script', 'FormularioServidor.gs'), 'utf8');
+  const a = srcF.indexOf('function vdf_resumoCotacao_('), b = srcF.indexOf('/** Card já existe', a);
+  const faz = (quadro: string) => new Function(`var vd_board_ = function () { return ${JSON.stringify(quadro)}; }; var vd_prop_ = function (k, d) { return d; }; ${srcF.slice(a, b)} return vdf_resumoCotacao_;`)() as (...x: any[]) => string;
+  it('envio só com observação depois de salvar aos poucos: não diz "0 cotação(ões)" (STG3I57)', () => {
+    expect(faz('ZX4gRmnX')(false, 0, 0, 0, 1, 0, 0)).toBe('enviada (salva antes aos poucos) · 1 observação(ões)');
+    expect(faz('ZX4gRmnX')(false, 6, 6, 1, 0, 2, 0)).toBe('6 cotação(ões) em 6 peça(s) · 1 NT · 2 sem cotação (com motivo)');
+    expect(faz('ZX4gRmnX')(true, 0, 0, 0, 0, 0, 0)).toBe('enviada (salva antes aos poucos)');
+  });
+  it('no principal, sem a chave, o texto é o de antes', () => {
+    expect(faz('PRINCIPAL')(false, 0, 0, 0, 1, 0, 0)).toBe('0 cotação(ões) em 0 peça(s)');
+    expect(faz('PRINCIPAL')(false, 6, 6, 1, 0, 0, 0)).toBe('6 cotação(ões) em 6 peça(s) · 1 NT');
+  });
+});

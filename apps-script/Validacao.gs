@@ -2867,7 +2867,14 @@ function vd_completasTodas_() {
     var sh = tr_aba_(), n = sh.getLastRow();
     if (n > 1) {
       var ids = sh.getRange(2, 1, n - 1, 1).getValues(), cs = sh.getRange(2, 5, n - 1, 1).getValues();
-      for (var i = 0; i < ids.length; i++) VD_CMP_MEM[String(ids[i][0])] = String(cs[i][0] || '');
+      // 01/12/2026 (monitor: RHH0C51 · wUzPOKId — "PEÇA NOVA → FALTA DADOS" com o texto de 21/10 e volta em 30 s, em 12, 13, 17 e
+      // 23/11): card com duas linhas na TRAVA — a gravação atualiza sempre a PRIMEIRA (tr_guardarLote_) e a leitura por card
+      // (vd_completa_) também fica com a primeira com texto, mas aqui a ÚLTIMA vencia, mesmo velha ou vazia. Agora vale a
+      // primeira com texto, igual às outras duas. (Falha de leitura do robô: vale também no principal.)
+      for (var i = 0; i < ids.length; i++) {
+        var idL = String(ids[i][0]), txL = String(cs[i][0] || '');
+        if (!Object.prototype.hasOwnProperty.call(VD_CMP_MEM, idL) || (!VD_CMP_MEM[idL] && txL)) VD_CMP_MEM[idL] = txL;
+      }
     }
   } catch (e) { console.log('vitrine/lote: ' + e); }
   return VD_CMP_MEM;
