@@ -3455,13 +3455,15 @@ function vdf_salvar(token, p) {
       // 27/10/2026 (BBI3942, 30 s para criar o card): foto/capa/outro anexo que acabou de subir não passa pelo OCR AGORA
       // (7 s cada, com a pessoa esperando) — o orçamento já foi lido antes de salvar; o robô lê o resto no próximo ciclo se precisar.
       VD_PULAR_ANEXOS = idsSubidos.filter(function (id) { return idsLidos.indexOf(id) < 0 && idsForn.indexOf(id) < 0; });
-      try { acao = vd_conferirCard_(c2, ctx).acao; } finally { VD_PULAR_ANEXOS = []; }
+      // 01/12/2026 (teste no card eEuGxWuH do TESTE): aviso ⚠️ segurado pela regra da rajada tem de ser olhado de novo pelo ciclo —
+      // sem isso o card ficava marcado como "já conferido" e o aviso do estado final nunca saía
+      try { var rcS = vd_conferirCard_(c2, ctx); acao = rcS.acao; if (rcS.pular && /aviso segurado/.test(String(rcS.acao || ''))) avisoSegurado = true; } finally { VD_PULAR_ANEXOS = []; }
     } else if (soMO) {
       // só mão de obra: base de peças registrada já (a regra de peça nova das colunas depois da cotação parte daqui)
       vd_pkSet_(card.id, vd_linhasConsultor_(an.div.bloco).map(vd_sigItem_));
       acao = 'card em ' + RC.LISTA_FIM + ' (só mão de obra)';
     }
-    vd_marcar_(c2);
+    if (avisoSegurado) { try { cf_sincronizar_(c2.id); } catch (eCf) {} } else vd_marcar_(c2);
   } catch (e) {}
   // Status do Pedido mandado com o pedido: lança fornecedor e previsão nas FO do card (mesmas regras da aba Fornecimento)
   var forn = null;

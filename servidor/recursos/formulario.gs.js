@@ -7416,13 +7416,15 @@ function vdf_salvar(token, p) {
       // 27/10/2026 (BBI3942, 30 s para criar o card): foto/capa/outro anexo que acabou de subir não passa pelo OCR AGORA
       // (7 s cada, com a pessoa esperando) — o orçamento já foi lido antes de salvar; o robô lê o resto no próximo ciclo se precisar.
       VD_PULAR_ANEXOS = idsSubidos.filter(function (id) { return idsLidos.indexOf(id) < 0 && idsForn.indexOf(id) < 0; });
-      try { acao = vd_conferirCard_(c2, ctx).acao; } finally { VD_PULAR_ANEXOS = []; }
+      // 01/12/2026 (teste no card eEuGxWuH do TESTE): aviso ⚠️ segurado pela regra da rajada tem de ser olhado de novo pelo ciclo —
+      // sem isso o card ficava marcado como "já conferido" e o aviso do estado final nunca saía
+      try { var rcS = vd_conferirCard_(c2, ctx); acao = rcS.acao; if (rcS.pular && /aviso segurado/.test(String(rcS.acao || ''))) avisoSegurado = true; } finally { VD_PULAR_ANEXOS = []; }
     } else if (soMO) {
       // só mão de obra: base de peças registrada já (a regra de peça nova das colunas depois da cotação parte daqui)
       vd_pkSet_(card.id, vd_linhasConsultor_(an.div.bloco).map(vd_sigItem_));
       acao = 'card em ' + RC.LISTA_FIM + ' (só mão de obra)';
     }
-    vd_marcar_(c2);
+    if (avisoSegurado) { try { cf_sincronizar_(c2.id); } catch (eCf) {} } else vd_marcar_(c2);
   } catch (e) {}
   // Status do Pedido mandado com o pedido: lança fornecedor e previsão nas FO do card (mesmas regras da aba Fornecimento)
   var forn = null;
@@ -7483,14 +7485,14 @@ function vdf_salvar(token, p) {
   return { ok: true, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn };
 }
 
-// FormularioServidor.gs:3526
+// FormularioServidor.gs:3528
 function vdf_subirArquivo(token, base64, mime, nome) {
   vdf_usuario_(token);
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nome);
   return { fileId: vdf_pastaTemp_().createFile(blob).getId() };
 }
 
-// FormularioServidor.gs:3538
+// FormularioServidor.gs:3540
 function vdf_cotacaoIndisponivel(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -7576,21 +7578,21 @@ function vdf_cotacaoIndisponivel(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, nova: temNova, semNova: semNova, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// FormularioServidor.gs:3626
+// FormularioServidor.gs:3628
 function vdf_complExige_(peca, card, an) {
   if (!peca || !peca.complemento || peca.particular) return false;
   if (vd_semSeguradora_(an.dados.tipo) || vdf_ehParticular_(card, an)) return false;
   return true;
 }
 
-// FormularioServidor.gs:3632
+// FormularioServidor.gs:3634
 function vdf_complNorm_(status, por) {
   var st = vd_semAcento_(String(status || '')).toUpperCase().replace(/[^A-Z]/g, '');
   if (!/^(AUTORIZADO|ANTECIPADO)$/.test(st)) return null;
   return { status: st, por: st === 'ANTECIPADO' ? String(por || '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/').trim().slice(0, 60).toUpperCase() : '' };
 }
 
-// FormularioServidor.gs:3638
+// FormularioServidor.gs:3640
 function vdf_regravarLinhasPeca_(card, pecas, token) {
   var div = vd_dividir_(card.desc), bloco = div.bloco, mexeu = false;
   pecas.forEach(function (peca) {
