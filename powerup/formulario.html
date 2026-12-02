@@ -11464,8 +11464,14 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   st.textContent = [
     '.selo.v2n-custo{background:#f1f2f4;color:#172b4d;border:1px solid #c1c7d0;font-weight:400;white-space:normal;text-align:left;max-width:100%}',
     '.cot .q-custo-caixa,.v2 .cot.v2-sheet .q-custo-caixa,.v2pc #comprador.v2c .cot.v2c-nova > .q-custo-caixa{grid-column:1 / -1}',
-    '.q-custo-caixa{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:flex-end}',
+    '.q-custo-caixa{display:flex;flex-wrap:wrap;gap:6px 12px}',
+    '.q-custo-caixa{align-items:flex-start}',
     '.q-custo-caixa > div{min-width:0}',
+    '.q-custo-caixa > div > label{display:block;line-height:16px;white-space:nowrap}',
+    '.q-custo-caixa .q-peca-cx .q-eco:empty{display:none}',
+    '.q-custo-caixa .q-total-cx{margin-top:16px}',
+    '.v2pc .q-custo-caixa .q-total-cx{height:34px;min-height:34px;box-sizing:border-box;flex-direction:row;align-items:center;gap:8px;justify-content:flex-start}',
+    '@container peca (min-width:781px){.v2pc #comprador.v2c .cot.v2c-nova.v2cu-junto{grid-template-columns:minmax(120px,1.4fr) 112px 96px 108px auto !important}.v2pc #comprador.v2c .cot.v2c-nova.v2c-pneu.v2cu-junto{grid-template-columns:minmax(120px,1.4fr) 218px 108px auto !important}}',
     '.q-custo-caixa input{width:130px;max-width:100%;box-sizing:border-box}',
     '.q-custo-caixa .q-total-cx{display:flex;flex-direction:column;justify-content:flex-end;min-height:36px;padding:2px 10px;border-left:4px solid #0c66e4;background:#e9f2ff;border-radius:var(--r-sm,6px);color:#172b4d}',
     '.q-custo-caixa .q-total-r{font-size:12px;color:#44546f}',
@@ -11616,6 +11622,13 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       var tit = item && qtdDe(item) !== 1 ? 'Peça — valor de 1 peça (R$)' : 'Peça (R$)';
       var no = l.firstChild;   // só o texto do começo muda: o "· orç. R$ x" e o asterisco do rótulo ficam
       if (no && no.nodeType === 3) no.nodeValue = tit + ' '; else l.insertBefore(document.createTextNode(tit + ' '), no);
+      // 01/12 21h (Weslley): os preços ficam lado a lado — Peça | Frete | Impostos | Custo total, na mesma linha
+      var cx = row.querySelector('.q-custo-caixa'), dv = v.parentNode;
+      if (cx && dv && dv.parentNode === row) {
+        var foco = document.activeElement === v;
+        dv.classList.add('q-peca-cx'); cx.insertBefore(dv, cx.firstChild); row.classList.add('v2cu-junto');
+        if (foco) v.focus();
+      }
     });
     // 4) cotação indisponível (aba Compra): a cotação nova ganha a mesma caixa, depois do valor
     Array.prototype.forEach.call(document.querySelectorAll('#compraItens .indisp'), function (box) {
