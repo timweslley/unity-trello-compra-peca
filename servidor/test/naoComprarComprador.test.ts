@@ -7,7 +7,7 @@ const src = readFileSync(path.resolve(__dirname, '..', 'recursos', 'formulario.g
 const DESC = '**FORD F-350 CC XL 2011/2011 · PRATA · TOKIO**\nZZT9C01 · 9BFJW3492BB085451\n\nPEÇAS:\n6C3Z8200BD | GRADE DO RADIADOR | PARALELO\n1C3Z17626AAC | DEFLETOR INFERIOR DO PARACHOQUE DIANT | PARALELO\n\n===== COTAÇÃO =====\nCOTAÇÃO 10/11/2026 21:27 - comprasunity\n**IMPERIAL**\n6C3Z8200BD GRADE DO RADIADOR - PARALELO - R$ 1.195,00 - 3 dias úteis\n1C3Z17626AAC DEFLETOR INFERIOR DO PARACHOQUE DIANT - PARALELO - R$ 220,00 - 3 dias úteis\nAUTORIZAÇÃO 11/11/2026 10:34 - timweslley\nAUTORIZADO: IMPERIAL - 6C3Z8200BD GRADE DO RADIADOR - R$ 1.195,00\nAUTORIZADO: IMPERIAL - 1C3Z17626AAC DEFLETOR INFERIOR DO PARACHOQUE DIANT - R$ 220,00\n';
 
 /** vdf_autorizar com o mundo de fora trocado por dublês: quem é o usuário, o card, o PAGAS e a chave ligada/desligada. */
-function ambiente(o: { usuario: string; pagas?: string[]; ligada?: boolean }) {
+function ambiente(o: { usuario: string; pagas?: string[]; ligada?: boolean; principal?: boolean }) {
   const estado: any = { desc: null, comentarios: [] as string[], reavaliou: 0 };
   const f = new Function('console', 'Utilities', 'PropertiesService', 'estado', src + `
     var __props = {};
@@ -15,8 +15,8 @@ function ambiente(o: { usuario: string; pagas?: string[]; ligada?: boolean }) {
     vdf_usuario_ = function () { return { username: ${JSON.stringify(o.usuario)}, fullName: ${JSON.stringify(o.usuario)} }; };
     vdf_entrada_ = function (p) { return p; };
     vd_contexto_ = function () { return { listas: { 'AUTORIZADO COMPRA': 'L1' }, urlForm: '' }; };
-    vd_board_ = function () { return ${o.ligada === false ? "'PRINCIPAL'" : "'ZX4gRmnX'"}; };
-    vd_prop_ = function (k, d) { return d; };
+    vd_board_ = function () { return ${o.ligada === false || o.principal ? "'PRINCIPAL'" : "'ZX4gRmnX'"}; };
+    vd_prop_ = function (k, d) { return ${o.ligada === false ? "k === 'VD_NC_COMPRADOR' ? 'NAO' : d" : 'd'}; };
     vd_criador_ = function () { return 'sinistrosunity'; };
     vdf_equipeDoCard_ = function () { return []; };
     vdf_naDiretoria_ = function () { return false; };
@@ -69,7 +69,14 @@ describe('comprador marca 🚫 não comprar com motivo (Weslley, 01/12/2026 — 
     expect(a.estado.desc).toBeNull();
   });
 
-  it('com a chave desligada (principal) nada muda: o comprador é recusado como antes', () => {
+  it('no principal vem ligado por padrão (01/12/2026 21h35, OK do Weslley)', () => {
+    const a = ambiente({ usuario: 'comprasunity', principal: true });
+    const r = a.f.vdf_autorizar('t', marca('peça incluída por engano'));
+    expect(r.ok).toBe(true);
+    expect(a.estado.desc).not.toBeNull();
+  });
+
+  it('com a chave desligada (VD_NC_COMPRADOR=NAO no principal) nada muda: o comprador é recusado como antes', () => {
     const a = ambiente({ usuario: 'comprasunity', ligada: false });
     const r = a.f.vdf_autorizar('t', marca('peça incluída por engano'));
     expect(r.ok).toBe(false);

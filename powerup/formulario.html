@@ -11749,7 +11749,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
  *  2) aba Compra, em "compra cancelada": caixinha "Não vamos mais comprar esta peça" → cancela a compra e já marca 🚫 com o mesmo
  *     motivo, num passo só (vale para o comprador e para a diretoria).
  * Só tela: as duas coisas usam os envios que já existem (vdf_autorizar com p.marcas, vdf_cancelarCompra); quem confere a permissão,
- * o motivo e se a peça está comprada é o servidor. Chave PU_CFG.NC_COMPRADOR: 'teste' | 'todos' (com OK do Weslley + VD_NC_COMPRADOR=SIM). */
+ * o motivo e se a peça está comprada é o servidor. Chave PU_CFG.NC_COMPRADOR: 'teste' | 'todos' (ligado no principal em 01/12/2026 21h35, com OK do Weslley; VD_NC_COMPRADOR=NAO desliga no servidor). */
 (function () {
   var html = document.documentElement;
   if (!html.classList.contains('v2')) return;

@@ -92,7 +92,7 @@ window.PU_CFG = {
   /* 01/12/2026 (Weslley, ATV4G70: "meu comprador deve poder marcar isso também, hoje isso só eu posso"): o comprador marca
    * 🚫 Não comprar com motivo — botão em cada peça na aba Autorizar e caixinha "não vamos mais comprar" no cancelamento da compra.
    * 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley + propriedade VD_NC_COMPRADOR=SIM no robô). */
-  NC_COMPRADOR: 'teste',
+  NC_COMPRADOR: 'todos',   // 01/12/2026 21h35: ligado no principal com o OK do Weslley
   RETORNO_DIRETO: 'todos',   // 27/11/2026 18h20 — Weslley: "Ligar no principal" (conferido no TESTE no computador, card ZZT9C01; voltar: 'teste')
   /* 27/11/2026 (Weslley): aba Autorizar — o consultor também marca 🚫 Não comprar com motivo ("cliente não autorizou") nas peças
    * que ele autoriza; particular puro com tudo 🚫 e nada comprado é arquivado. 'teste' = só no TESTE; 'todos' = principal

@@ -2066,8 +2066,8 @@ function vdf_mencao_(us) {
 
 /* 27/11/2026 (Weslley): 🚫 não comprar pelo consultor na aba Autorizar e arquivamento do particular puro sem nada autorizado.
  * 27/11 23h37: ligado no principal (Weslley: "Pode"). Desligar: propriedade VD_NC_CONSULTOR=NAO + chave NC_CONSULTOR='teste'. */
-/** 01/12/2026: comprador marca 🚫 não comprar — sempre no TESTE; no principal só com VD_NC_COMPRADOR=SIM (+ PU_CFG.NC_COMPRADOR). */
-function vdf_ncCompradorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_NC_COMPRADOR', 'NAO') === 'SIM'; } catch (e) { return false; } }
+/** 01/12/2026: comprador marca 🚫 não comprar — ligado no principal às 21h35 com o OK do Weslley; VD_NC_COMPRADOR=NAO desliga (junto com PU_CFG.NC_COMPRADOR). */
+function vdf_ncCompradorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_NC_COMPRADOR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 function vdf_ncConsultorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_NC_CONSULTOR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 /**
  * Particular PURO (não retorno, sem peça da seguradora) em que TODAS as peças ficaram 🚫 não comprar e nada foi autorizado,
