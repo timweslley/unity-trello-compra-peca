@@ -7204,6 +7204,8 @@ function vdf_salvar(token, p) {
     if (chAnx.length && !chAnx.some(function (c) { return c.v === d.chassi; })) {
       if (!p.chassiConfirmado) return { ok: false, chassiDiverge: { digitado: d.chassi, anexos: chAnx }, faltas: ['Chassi diferente do anexo: você digitou ' + d.chassi + ' e ' + chAnx.map(function (c) { return '«' + c.anexo + '» traz ' + c.v; }).join('; ') + '. Confira no documento do carro e confirme o chassi certo.'] };
       chConf = chAnx;
+      // já guarda a confirmação: a conferência do próprio salvar (mais abaixo) não pode devolver o card por este chassi
+      try { PropertiesService.getScriptProperties().setProperty('VD_CHOK_' + card.id, d.chassi); } catch (e) { console.log('chassi confirmado/guardar: ' + e); }
     }
   }
 
@@ -7490,7 +7492,6 @@ function vdf_salvar(token, p) {
   // 07/12/2026 (APZ6563): chassi confirmado como diferente do anexo — guarda a confirmação e registra no card (sem menção)
   try {
     if (chConf && card && card.id) {
-      PropertiesService.getScriptProperties().setProperty('VD_CHOK_' + card.id, d.chassi);
       vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '✅ **CHASSI CONFIRMADO** — ' + me.fullName + ' (' + me.username + ') confirmou pelo documento do carro que o chassi certo é **' + d.chassi + '** (' + chConf.map(function (c) { return 'o anexo «' + c.anexo + '» traz ' + c.v; }).join('; ') + '). Vale o do card.' } }, token);
     }
   } catch (e) { console.log('chassi confirmado: ' + e); }
@@ -7506,14 +7507,14 @@ function vdf_salvar(token, p) {
   return { ok: true, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn };
 }
 
-// FormularioServidor.gs:3549
+// FormularioServidor.gs:3550
 function vdf_subirArquivo(token, base64, mime, nome) {
   vdf_usuario_(token);
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nome);
   return { fileId: vdf_pastaTemp_().createFile(blob).getId() };
 }
 
-// FormularioServidor.gs:3561
+// FormularioServidor.gs:3562
 function vdf_cotacaoIndisponivel(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -7599,21 +7600,21 @@ function vdf_cotacaoIndisponivel(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, nova: temNova, semNova: semNova, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// FormularioServidor.gs:3649
+// FormularioServidor.gs:3650
 function vdf_complExige_(peca, card, an) {
   if (!peca || !peca.complemento || peca.particular) return false;
   if (vd_semSeguradora_(an.dados.tipo) || vdf_ehParticular_(card, an)) return false;
   return true;
 }
 
-// FormularioServidor.gs:3655
+// FormularioServidor.gs:3656
 function vdf_complNorm_(status, por) {
   var st = vd_semAcento_(String(status || '')).toUpperCase().replace(/[^A-Z]/g, '');
   if (!/^(AUTORIZADO|ANTECIPADO)$/.test(st)) return null;
   return { status: st, por: st === 'ANTECIPADO' ? String(por || '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/').trim().slice(0, 60).toUpperCase() : '' };
 }
 
-// FormularioServidor.gs:3661
+// FormularioServidor.gs:3662
 function vdf_regravarLinhasPeca_(card, pecas, token) {
   var div = vd_dividir_(card.desc), bloco = div.bloco, mexeu = false;
   pecas.forEach(function (peca) {

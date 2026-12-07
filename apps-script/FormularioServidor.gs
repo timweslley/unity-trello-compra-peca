@@ -3243,6 +3243,8 @@ function vdf_salvar(token, p) {
     if (chAnx.length && !chAnx.some(function (c) { return c.v === d.chassi; })) {
       if (!p.chassiConfirmado) return { ok: false, chassiDiverge: { digitado: d.chassi, anexos: chAnx }, faltas: ['Chassi diferente do anexo: você digitou ' + d.chassi + ' e ' + chAnx.map(function (c) { return '«' + c.anexo + '» traz ' + c.v; }).join('; ') + '. Confira no documento do carro e confirme o chassi certo.'] };
       chConf = chAnx;
+      // já guarda a confirmação: a conferência do próprio salvar (mais abaixo) não pode devolver o card por este chassi
+      try { PropertiesService.getScriptProperties().setProperty('VD_CHOK_' + card.id, d.chassi); } catch (e) { console.log('chassi confirmado/guardar: ' + e); }
     }
   }
 
@@ -3529,7 +3531,6 @@ function vdf_salvar(token, p) {
   // 07/12/2026 (APZ6563): chassi confirmado como diferente do anexo — guarda a confirmação e registra no card (sem menção)
   try {
     if (chConf && card && card.id) {
-      PropertiesService.getScriptProperties().setProperty('VD_CHOK_' + card.id, d.chassi);
       vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '✅ **CHASSI CONFIRMADO** — ' + me.fullName + ' (' + me.username + ') confirmou pelo documento do carro que o chassi certo é **' + d.chassi + '** (' + chConf.map(function (c) { return 'o anexo «' + c.anexo + '» traz ' + c.v; }).join('; ') + '). Vale o do card.' } }, token);
     }
   } catch (e) { console.log('chassi confirmado: ' + e); }
