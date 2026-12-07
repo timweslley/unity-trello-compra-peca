@@ -1104,6 +1104,22 @@ function vd_placaDosAnexos_(card, prazo) {
   return { placa: achadas.length === 1 ? achadas[0] : '', varias: achadas.length > 1 ? achadas : null, anexo: origem, lidos: lidos };
 }
 
+/** 07/12/2026 (APZ6563): chassis que os anexos JÁ LIDOS do card trazem (só a leitura guardada, sem baixar nada) e que citam a placa. */
+function vd_chassisAnexosLidos_(anexos, placa) {
+  var out = [];
+  (anexos || []).forEach(function (a) {
+    if (!a || !a.isUpload || ax_ehNota_(a.name)) return;
+    var r = null; try { var js = vd_anxGet_(a.id); r = js ? JSON.parse(js) : null; } catch (e) { r = null; }
+    if (!r || !(r.placas || []).some(function (p) { return vd_mesmaPlaca_(p, placa); })) return;
+    (r.chassis || []).forEach(function (c) { if (!out.some(function (x) { return x.v === c; })) out.push({ v: c, anexo: a.name }); });
+  });
+  return out;
+}
+/** Chassi do card confirmado no formulário como o certo, mesmo diferente do anexo (propriedade VD_CHOK_<card> = chassi). */
+function vd_chassiConfirmado_(idCard, chassi) {
+  try { return !!idCard && !!chassi && PropertiesService.getScriptProperties().getProperty('VD_CHOK_' + idCard) === chassi; } catch (e) { return false; }
+}
+
 /** Lê os anexos do card (com cache) e devolve os dados achados que batem com a placa. */
 /** 27/10/2026: anexos que a gravação do formulário acabou de subir como foto/capa/outro — não ler na hora (o robô lê depois). */
 var VD_PULAR_ANEXOS = [];
@@ -1879,8 +1895,10 @@ function vd_conferirCard_(card, ctx) {
     else if (!d.chassi && lido.semPlaca) avisoAnexo = 'os anexos lidos não mostram a placa ' + d.placa + ', então o chassi não foi puxado';
 
     // divergência: chassi da descrição x anexo (barra) / ano (só avisa)
-    if (d.chassi && vd_chassiValido_(d.chassi) && lido.chassis.length && !lido.chassis.some(function (c) { return c.v === d.chassi; })) {
-      faltasExtra.push('chassi divergente: descrição ' + d.chassi + ' × anexo ' + lido.chassis.map(function (c) { return c.v + ' (' + c.anexo + ')'; }).join(', ') + ' — confira e corrija');
+    // 07/12/2026 (Weslley, APZ6563: "o chassi do orçamento está errado e agora o card voltou para falta dados"): chassi confirmado
+    // no formulário (pelo documento do carro) vale sobre o do anexo — o robô não devolve mais o card por essa diferença.
+    if (d.chassi && vd_chassiValido_(d.chassi) && lido.chassis.length && !lido.chassis.some(function (c) { return c.v === d.chassi; }) && !vd_chassiConfirmado_(card.id, d.chassi)) {
+      faltasExtra.push('chassi divergente: descrição ' + d.chassi + ' × anexo ' + lido.chassis.map(function (c) { return c.v + ' (' + c.anexo + ')'; }).join(', ') + ' — confira no documento do carro: se o errado for o do anexo, abra o ✏️ EDITAR, salve e confirme o chassi');
     }
     if (d.ano && lido.ano && !vd_anosSeCruzam_(d.ano, lido.ano.v)) {
       res.avisos.push('ano da descrição (' + d.ano + ') diferente do anexo ' + lido.ano.anexo + ' (' + lido.ano.v + ')');

@@ -3233,6 +3233,19 @@ function vdf_salvar(token, p) {
     if (jaTem.length) return { ok: false, duplicado: jaTem, placa: d.placa, faltas: ['Já existe card aberto com esta placa/chassi: ' + jaTem.map(function (c) { return c.nome + ' (' + c.lista + (c.porChassi ? ', mesmo chassi' : '') + ')'; }).join('; ') + '. Atualize esse card ou confirme que quer criar outro.'] };
   }
 
+  // 07/12/2026 (Weslley, APZ6563): chassi digitado diferente do que o orçamento/documento anexado traz — antes o robô devolvia o
+  // card a FALTA DADOS sem saída quando o errado era o anexo. Agora o formulário pergunta; confirmado (p.chassiConfirmado), o
+  // chassi fica valendo (VD_CHOK_<card>), o card registra quem confirmou e o robô não barra mais. Desligar: VD_CHASSI_CONF=NAO.
+  var chConf = null;
+  if (card && d.chassi && vd_chassiValido_(d.chassi, d.ano) && vd_prop_('VD_CHASSI_CONF', 'SIM') !== 'NAO' && !vd_chassiConfirmado_(card.id, d.chassi)) {
+    var chAnx = [];
+    try { chAnx = vd_chassisAnexosLidos_(card.attachments || [], d.placa); } catch (e) { chAnx = []; }
+    if (chAnx.length && !chAnx.some(function (c) { return c.v === d.chassi; })) {
+      if (!p.chassiConfirmado) return { ok: false, chassiDiverge: { digitado: d.chassi, anexos: chAnx }, faltas: ['Chassi diferente do anexo: você digitou ' + d.chassi + ' e ' + chAnx.map(function (c) { return '«' + c.anexo + '» traz ' + c.v; }).join('; ') + '. Confira no documento do carro e confirme o chassi certo.'] };
+      chConf = chAnx;
+    }
+  }
+
   if (card) {
     var div = vd_dividir_(card.desc);
     var resto = div.temMarcador ? div.resto
@@ -3513,6 +3526,13 @@ function vdf_salvar(token, p) {
       if (naoNovo.length) vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '🚫 **NÃO COMPRAR** — ' + me.fullName + ' (' + me.username + ') marcou como não comprar: ' + naoNovo.map(function (x) { return vd_nomePeca_(x) + (x.naoMotivo ? ' (' + x.naoMotivo + ')' : ''); }).join('; ') } }, token);
     }
   } catch (e) {}
+  // 07/12/2026 (APZ6563): chassi confirmado como diferente do anexo — guarda a confirmação e registra no card (sem menção)
+  try {
+    if (chConf && card && card.id) {
+      PropertiesService.getScriptProperties().setProperty('VD_CHOK_' + card.id, d.chassi);
+      vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '✅ **CHASSI CONFIRMADO** — ' + me.fullName + ' (' + me.username + ') confirmou pelo documento do carro que o chassi certo é **' + d.chassi + '** (' + chConf.map(function (c) { return 'o anexo «' + c.anexo + '» traz ' + c.v; }).join('; ') + '). Vale o do card.' } }, token);
+    }
+  } catch (e) { console.log('chassi confirmado: ' + e); }
   // 16/11/2026: registro no card quando a marca de refaturamento entra, muda de CNPJ ou sai (sem menção)
   try {
     if (refatMudou) {

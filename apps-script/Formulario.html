@@ -11708,5 +11708,43 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   setInterval(function () { try { decorarAut(); decorarCancel(); } catch (x) {} }, 700);
 })();
 </script>
+<script>
+/* 07/12/2026 (Weslley, APZ6563: "o chassi do orçamento está errado e agora o card voltou para falta dados") — o servidor recusa
+ * o envio quando o chassi digitado é diferente do que o orçamento/documento anexado traz (r.chassiDiverge). Em vez da lista
+ * "Falta preencher", a tela pergunta qual é o certo, no mesmo quadro do aviso de card duplicado: confirmar o digitado (reenvia
+ * com chassiConfirmado — o card registra quem confirmou e o robô não devolve mais a FALTA DADOS) ou usar o do anexo.
+ * Sem chave: a recusa do servidor vale nos dois quadros, então a pergunta também (desligar no servidor: VD_CHASSI_CONF=NAO). */
+(function () {
+  if (typeof window.chamar !== 'function' || typeof window.mostrarErros !== 'function') return;
+  var pend = null, chOrig = window.chamar, meOrig = window.mostrarErros;
+  var e7 = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  window.chamar = function (fn) {
+    var pr = chOrig.apply(this, arguments);
+    if (fn !== 'vdf_salvar' || !pr || !pr.then) return pr;
+    var payload = arguments[2];
+    return pr.then(function (r) { pend = (r && !r.ok && r.chassiDiverge && payload && typeof payload === 'object') ? { d: r.chassiDiverge, payload: payload } : null; return r; });
+  };
+  window.mostrarErros = function () {
+    if (!pend) return meOrig.apply(this, arguments);
+    var x = pend, cx = document.getElementById('erroGeral'); pend = null;
+    if (!cx) return meOrig.apply(this, arguments);
+    var h = '<b>⚠️ O chassi digitado é diferente do anexo.</b> Confira no <b>documento do carro</b> qual é o certo.'
+      + '<div class="dica" style="margin-top:4px">Às vezes o orçamento da seguradora vem com o chassi errado. Se for isso, confirme o que você digitou.</div><div class="escolha">'
+      + '<button type="button" class="principal" id="v2chOk">O certo é o que eu digitei: <b>' + e7(x.d.digitado) + '</b></button>';
+    (x.d.anexos || []).forEach(function (a, i) {
+      h += '<button type="button" class="secundario" data-ch="' + e7(a.v) + '">Usar o do anexo: <b>' + e7(a.v) + '</b> — ' + e7(a.anexo) + '</button>';
+    });
+    h += '<button type="button" class="secundario" id="v2chNao">Cancelar</button></div>';
+    cx.innerHTML = h; cx.classList.remove('oculto');
+    var fechar = function () { cx.classList.add('oculto'); };
+    document.getElementById('v2chOk').onclick = function () { x.payload.chassiConfirmado = true; fechar(); window.enviarPayload(x.payload); };
+    document.getElementById('v2chNao').onclick = fechar;
+    Array.prototype.forEach.call(cx.querySelectorAll('button[data-ch]'), function (b) {
+      b.onclick = function () { var c = document.getElementById('chassi'); if (c) { c.value = b.getAttribute('data-ch'); try { c.dispatchEvent(new Event('input', { bubbles: true })); } catch (z) {} c.focus(); } fechar(); };
+    });
+    try { cx.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (z) {}
+  };
+})();
+</script>
 </body>
 </html>
