@@ -37,6 +37,14 @@ a **oficina paga**; sem seguradora e sem orçamento obrigatório, código opcion
 comum e **quem autoriza é a diretoria**, como na seguradora; título `PLACA CARRO COR RETORNO`; `**TIPO:** RETORNO` na descrição;
 campo `Seguradora` = RETORNO, `Tipo` = RETORNO, total em `Total retorno`). O botão "🔁 card novo com os dados deste carro" já
 marca o pedido como RETORNO.
+**Peças para o retorno (10/12/2026, Weslley, BCB8218)**: num card de SEGURADORA ou PARTICULAR, marcar "Retorno" no formulário
+(computador, camada 2.0) abre a lista das peças do card; as escolhidas vão para um **card novo de RETORNO** (dados do carro
+copiados, nº da ordem nova a informar). **Peça paga é COPIADA** (fica no card de origem): do orçamento da seguradora (não
+complemento, card com orçamento), complemento já AUTORIZADO pela seguradora ou peça já COMPRADA. **Peça manual é TRANSFERIDA**
+(sai do card de origem): complemento ainda não autorizado, peça de card da seguradora sem orçamento, peça particular. A saída do
+card de origem só é gravada **depois** que o retorno é criado (mesmo `vdf_salvar`, mesmas travas: peça autorizada só a diretoria
+tira); se falhar, a tela final avisa quais peças excluir à mão. Card que ficaria vazio: copiar ou mudar o card todo para Retorno.
+Sem regra nova no servidor. Chave `PU_CFG.RETORNO_PECAS` (`'teste'` → `'todos'` com OK).
 
 ### 1.1 Componentes atuais
 
