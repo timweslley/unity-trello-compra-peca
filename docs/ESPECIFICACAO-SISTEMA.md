@@ -44,6 +44,10 @@ complemento, card com orçamento), complemento já AUTORIZADO pela seguradora ou
 (sai do card de origem): complemento ainda não autorizado, peça de card da seguradora sem orçamento, peça particular. A saída do
 card de origem só é gravada **depois** que o retorno é criado (mesmo `vdf_salvar`, mesmas travas: peça autorizada só a diretoria
 tira); se falhar, a tela final avisa quais peças excluir à mão. Card que ficaria vazio: copiar ou mudar o card todo para Retorno.
+**Cotações vão junto** (Weslley, 10/12: "levar as cotações e manter em cotação"): as cotações e obs. do comprador das peças
+escolhidas são gravadas no card de retorno como "💾 salvar parcial" (`vdf_salvarCotacao` parcial) — o card fica em EM COTAÇÃO
+e o comprador confere e envia; peça achada no card novo pelo código/descrição/medida; custo detalhado (peça/frete/impostos)
+vai aberto. Só compras/diretoria lança cotação: para os demais a tela avisa que o comprador cota de novo.
 Sem regra nova no servidor. Chave `PU_CFG.RETORNO_PECAS` (`'teste'` → `'todos'` com OK).
 
 ### 1.1 Componentes atuais

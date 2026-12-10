@@ -11795,7 +11795,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var lista = (c.pecas || []).filter(function (p) { return p && p.chave && !p.naoComprar; });
     if (!lista.length) return null;
     var dir = !!c.diretoria, h = '<p class="v2-bt">Quais peças vão para o <b>card de retorno</b> (a oficina paga)?</p>'
-      + '<div class="dica">📋 <b>Copia</b> = peça paga (orçamento da seguradora ou já comprada): fica aqui e vai também para o retorno. ➡️ <b>Transfere</b> = peça manual (seguradora à mão ou particular): sai daqui e vai para o retorno.</div>'
+      + '<div class="dica">📋 <b>Copia</b> = peça paga (orçamento da seguradora ou já comprada): fica aqui e vai também para o retorno. ➡️ <b>Transfere</b> = peça manual (seguradora à mão ou particular): sai daqui e vai para o retorno. As <b>cotações</b> dessas peças vão junto e o retorno fica em EM COTAÇÃO para o comprador conferir.</div>'
       + '<div class="v2rp-lista" role="group" aria-label="Peças do card">';
     lista.forEach(function (p, i) {
       var ac = acaoDe(p, c), trava = ac.a === 'transfere' && p.travada && !dir;   // peça autorizada: só a diretoria tira do card
@@ -11837,7 +11837,11 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
         return window.avisoMov && avisoMov('➡️ Todas as peças sairiam deste card e ele ficaria vazio. Use <b>copiar</b> ou mude o card todo para Retorno.');
       }
     }
-    PEND = { placa: lp((c.dados || {}).placa), origem: c.shortLink, nomeOrigem: c.nome, payloadOrig: payloadOrig, transf: transf.map(nomeP), copia: copia.map(nomeP) };
+    // 10/12/2026 (Weslley: "levar as cotações e manter em cotação"): as cotações (e obs. do comprador) das peças escolhidas vão junto
+    var chs = {}; escolhidas.forEach(function (p) { chs[p.chave] = p; });
+    var cq = (c.cotacoes && c.cotacoes.cotacoes) || [], co = (c.cotacoes && c.cotacoes.obs) || [];
+    PEND = { placa: lp((c.dados || {}).placa), origem: c.shortLink, nomeOrigem: c.nome, payloadOrig: payloadOrig, transf: transf.map(nomeP), copia: copia.map(nomeP),
+      pecas: escolhidas, cots: cq.filter(function (q) { return q && chs[q.chave]; }), obsCot: co.filter(function (o) { return o && chs[o.chave]; }) };
     // card novo de retorno: limpa o pedido, põe as peças e copia o carro (copiarCarro também liga o envio direto do retorno)
     window.modoNovo(); window.setTipoPedido('RETORNO');
     document.getElementById('itens').innerHTML = ''; document.getElementById('itensPart').innerHTML = '';
@@ -11862,11 +11866,13 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     return pr.then(function (r) {
       if (!r || !r.ok) return r;
       var x = PEND; PEND = null;
-      var nota = function (html, ruim) {
+      var nota = function (html, ruim) {   // uma linha por resultado (peças e cotações), cada uma com a sua cor
         var ts = document.getElementById('telaSucesso'); if (!ts) return;
         var d = document.getElementById('v2rpRes'); if (!d) { d = document.createElement('div'); d.id = 'v2rpRes'; d.style.margin = '10px 0'; ts.insertBefore(d, ts.firstChild); }
-        d.className = 'aviso ' + (ruim ? 'erro' : 'ok'); d.innerHTML = html;
+        var l = document.createElement('div'); l.className = 'aviso ' + (ruim ? 'erro' : 'ok'); l.style.margin = '6px 0'; l.innerHTML = html; d.appendChild(l);
       };
+      var dv = document.getElementById('v2rpRes'); if (dv) dv.innerHTML = '';
+      levarCotacoes(x, r.shortLink, nota);
       if (!x.payloadOrig) { setTimeout(function () { nota('📋 Peças copiadas para o retorno: ' + e8(x.copia.join('; ')) + '. O card <b>' + e8(x.nomeOrigem) + '</b> ficou como estava.'); }, 50); return r; }
       chOrig('vdf_salvar', TOKEN, x.payloadOrig).then(function (r2) {
         if (r2 && r2.ok) nota('➡️ Transferidas para o retorno (saíram do card <b>' + e8(x.nomeOrigem) + '</b>): ' + e8(x.transf.join('; ')) + '.' + (x.copia.length ? '<br>📋 Copiadas: ' + e8(x.copia.join('; ')) + '.' : ''));
@@ -11875,6 +11881,31 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       return r;
     });
   };
+  /* cotações das peças levadas para o card de retorno: gravadas como "💾 salvar parcial" do comprador — o card fica em EM COTAÇÃO
+   * e o comprador confere e clica em Enviar cotação. A peça é achada no card novo pelo código (ou descrição / medida do pneu).
+   * Só compras/diretoria lança cotação (regra do servidor): para os demais a tela avisa que o comprador cota de novo. */
+  function levarCotacoes(x, slNovo, nota) {
+    if (!x.cots.length && !x.obsCot.length) return;
+    var nc = function (v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    var idP = function (p) { return p.pneu ? 'P' + nc(p.medida) : (nc(p.codigo) ? 'C' + nc(p.codigo) : 'D' + nc(p.descricao)); };
+    var vBR = function (n) { return (Math.round(+n * 100) / 100).toFixed(2).replace('.', ','); };
+    var falhou = function (msg) { nota('⚠️ As cotações não foram levadas para o retorno' + (msg ? ' (' + e8(msg) + ')' : '') + '. O comprador cota de novo — as antigas estão no card <b>' + e8(x.nomeOrigem) + '</b>.', true); };
+    chOrig('vdf_carregarCard', TOKEN, slNovo).then(function (cn) {
+      var mapa = {};   // chave antiga -> chave no card novo
+      x.pecas.forEach(function (p) { var k = idP(p), n = (cn.pecas || []).filter(function (q) { return q.chave && idP(q) === k; })[0]; if (n) mapa[p.chave] = n.chave; });
+      var cots = x.cots.filter(function (q) { return mapa[q.chave]; }).map(function (q) {
+        var o = { chave: mapa[q.chave], fornecedor: q.fornecedor, tipo: q.tipo || '', marca: q.marca || '', valor: vBR(q.custo ? q.custo.peca : q.valor), dias: q.dias === '' || q.dias == null ? '' : String(q.dias), link: q.link || '', nota: q.nota || '' };
+        if (q.custo) { o.frete = q.custo.frete ? vBR(q.custo.frete) : ''; o.impostos = q.custo.imp ? vBR(q.custo.imp) : ''; }
+        return o;
+      });
+      var obs = x.obsCot.filter(function (o) { return mapa[o.chave]; }).map(function (o) { return { chave: mapa[o.chave], texto: o.texto }; });
+      if (!cots.length && !obs.length) return falhou('peças alteradas antes de enviar');
+      return chOrig('vdf_salvarCotacao', TOKEN, { shortLink: slNovo, cotacoes: cots, nt: [], obs: obs, semCot: [], remover: [], parcial: true }).then(function (r3) {
+        if (r3 && r3.ok) nota('💰 ' + cots.length + ' cotação(ões) levada(s) para o retorno. O card fica em <b>EM COTAÇÃO</b>: o comprador confere e clica em <b>Enviar cotação</b>.');
+        else falhou(((r3 && r3.faltas) || []).join(' · '));
+      });
+    }).catch(function (e) { falhou(e && e.message); });
+  }
   // trocou de card ou começou outro pedido sem enviar o retorno: esquece o pendente (nada foi gravado)
   if (typeof window.carregarCard === 'function') { var cc = window.carregarCard; window.carregarCard = function () { PEND = null; return cc.apply(this, arguments); }; }
 })();
