@@ -11910,5 +11910,165 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   if (typeof window.carregarCard === 'function') { var cc = window.carregarCard; window.carregarCard = function () { PEND = null; return cc.apply(this, arguments); }; }
 })();
 </script>
+<!-- ================= CAMADA 2.0 — FILTRO DE PEÇAS nas abas Cotação, Autorizar e Compra (15/12/2026, Weslley) =================
+ * Pedido: "preciso de um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada etc., pra facilitar tanto pro
+ * consultor, comprador e autorizador". Uma barra acima da lista de peças de cada aba:
+ *   situação (chips com contagem): Todas · Sem cotação · Cotadas · Autorizadas · Compradas · Recebidas — só aparecem as que têm peça;
+ *   tipo (Genuína, Original, Paralela, Usada, Pneu — os tipos pedidos nas peças do card); quem paga (seguradora, complemento,
+ *   particular — só quando o card mistura); busca por nome ou código.
+ * Só aparência: esconde/mostra as peças já desenhadas (nada muda no envio). Antes de qualquer envio, e ao clicar na coluna
+ * lateral ("o que falta"), o filtro volta para "Todas", para nenhuma peça pendente ficar escondida.
+ * Chave PU_CFG.FILTRO_PECAS: 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley). -->
+<script>
+(function () {
+  if (/[?&]v2=0(&|$)/.test(location.search)) return;
+  var cfg = window.PU_CFG && PU_CFG.FILTRO_PECAS, ehTeste = typeof URL_CHAMADA !== 'undefined' && window.PU_CFG && URL_CHAMADA === PU_CFG.URL_SERVIDOR;
+  if (!(cfg === 'todos' || (cfg === 'teste' && ehTeste))) return;
+  var CAIXAS = ['cotItens', 'autItens', 'compraItens'];
+  var SITS = [['', 'Todas'], ['semcot', 'Sem cotação'], ['cotada', 'Cotadas'], ['aut', 'Autorizadas'], ['comprada', 'Compradas'], ['recebida', 'Recebidas']];
+  var e8 = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var sa = function (x) { return String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); };
+  var st = document.createElement('style');
+  st.textContent = '.v2fp{margin:0 0 10px;padding:8px 10px;background:#f7f8f9;border:1px solid #dcdfe4;border-radius:var(--r-sm,4px);color:#172b4d}'
+    + '.v2fp-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}'
+    + '.v2fp-chip{flex:0 0 auto;min-height:32px;padding:4px 12px;border-radius:16px;border:1px solid #c1c7d0;background:#fff;color:#172b4d;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}'
+    + '.v2fp-chip[aria-pressed=true]{background:#0c66e4;border-color:#0c66e4;color:#fff}'
+    + '.v2fp-chip b{font-weight:800;margin-left:4px}'
+    + '.v2fp-lin{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:6px;align-items:center}'
+    + '.v2fp-lin select,.v2fp-lin input{min-height:32px;font-size:13px;padding:4px 8px;border:1px solid #c1c7d0;border-radius:var(--r-sm,4px);background:#fff;color:#172b4d;width:auto;max-width:100%;margin:0}'
+    + '.v2fp-lin input{flex:1 1 160px;min-width:120px}'
+    + '.v2fp-res{font-size:12px;color:#44546f;margin-top:6px}.v2fp-res button{font-size:12px;padding:2px 8px;margin-left:6px}'
+    + '.v2fp-esc{display:none !important}'
+    + '.v2toque .v2fp-chip,.v2toque .v2fp-lin select,.v2toque .v2fp-lin input{min-height:44px;font-size:15px}';
+  document.head.appendChild(st);
+
+  function pecaDe(chave) { return ((window.CARD && CARD.pecas) || []).filter(function (p) { return p && p.chave === chave; })[0]; }
+  function situacao(c, p) {
+    var k = p.chave;
+    var temK = function (nome) { return sa(nome).indexOf(k) >= 0; };
+    var pg = (c.pagas || []).filter(function (it) { return temK(it.nome); })[0];
+    if (pg) {
+      var rv = (c.recebiveis || []).filter(function (r) { return /^PAGAS/.test(r.lista || '') && temK(r.nome); })[0];
+      return (pg.ok || (rv && rv.ok)) ? 'recebida' : 'comprada';
+    }
+    if ((c.autorizadas || []).some(function (x) { return x.chave === k; })) return 'aut';
+    if (((c.cotacoes && c.cotacoes.cotacoes) || []).some(function (q) { return q.chave === k; })) return 'cotada';
+    return 'semcot';
+  }
+  function tiposDe(p) {
+    var t = (p.tipos || []).map(function (x) { return sa(x).trim(); }).filter(Boolean);
+    if (p.pneu || /^PNEU\b/.test(sa(p.nome))) t.push('PNEU');
+    return t;
+  }
+  function pagaDe(c, p) { return p.particular && c.tipo !== 'PARTICULAR' ? 'part' : (p.complemento ? 'comp' : 'seg'); }
+
+  var ESTADO = {};   // por caixa: {sit, tipo, paga, busca}
+  function estado(id) { return ESTADO[id] || (ESTADO[id] = { sit: '', tipo: '', paga: '', busca: '' }); }
+
+  function barra(id) {
+    var box = document.getElementById(id); if (!box) return null;
+    var b = document.getElementById('v2fp_' + id);
+    if (!b) {
+      b = document.createElement('div'); b.id = 'v2fp_' + id; b.className = 'v2fp'; b.setAttribute('role', 'search'); b.setAttribute('aria-label', 'Filtrar peças');
+      box.parentNode.insertBefore(b, box);
+    }
+    return b;
+  }
+
+  function desenhar(id) {
+    var box = document.getElementById(id), c = window.CARD; if (!box || !c) return;
+    var itens = Array.prototype.filter.call(box.children, function (el) { return el.classList.contains('item') && el.dataset.chave; });
+    var b = barra(id); if (!b) return;
+    if (itens.length < 2) { b.style.display = 'none'; aplicar(id); return; }
+    b.style.display = '';
+    var E = estado(id), cont = {}, tipos = {}, pagas = {};
+    itens.forEach(function (el) {
+      var p = pecaDe(el.dataset.chave); if (!p) return;
+      var s = situacao(c, p); cont[s] = (cont[s] || 0) + 1;
+      tiposDe(p).forEach(function (t) { tipos[t] = 1; });
+      pagas[pagaDe(c, p)] = 1;
+    });
+    if (E.sit && !cont[E.sit]) E.sit = '';
+    var h = '<div class="v2fp-chips" role="group" aria-label="Situação da peça">';
+    SITS.forEach(function (s) {
+      var n = s[0] ? (cont[s[0]] || 0) : itens.length; if (s[0] && !n) return;
+      h += '<button type="button" class="v2fp-chip" data-sit="' + s[0] + '" aria-pressed="' + (E.sit === s[0]) + '">' + s[1] + '<b>' + n + '</b></button>';
+    });
+    h += '</div><div class="v2fp-lin">';
+    var lt = Object.keys(tipos).sort();
+    if (lt.length) h += '<select class="v2fp-tipo" aria-label="Tipo da peça"><option value="">Todos os tipos</option>' + lt.map(function (t) { return '<option value="' + e8(t) + '"' + (E.tipo === t ? ' selected' : '') + '>' + e8(({ GENUINO: 'Genuíno' })[t] || t.charAt(0) + t.slice(1).toLowerCase()) + '</option>'; }).join('') + '</select>';
+    if (Object.keys(pagas).length > 1) h += '<select class="v2fp-paga" aria-label="Quem paga"><option value="">Quem paga: todos</option>'
+      + [['seg', '🛡️ Seguradora'], ['comp', '➕ Complemento'], ['part', '👤 Particular']].filter(function (x) { return pagas[x[0]]; }).map(function (x) { return '<option value="' + x[0] + '"' + (E.paga === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>';
+    h += '<input type="search" class="v2fp-busca" placeholder="🔎 Buscar peça (nome ou código)" aria-label="Buscar peça" value="' + e8(E.busca) + '">';
+    h += '</div><div class="v2fp-res" aria-live="polite"></div>';
+    var foco = document.activeElement && b.contains(document.activeElement) ? document.activeElement.className : '';
+    b.innerHTML = h;
+    Array.prototype.forEach.call(b.querySelectorAll('.v2fp-chip'), function (x) { x.onclick = function () { E.sit = x.getAttribute('data-sit'); desenhar(id); var f = b.querySelector('.v2fp-chip[aria-pressed=true]'); if (f) f.focus(); }; });
+    var sT = b.querySelector('.v2fp-tipo'); if (sT) sT.onchange = function () { E.tipo = sT.value; aplicar(id); };
+    var sP = b.querySelector('.v2fp-paga'); if (sP) sP.onchange = function () { E.paga = sP.value; aplicar(id); };
+    var iB = b.querySelector('.v2fp-busca'); iB.oninput = function () { E.busca = iB.value; aplicar(id); };
+    if (foco) { var vf = b.querySelector('.' + foco.split(' ')[0]); if (vf) { vf.focus(); if (vf.setSelectionRange && vf.value) try { vf.setSelectionRange(vf.value.length, vf.value.length); } catch (x) {} } }
+    aplicar(id);
+  }
+
+  // a camada 2.0 põe display com !important nas peças; só o estilo na própria peça (também !important) ganha dela
+  function esconder(el, sim) { el.classList.toggle('v2fp-esc', sim); if (sim) el.style.setProperty('display', 'none', 'important'); else if (el.style.display === 'none') el.style.removeProperty('display'); }
+  function aplicar(id) {
+    var box = document.getElementById(id), c = window.CARD; if (!box || !c) return;
+    var E = estado(id), bus = sa(E.busca).replace(/[^A-Z0-9 ]/g, ' ').trim(), busN = bus.replace(/\s+/g, '');
+    var tot = 0, vis = 0;
+    var filhos = Array.prototype.slice.call(box.children);
+    filhos.forEach(function (el) {
+      if (!el.classList.contains('item') || !el.dataset.chave) return;
+      var p = pecaDe(el.dataset.chave), ok = true; tot++;
+      if (p) {
+        if (E.sit && situacao(c, p) !== E.sit) ok = false;
+        if (ok && E.tipo && tiposDe(p).indexOf(E.tipo) < 0) ok = false;
+        if (ok && E.paga && pagaDe(c, p) !== E.paga) ok = false;
+        if (ok && bus) { var nm = sa([p.nome, p.codigo, p.descricao, p.medida].join(' ')); ok = nm.indexOf(bus) >= 0 || nm.replace(/[^A-Z0-9]/g, '').indexOf(busN) >= 0; }
+      }
+      esconder(el, !ok); if (ok) vis++;
+    });
+    // título de grupo (seguradora / particular): some quando nenhuma peça dele aparece
+    filhos.forEach(function (el, i) {
+      if (!el.classList.contains('grupo')) return;
+      var algum = false;
+      for (var j = i + 1; j < filhos.length && !filhos[j].classList.contains('grupo'); j++) if (filhos[j].classList.contains('item') && !filhos[j].classList.contains('v2fp-esc')) { algum = true; break; }
+      esconder(el, !algum);
+    });
+    var b = document.getElementById('v2fp_' + id), r = b && b.querySelector('.v2fp-res');
+    if (r) {
+      var filtrando = E.sit || E.tipo || E.paga || bus;
+      r.innerHTML = filtrando ? (vis ? 'Mostrando ' + vis + ' de ' + tot + ' peças.' : 'Nenhuma peça neste filtro.') + ' <button type="button" class="secundario v2fp-limpar">Mostrar todas</button>' : '';
+      var lb = r.querySelector('.v2fp-limpar'); if (lb) lb.onclick = function () { limpar(id); };
+    }
+  }
+
+  function limpar(id) { ESTADO[id] = { sit: '', tipo: '', paga: '', busca: '' }; desenhar(id); }
+  function limparTodos() { CAIXAS.forEach(function (id) { var E = ESTADO[id]; if (E && (E.sit || E.tipo || E.paga || E.busca)) limpar(id); }); }
+
+  // redesenha quando a aba remonta a lista (troca de card, recarga depois de enviar)
+  var agenda = {};
+  function observar() {
+    CAIXAS.forEach(function (id) {
+      var box = document.getElementById(id); if (!box || box._v2fp) return; box._v2fp = 1;
+      new MutationObserver(function (m) {
+        if (!m.some(function (x) { return x.type === 'childList'; })) return;
+        clearTimeout(agenda[id]); agenda[id] = setTimeout(function () { desenhar(id); }, 60);
+      }).observe(box, { childList: true });
+      if (box.children.length) desenhar(id);
+    });
+  }
+  observar();
+  // card novo: o filtro começa limpo
+  if (typeof window.telaComprador === 'function') { var tc = window.telaComprador; window.telaComprador = function (c) { var sl = c && c.shortLink; if (sl !== window.__v2fpCard) { ESTADO = {}; window.__v2fpCard = sl; } return tc.apply(this, arguments); }; }
+  // antes de enviar (e ao usar a coluna lateral) nenhuma peça fica escondida
+  ['enviarCotacao', 'enviarAutorizacao', 'enviarDevolucao', 'enviarCompra'].forEach(function (fn) {
+    var o = window[fn]; if (typeof o !== 'function') return;
+    window[fn] = function () { limparTodos(); return o.apply(this, arguments); };
+  });
+  document.addEventListener('click', function (ev) { var t = ev.target; if (t && t.closest && t.closest('#v2cLado')) limparTodos(); }, true);
+})();
+</script>
 </body>
 </html>

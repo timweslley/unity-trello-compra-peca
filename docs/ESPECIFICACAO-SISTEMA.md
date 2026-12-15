@@ -50,6 +50,16 @@ e o comprador confere e envia; peça achada no card novo pelo código/descriçã
 vai aberto. Só compras/diretoria lança cotação: para os demais a tela avisa que o comprador cota de novo.
 Sem regra nova no servidor. Chave `PU_CFG.RETORNO_PECAS` (`'teste'` → `'todos'` com OK).
 
+**Filtro de peças (15/12/2026, Weslley: "um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada etc., pra
+facilitar tanto pro consultor, comprador e autorizador")**: nas abas 💰 Cotação, Autorizar e 🛒 Compra (camada 2.0, computador e
+celular) uma barra acima da lista: **situação** em botões com a contagem — Todas · Sem cotação · Cotadas · Autorizadas ·
+Compradas · Recebidas (só aparece situação que tem peça; comprada = tem item em PAGAS, recebida = esse item com ✔; autorizada =
+autorizada e ainda não comprada; cotada = tem cotação e não foi autorizada); **tipo** (Genuíno, Original, Paralelo, Usado, Pneu —
+os tipos pedidos nas peças); **quem paga** (seguradora, complemento, particular — só quando o card mistura) e **busca** por nome
+ou código. Só aparência: esconde as peças que não entram, nada muda na gravação; mostra "Mostrando X de Y peças · Mostrar todas".
+Antes de qualquer envio (cotação, autorização, compra, devolução) e ao usar a coluna lateral, o filtro volta para "Todas" — nenhuma
+peça pendente fica escondida na hora de enviar. Card novo começa sem filtro. Chave `PU_CFG.FILTRO_PECAS` (`'teste'` → `'todos'` com OK).
+
 ### 1.1 Componentes atuais
 
 | Componente | Tecnologia hoje | Papel |
