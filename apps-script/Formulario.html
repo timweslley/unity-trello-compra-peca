@@ -11910,164 +11910,425 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   if (typeof window.carregarCard === 'function') { var cc = window.carregarCard; window.carregarCard = function () { PEND = null; return cc.apply(this, arguments); }; }
 })();
 </script>
-<!-- ================= CAMADA 2.0 — FILTRO DE PEÇAS nas abas Cotação, Autorizar e Compra (15/12/2026, Weslley) =================
- * Pedido: "preciso de um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada etc., pra facilitar tanto pro
- * consultor, comprador e autorizador". Uma barra acima da lista de peças de cada aba:
- *   situação (chips com contagem): Todas · Sem cotação · Cotadas · Autorizadas · Compradas · Recebidas — só aparecem as que têm peça;
- *   tipo (Genuína, Original, Paralela, Usada, Pneu — os tipos pedidos nas peças do card); quem paga (seguradora, complemento,
- *   particular — só quando o card mistura); busca por nome ou código.
- * Só aparência: esconde/mostra as peças já desenhadas (nada muda no envio). Antes de qualquer envio, e ao clicar na coluna
- * lateral ("o que falta"), o filtro volta para "Todas", para nenhuma peça pendente ficar escondida.
- * Chave PU_CFG.FILTRO_PECAS: 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley). -->
 <script>
+/* ================= CAMADA 2.0 — FILTRO DE PEÇAS (15/12/2026, Weslley) =================
+ * "preciso de um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada ou etc, pra facilitar tanto pro
+ * consultor, comprador e autorizador" — plano aprovado em 15/12/2026 ("Pode fazer no TESTE").
+ * Barra "Filtrar peças" logo acima da lista de peças em Pedido, Cotação, Autorizar, Compra, Recebimento e Retirada
+ * (aparece com 3 peças ou mais). Botões, com a contagem, em 3 grupos — Situação, Tipo, Quem paga — e busca por código/nome.
+ * Dentro do grupo vale qualquer um marcado; entre grupos, todos. Grupo com um valor só não aparece.
+ *   • computador (v2pc): uma faixa compacta acima da lista; celular/tablet (v2toque): botão "Filtrar peças" que abre um
+ *     painel de baixo para cima, com alvos de 44 px.
+ *   • SÓ APARÊNCIA: a peça filtrada fica escondida na tela (visibility/clip — continua no DOM e no "o que falta"); o envio
+ *     é o mesmo. Ir para um campo de peça escondida (o que falta, erro do envio) limpa o filtro antes. "Marcar todas" /
+ *     "Chegou tudo" limpam o filtro antes de marcar. Enviar / Salvar parcial com peça escondida pergunta em balão
+ *     ("Ver todas as peças" × "Enviar assim mesmo").
+ * Chave PU_CFG.FILTRO_PECAS: 'teste' (só no TESTE, srv=1) | 'todos' (principal, com OK do Weslley) | outro valor desliga. */
 (function () {
   if (/[?&]v2=0(&|$)/.test(location.search)) return;
+  var html = document.documentElement; if (!html.classList.contains('v2')) return;
   var cfg = window.PU_CFG && PU_CFG.FILTRO_PECAS, ehTeste = typeof URL_CHAMADA !== 'undefined' && window.PU_CFG && URL_CHAMADA === PU_CFG.URL_SERVIDOR;
   if (!(cfg === 'todos' || (cfg === 'teste' && ehTeste))) return;
-  var CAIXAS = ['cotItens', 'autItens', 'compraItens'];
-  var SITS = [['', 'Todas'], ['semcot', 'Sem cotação'], ['cotada', 'Cotadas'], ['aut', 'Autorizadas'], ['comprada', 'Compradas'], ['recebida', 'Recebidas']];
-  var e8 = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var sa = function (x) { return String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); };
+
+  var g = function (id) { return document.getElementById(id); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var e8 = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var sa = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); };
+  var so = function (s) { return sa(s).replace(/[^A-Z0-9]/g, ''); };
+  var toque = function () { return html.classList.contains('v2toque'); };
+
+  /* painéis: onde a barra entra (antes de) e quais listas ela filtra */
+  var PAINEIS = [
+    { k: 'ped', antes: 'itens', listas: ['itens', 'itensPart'] },
+    { k: 'cot', antes: 'cotItens', listas: ['cotItens'] },
+    { k: 'aut', antes: 'autItens', listas: ['autItens'] },
+    { k: 'compra', antes: 'compraItens', listas: ['compraItens'] },
+    { k: 'rec', antes: 'recItens', listas: ['recItens', 'recJa'] },
+    { k: 'ret', antes: 'retItens', listas: ['retItens', 'retJa'] }
+  ];
+  var GRUPOS = [
+    { k: 'sit', t: 'Situação', v: [['semcot', 'Sem cotação'], ['cotada', 'Esperando autorizar'], ['autorizada', 'Falta comprar'], ['comprada', 'Falta chegar'],
+      ['chegou', 'Chegou'], ['fo', 'Da seguradora (FO)'], ['nao', '🚫 Não comprar'], ['nova', 'Nova (não enviada)']] },
+    { k: 'tipo', t: 'Tipo', v: [['GENUÍNO', 'Genuíno'], ['ORIGINAL', 'Original'], ['PARALELO', 'Paralelo'], ['USADO', 'Usado'], ['PNEU', 'Pneu'], ['SEM', 'Sem tipo']] },
+    { k: 'paga', t: 'Quem paga', v: [['seg', 'Seguradora'], ['part', 'Particular'], ['comp', 'Complemento']] }
+  ];
+  var SEL = { sit: {}, tipo: {}, paga: {} }, BUSCA = '';
+  function ativo() { return !!BUSCA || GRUPOS.some(function (gr) { return Object.keys(SEL[gr.k]).length > 0; }); }
+
   var st = document.createElement('style');
-  st.textContent = '.v2fp{margin:0 0 10px;padding:8px 10px;background:#f7f8f9;border:1px solid #dcdfe4;border-radius:var(--r-sm,4px);color:#172b4d}'
-    + '.v2fp-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}'
-    + '.v2fp-chip{flex:0 0 auto;min-height:32px;padding:4px 12px;border-radius:16px;border:1px solid #c1c7d0;background:#fff;color:#172b4d;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}'
-    + '.v2fp-chip[aria-pressed=true]{background:#0c66e4;border-color:#0c66e4;color:#fff}'
-    + '.v2fp-chip b{font-weight:800;margin-left:4px}'
-    + '.v2fp-lin{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:6px;align-items:center}'
-    + '.v2fp-lin select,.v2fp-lin input{min-height:32px;font-size:13px;padding:4px 8px;border:1px solid #c1c7d0;border-radius:var(--r-sm,4px);background:#fff;color:#172b4d;width:auto;max-width:100%;margin:0}'
-    + '.v2fp-lin input{flex:1 1 160px;min-width:120px}'
-    + '.v2fp-res{font-size:12px;color:#44546f;margin-top:6px}.v2fp-res button{font-size:12px;padding:2px 8px;margin-left:6px}'
-    + '.v2fp-esc{display:none !important}'
-    + '.v2toque .v2fp-chip,.v2toque .v2fp-lin select,.v2toque .v2fp-lin input{min-height:44px;font-size:15px}';
+  st.textContent = ''
+    // peça escondida: fica no DOM e "visível" para as conferências da tela (offsetParent), mas sem ocupar lugar nem receber foco
+    + '.v2fp{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 10px;padding:6px 10px;background:#fff;border:1px solid #091e4224;'
+    + 'border-radius:var(--r-sm,6px);color:#172b4d;font-size:13px;line-height:18px}'
+    + '.v2fp[hidden]{display:none !important}'
+    + '.v2fp-tit{font-weight:700;color:#44546f;text-transform:uppercase;font-size:12px;letter-spacing:.3px}'
+    + '.v2fp-g{display:flex;flex-wrap:wrap;align-items:center;gap:4px}'
+    + '.v2fp-gt{font-size:12px;color:#44546f;margin-right:2px}'
+    + '.v2 .v2fp button.v2fp-c{min-height:26px;padding:1px 9px;margin:0;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
+    + 'font-size:13px;font-weight:400;line-height:18px;cursor:pointer;box-shadow:none;width:auto}'
+    + '.v2 .v2fp button.v2fp-c:hover{background:#f1f2f4}'
+    + '.v2 .v2fp button.v2fp-c[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
+    + '.v2fp button.v2fp-c[aria-pressed=true]::before{content:"\\2713  "}'
+    + '.v2fp-c .n{color:#44546f;font-weight:400;margin-left:3px}.v2fp-c[aria-pressed=true] .n{color:#0055cc}'
+    + '.v2fp-busca{display:flex;align-items:center;gap:4px}'
+    + '.v2 .v2fp input.v2fp-q{width:170px;min-height:26px;padding:2px 8px;margin:0;font-size:13px;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);color:#172b4d;background:#fff;box-sizing:border-box}'
+    + '.v2fp input.v2fp-q:focus,.v2fp button:focus-visible{outline:2px solid #0c66e4;outline-offset:1px}'
+    + '.v2fp-res{margin-left:auto;display:flex;align-items:center;gap:6px;color:#44546f;white-space:nowrap}'
+    + '.v2fp-res b{color:#172b4d}'
+    + '.v2 .v2fp button.v2fp-limpa{min-height:26px;padding:1px 8px;margin:0;border:0;background:none;color:#0c66e4;text-decoration:underline;font-size:13px;cursor:pointer;box-shadow:none;width:auto}'
+    + '.v2fp.v2fp-on{border-color:#0c66e4;box-shadow:inset 3px 0 0 #0c66e4}'
+    + '.v2 .v2fp button.v2fp-abre{display:none}'
+    // celular/tablet: botão que abre o painel + resultado; o painel sobe de baixo
+    + '.v2toque .v2fp{padding:6px 8px;gap:8px}'
+    + '.v2toque .v2fp > .v2fp-tit,.v2toque .v2fp > .v2fp-g,.v2toque .v2fp > .v2fp-busca{display:none}'
+    + '.v2.v2toque .v2fp button.v2fp-abre{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px;margin:0;border:1px solid #c1c7d0;'
+    + 'border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;font-weight:600;width:auto;box-shadow:none}'
+    + '.v2.v2toque .v2fp.v2fp-on button.v2fp-abre{background:#e9f2ff;border-color:#0c66e4;color:#0055cc}'
+    + '.v2toque .v2fp-res{font-size:14px;white-space:normal}'
+    + '.v2.v2toque .v2fp button.v2fp-limpa{min-height:44px;font-size:15px}'
+    + '#v2fpFundo{position:fixed;inset:0;z-index:69;background:rgba(9,30,66,.35)}'
+    + '#v2fpPainel{position:fixed;left:0;right:0;bottom:0;z-index:70;max-height:85vh;overflow-y:auto;box-sizing:border-box;background:#fff;color:#172b4d;'
+    + 'border-radius:12px 12px 0 0;box-shadow:0 -6px 24px rgba(9,30,66,.25);padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}'
+    + '#v2fpPainel .v2-bt{margin:0 0 10px;font-size:18px;font-weight:700;line-height:24px}'
+    + '#v2fpPainel .v2fp-pg{margin:0 0 12px}'
+    + '#v2fpPainel .v2fp-pgt{display:block;font-size:13px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px;margin:0 0 6px}'
+    + '#v2fpPainel .v2fp-pgc{display:flex;flex-wrap:wrap;gap:8px}'
+    + '.v2 #v2fpPainel button.v2fp-c{min-height:44px;padding:6px 14px;margin:0;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;width:auto;box-shadow:none}'
+    + '.v2 #v2fpPainel button.v2fp-c[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
+    + '#v2fpPainel button.v2fp-c[aria-pressed=true]::before{content:"\\2713  "}'
+    + '#v2fpPainel .v2fp-c .n{color:#44546f;margin-left:4px}'
+    + '#v2fpPainel label{display:block;font-size:13px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px;margin:0 0 6px}'
+    + '.v2 #v2fpPainel input.v2fp-q{display:block;width:100%;box-sizing:border-box;min-height:48px;font-size:16px;padding:8px 12px;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px)}'
+    + '#v2fpPainel .bts{display:flex;gap:8px;margin-top:14px}'
+    + '.v2 #v2fpPainel .bts button{flex:1 1 auto;min-height:48px;font-size:16px;width:auto}'
+    // balão do envio com peça escondida (mesmo padrão do "Quem liberou")
+    + '#v2fpBFundo{position:fixed;inset:0;z-index:69;background:rgba(9,30,66,.35)}'
+    + '.v2 #v2fpBal.v2-balao{position:fixed !important;z-index:70;left:50% !important;top:50% !important;transform:translate(-50%,-50%);margin:0 !important;'
+    + 'width:min(420px,calc(100vw - 24px)) !important;max-height:calc(100vh - 16px);overflow-y:auto;box-sizing:border-box;padding:14px 16px;'
+    + 'background:#fff;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);box-shadow:0 10px 28px rgba(9,30,66,.25);color:#172b4d;animation:none}'
+    + '.v2 #v2fpBal.v2-balao::before{display:none !important}'
+    + '#v2fpBal .v2-bt{margin:0 0 6px;font-size:16px;font-weight:700;line-height:22px}'
+    + '#v2fpBal .dica{margin:0 0 10px;font-size:14px;line-height:19px;color:#44546f}'
+    + '#v2fpBal .bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#v2fpBal .bts button{flex:1 1 auto;min-height:36px}'
+    + '.v2toque #v2fpBal.v2-balao{left:0 !important;right:0;top:auto !important;bottom:0;transform:none;width:100% !important;max-height:90vh;'
+    + 'border-radius:12px 12px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}'
+    + '.v2.v2toque #v2fpBal.v2-balao .bts button{min-height:48px !important;font-size:16px !important}'
+    + '.v2fp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}';
   document.head.appendChild(st);
 
-  function pecaDe(chave) { return ((window.CARD && CARD.pecas) || []).filter(function (p) { return p && p.chave === chave; })[0]; }
-  function situacao(c, p) {
-    var k = p.chave;
-    var temK = function (nome) { return sa(nome).indexOf(k) >= 0; };
-    var pg = (c.pagas || []).filter(function (it) { return temK(it.nome); })[0];
-    if (pg) {
-      var rv = (c.recebiveis || []).filter(function (r) { return /^PAGAS/.test(r.lista || '') && temK(r.nome); })[0];
-      return (pg.ok || (rv && rv.ok)) ? 'recebida' : 'comprada';
-    }
-    if ((c.autorizadas || []).some(function (x) { return x.chave === k; })) return 'aut';
-    if (((c.cotacoes && c.cotacoes.cotacoes) || []).some(function (q) { return q.chave === k; })) return 'cotada';
+  /* ---------- o que cada peça é (dados do card; no pedido, o que está marcado na tela) ---------- */
+  function cardAt() { return window.CARD || null; }
+  function pecaDaChave(c, ch) { return ((c && c.pecas) || []).filter(function (p) { return p.chave === ch; })[0] || null; }
+  function pecaDoNome(c, nome) {
+    var n = sa(nome), melhor = null;
+    ((c && c.pecas) || []).forEach(function (p) { if (p.chave && n.indexOf(p.chave) >= 0 && (!melhor || p.chave.length > melhor.chave.length)) melhor = p; });
+    return melhor;
+  }
+  function sitDaPeca(c, p) {
+    if (!p) return 'nova';
+    if (p.naoComprar) return 'nao';
+    var rv = ((c && c.recebiveis) || []).filter(function (r) { return /^PAGAS/.test(r.lista || '') && sa(r.nome).indexOf(p.chave) >= 0; })[0];
+    if (rv) return rv.ok ? 'chegou' : 'comprada';
+    if (String(p.travada || '').toUpperCase() === 'COMPRADA' || ((c && c.pagas) || []).some(function (it) { return sa(it.nome).indexOf(p.chave) >= 0; })) return 'comprada';
+    if (((c && c.autorizadas) || []).some(function (x) { return x.chave === p.chave; })) return 'autorizada';
+    if ((((c && c.cotacoes) || {}).cotacoes || []).some(function (q) { return q.chave === p.chave; })) return 'cotada';
     return 'semcot';
   }
-  function tiposDe(p) {
-    var t = (p.tipos || []).map(function (x) { return sa(x).trim(); }).filter(Boolean);
-    if (p.pneu || /^PNEU\b/.test(sa(p.nome))) t.push('PNEU');
-    return t;
-  }
-  function pagaDe(c, p) { return p.particular && c.tipo !== 'PARTICULAR' ? 'part' : (p.complemento ? 'comp' : 'seg'); }
+  function pagaDe(c, p) { return !p ? 'seg' : p.particular || (c && c.tipo === 'PARTICULAR') ? 'part' : p.complemento ? 'comp' : 'seg'; }
+  function tiposDe(p) { return !p ? [] : p.pneu ? ['PNEU'] : (p.tipos && p.tipos.length ? p.tipos.map(function (t) { return sa(t) === 'GENUINO' ? 'GENUÍNO' : sa(t); }) : ['SEM']); }
 
-  var ESTADO = {};   // por caixa: {sit, tipo, paga, busca}
-  function estado(id) { return ESTADO[id] || (ESTADO[id] = { sit: '', tipo: '', paga: '', busca: '' }); }
-
-  function barra(id) {
-    var box = document.getElementById(id); if (!box) return null;
-    var b = document.getElementById('v2fp_' + id);
-    if (!b) {
-      b = document.createElement('div'); b.id = 'v2fp_' + id; b.className = 'v2fp'; b.setAttribute('role', 'search'); b.setAttribute('aria-label', 'Filtrar peças');
-      box.parentNode.insertBefore(b, box);
+  function infoItem(k, it, lista) {
+    var c = cardAt(), r = { sit: '', tipo: [], paga: '', txt: it.textContent || '' };
+    if (k === 'ped') {
+      var orig = null; try { orig = it.dataset.orig ? JSON.parse(it.dataset.orig) : null; } catch (e) {}
+      var p = orig && orig.chave && window.CARD_EDICAO ? pecaDaChave(c, orig.chave) : null;
+      r.sit = it.dataset.nao === '1' ? 'nao' : sitDaPeca(c, p);
+      if (it.dataset.tipo === 'pneu') r.tipo = ['PNEU'];
+      else { var tt = $$('.f-tipo', it).filter(function (x) { return x.checked; }).map(function (x) { return sa(x.value) === 'GENUINO' ? 'GENUÍNO' : sa(x.value); }); r.tipo = tt.length ? tt : ['SEM']; }
+      r.paga = lista.id === 'itensPart' || (c && c.tipo === 'PARTICULAR' && window.CARD_EDICAO) ? 'part' : it.dataset.comp === '1' ? 'comp' : 'seg';
+      r.txt += ' ' + $$('input[type=text], textarea', it).map(function (x) { return x.value; }).join(' ');
+      return r;
     }
+    if (k === 'rec' || k === 'ret') {
+      var rv = ((c && c.recebiveis) || []).filter(function (x) { return String(x.id) === String(it.dataset.id); })[0];
+      if (!rv) return r;
+      var fo = /^FORNECIMENTO/.test(rv.lista || ''), p2 = fo ? null : pecaDoNome(c, rv.base || rv.nome);
+      r.sit = rv.ok ? 'chegou' : fo ? 'fo' : 'comprada';
+      r.tipo = p2 ? tiposDe(p2) : (/\bPNEU\b/.test(sa(rv.nome)) ? ['PNEU'] : []);
+      r.paga = fo ? 'seg' : /PARTICULAR/.test(rv.lista || '') ? 'part' : /COMPLEMENTO/.test(rv.lista || '') ? 'comp' : p2 ? pagaDe(c, p2) : 'seg';
+      return r;
+    }
+    var p3 = pecaDaChave(c, it.dataset.chave);
+    r.sit = sitDaPeca(c, p3); r.tipo = tiposDe(p3); r.paga = pagaDe(c, p3);
+    return r;
+  }
+
+  function itensDe(pn) {
+    var out = [];
+    pn.listas.forEach(function (id) {
+      var l = g(id); if (!l || l.classList.contains('oculto')) return;
+      $$(':scope > .item', l).forEach(function (it) { if (it.id === 'fornAtalho') return; out.push({ el: it, lista: l }); });
+    });
+    return out;
+  }
+  function passa(inf) {
+    if (Object.keys(SEL.sit).length && !SEL.sit[inf.sit]) return false;
+    if (Object.keys(SEL.tipo).length && !inf.tipo.some(function (t) { return SEL.tipo[t]; })) return false;
+    if (Object.keys(SEL.paga).length && !SEL.paga[inf.paga]) return false;
+    if (BUSCA) {
+      var q = sa(BUSCA).trim(), qo = so(BUSCA), t = sa(inf.txt);
+      if (!(t.indexOf(q) >= 0 || (qo.length >= 3 && so(inf.txt).indexOf(qo) >= 0))) return false;
+    }
+    return true;
+  }
+
+  /* ---------- barra ---------- */
+  var BARRAS = {}, OBS = {}, FAZENDO = false;
+  function barraDe(pn) {
+    var b = BARRAS[pn.k], antes = g(pn.antes);
+    if (!antes) return null;
+    if (b && b.isConnected && b.nextElementSibling === antes) return b;
+    if (!b) {
+      b = document.createElement('div'); b.className = 'v2fp'; b.dataset.k = pn.k; b.setAttribute('role', 'search'); b.setAttribute('aria-label', 'Filtrar peças');
+      b.addEventListener('click', cliqueBarra);
+      b.addEventListener('input', function (e) { if (e.target.classList.contains('v2fp-q')) { BUSCA = e.target.value; agendar(); } });
+      BARRAS[pn.k] = b;
+    }
+    antes.insertAdjacentElement('beforebegin', b);
     return b;
   }
+  function cliqueBarra(e) {
+    var bt = e.target.closest('button'); if (!bt) return;
+    if (bt.classList.contains('v2fp-c')) { alternar(bt.dataset.g, bt.dataset.v); var b = bt.closest('.v2fp'); aplicarTudo(); focarChip(b, bt.dataset.g, bt.dataset.v); }
+    else if (bt.classList.contains('v2fp-limpa')) { limpar(); var b2 = bt.closest('.v2fp'); var f = b2 && b2.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); }
+    else if (bt.classList.contains('v2fp-abre')) abrirPainel(bt.closest('.v2fp'));
+  }
+  function focarChip(b, gk, v) { if (!b) return; var c = b.querySelector('button.v2fp-c[data-g="' + gk + '"][data-v="' + v + '"]'); if (c) c.focus({ preventScroll: true }); }
+  function alternar(gk, v) { if (SEL[gk][v]) delete SEL[gk][v]; else SEL[gk][v] = 1; }
+  function limpar() { SEL = { sit: {}, tipo: {}, paga: {} }; BUSCA = ''; $$('.v2fp-q').forEach(function (q) { q.value = ''; }); aplicarTudo(); }
 
-  function desenhar(id) {
-    var box = document.getElementById(id), c = window.CARD; if (!box || !c) return;
-    var itens = Array.prototype.filter.call(box.children, function (el) { return el.classList.contains('item') && el.dataset.chave; });
-    var b = barra(id); if (!b) return;
-    if (itens.length < 2) { b.style.display = 'none'; aplicar(id); return; }
-    b.style.display = '';
-    var E = estado(id), cont = {}, tipos = {}, pagas = {};
-    itens.forEach(function (el) {
-      var p = pecaDe(el.dataset.chave); if (!p) return;
-      var s = situacao(c, p); cont[s] = (cont[s] || 0) + 1;
-      tiposDe(p).forEach(function (t) { tipos[t] = 1; });
-      pagas[pagaDe(c, p)] = 1;
+  function contar(pn, its) {
+    var cont = { sit: {}, tipo: {}, paga: {} };
+    its.forEach(function (x) {
+      var inf = x.inf;
+      if (inf.sit) cont.sit[inf.sit] = (cont.sit[inf.sit] || 0) + 1;
+      inf.tipo.forEach(function (t) { cont.tipo[t] = (cont.tipo[t] || 0) + 1; });
+      if (inf.paga) cont.paga[inf.paga] = (cont.paga[inf.paga] || 0) + 1;
     });
-    if (E.sit && !cont[E.sit]) E.sit = '';
-    var h = '<div class="v2fp-chips" role="group" aria-label="Situação da peça">';
-    SITS.forEach(function (s) {
-      var n = s[0] ? (cont[s[0]] || 0) : itens.length; if (s[0] && !n) return;
-      h += '<button type="button" class="v2fp-chip" data-sit="' + s[0] + '" aria-pressed="' + (E.sit === s[0]) + '">' + s[1] + '<b>' + n + '</b></button>';
+    return cont;
+  }
+  function chipsHtml(cont, grande) {
+    var h = '';
+    GRUPOS.forEach(function (gr) {
+      var vals = gr.v.filter(function (v) { return cont[gr.k][v[0]] || SEL[gr.k][v[0]]; });
+      var temSel = vals.some(function (v) { return SEL[gr.k][v[0]]; });
+      if (vals.length < 2 && !temSel) return;
+      var cs = vals.map(function (v) {
+        var on = !!SEL[gr.k][v[0]], n = cont[gr.k][v[0]] || 0;
+        return '<button type="button" class="v2fp-c" data-g="' + gr.k + '" data-v="' + e8(v[0]) + '" aria-pressed="' + on + '" aria-label="' + e8(gr.t + ': ' + v[1] + ', ' + n + ' peça' + (n === 1 ? '' : 's')) + '">'
+          + e8(v[1]) + '<span class="n" aria-hidden="true">' + n + '</span></button>';
+      }).join('');
+      h += grande ? '<div class="v2fp-pg" role="group" aria-label="' + e8(gr.t) + '"><span class="v2fp-pgt" aria-hidden="true">' + e8(gr.t) + '</span><div class="v2fp-pgc">' + cs + '</div></div>'
+                  : '<div class="v2fp-g" role="group" aria-label="' + e8(gr.t) + '"><span class="v2fp-gt" aria-hidden="true">' + e8(gr.t) + ':</span>' + cs + '</div>';
     });
-    h += '</div><div class="v2fp-lin">';
-    var lt = Object.keys(tipos).sort();
-    if (lt.length) h += '<select class="v2fp-tipo" aria-label="Tipo da peça"><option value="">Todos os tipos</option>' + lt.map(function (t) { return '<option value="' + e8(t) + '"' + (E.tipo === t ? ' selected' : '') + '>' + e8(({ GENUINO: 'Genuíno' })[t] || t.charAt(0) + t.slice(1).toLowerCase()) + '</option>'; }).join('') + '</select>';
-    if (Object.keys(pagas).length > 1) h += '<select class="v2fp-paga" aria-label="Quem paga"><option value="">Quem paga: todos</option>'
-      + [['seg', '🛡️ Seguradora'], ['comp', '➕ Complemento'], ['part', '👤 Particular']].filter(function (x) { return pagas[x[0]]; }).map(function (x) { return '<option value="' + x[0] + '"' + (E.paga === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>';
-    h += '<input type="search" class="v2fp-busca" placeholder="🔎 Buscar peça (nome ou código)" aria-label="Buscar peça" value="' + e8(E.busca) + '">';
-    h += '</div><div class="v2fp-res" aria-live="polite"></div>';
-    var foco = document.activeElement && b.contains(document.activeElement) ? document.activeElement.className : '';
-    b.innerHTML = h;
-    Array.prototype.forEach.call(b.querySelectorAll('.v2fp-chip'), function (x) { x.onclick = function () { E.sit = x.getAttribute('data-sit'); desenhar(id); var f = b.querySelector('.v2fp-chip[aria-pressed=true]'); if (f) f.focus(); }; });
-    var sT = b.querySelector('.v2fp-tipo'); if (sT) sT.onchange = function () { E.tipo = sT.value; aplicar(id); };
-    var sP = b.querySelector('.v2fp-paga'); if (sP) sP.onchange = function () { E.paga = sP.value; aplicar(id); };
-    var iB = b.querySelector('.v2fp-busca'); iB.oninput = function () { E.busca = iB.value; aplicar(id); };
-    if (foco) { var vf = b.querySelector('.' + foco.split(' ')[0]); if (vf) { vf.focus(); if (vf.setSelectionRange && vf.value) try { vf.setSelectionRange(vf.value.length, vf.value.length); } catch (x) {} } }
-    aplicar(id);
+    return h;
+  }
+  /* a camada 2.0 põe regras com !important nas peças; o estilo na própria peça (também !important) ganha delas */
+  var ESC = [['position', 'absolute'], ['width', '1px'], ['height', '1px'], ['min-height', '0'], ['overflow', 'hidden'], ['clip-path', 'inset(50%)'],
+    ['visibility', 'hidden'], ['pointer-events', 'none'], ['margin', '0'], ['padding', '0'], ['border', '0']];
+  function esconder(el, sim) {
+    if (sim === el.classList.contains('v2fp-esc')) return;
+    el.classList.toggle('v2fp-esc', sim);
+    ESC.forEach(function (x) { if (sim) el.style.setProperty(x[0], x[1], 'important'); else el.style.removeProperty(x[0]); });
+    if (sim) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden');
+  }
+  function aplicar(pn) {
+    var its = itensDe(pn), b = barraDe(pn); if (!b) return;
+    its.forEach(function (x) { x.inf = infoItem(pn.k, x.el, x.lista); });
+    var vis = 0;
+    its.forEach(function (x) { var ok = !ativo() || passa(x.inf); esconder(x.el, !ok); if (ok) vis++; });
+    // título de grupo (seguradora / particular / PAGAS…) sem nenhuma peça à vista some junto
+    pn.listas.forEach(function (id) {
+      var l = g(id); if (!l) return; var gr = null, tem = false;
+      var fecha = function () { if (gr) esconder(gr, ativo() && !tem); };
+      Array.prototype.forEach.call(l.children, function (ch) {
+        if (ch.classList.contains('grupo')) { fecha(); gr = ch; tem = false; }
+        else if (ch.classList.contains('item') && !ch.classList.contains('v2fp-esc')) tem = true;
+      });
+      fecha();
+    });
+    var mostra = its.length >= 3 || ativo();
+    b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo());
+    if (!mostra) return;
+    var cont = contar(pn, its), q = b.querySelector('.v2fp-q'), temFoco = q && document.activeElement === q;
+    var chave = JSON.stringify([cont, SEL, BUSCA, its.length, vis, toque()]);
+    if (b.dataset.v2fp === chave && b.querySelector('.v2fp-res')) return;
+    b.dataset.v2fp = chave;
+    var fo = document.activeElement && b.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
+    var nSel = Object.keys(SEL.sit).length + Object.keys(SEL.tipo).length + Object.keys(SEL.paga).length + (BUSCA ? 1 : 0);
+    var res = ativo() ? 'Mostrando <b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : its.length + ' peças';
+    if (!q) {
+      b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog"></button><span class="v2fp-tit" aria-hidden="true">Filtrar</span><span class="v2fp-chips"></span>'
+        + '<span class="v2fp-busca"><label class="v2fp-sr" for="v2fpQ' + pn.k + '">Buscar peça por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQ' + pn.k + '" placeholder="🔎 Código ou nome" autocomplete="off" spellcheck="false" enterkeyhint="search"></span>'
+        + '<span class="v2fp-res"><span class="v2fp-rt" role="status" aria-live="polite"></span><button type="button" class="v2fp-limpa">Limpar filtro</button></span>';
+      q = b.querySelector('.v2fp-q');
+    }
+    if (q.value !== BUSCA && !temFoco) q.value = BUSCA;
+    var cx = b.querySelector('.v2fp-chips');
+    // os chips ficam direto na barra (filhos), para a faixa quebrar linha como um bloco só
+    $$(':scope > .v2fp-g', b).forEach(function (x) { x.remove(); });
+    cx.insertAdjacentHTML('afterend', chipsHtml(cont, false));
+    b.querySelector('.v2fp-abre').innerHTML = '<span aria-hidden="true">⚙️</span>Filtrar peças' + (nSel ? ' (' + nSel + ')' : '');
+    var rt = b.querySelector('.v2fp-rt'); if (rt.innerHTML !== res) rt.innerHTML = res;
+    b.querySelector('.v2fp-limpa').hidden = !ativo();
+    if (fo) focarChip(b, fo[0], fo[1]);
+    if (PAINEL && PAINEL._pn === pn) desenharPainel();
+  }
+  function aplicarTudo() { FAZENDO = true; try { PAINEIS.forEach(function (pn) { try { aplicar(pn); } catch (e) {} }); ligarObs(); } finally { FAZENDO = false; } }
+  var tmr = null; function agendar() { clearTimeout(tmr); tmr = setTimeout(aplicarTudo, 120); }
+  function ligarObs() {
+    PAINEIS.forEach(function (pn) {
+      pn.listas.forEach(function (id) {
+        var l = g(id); if (!l || (OBS[id] && OBS[id].el === l)) return;
+        var mo = new MutationObserver(function () { if (!FAZENDO) agendar(); });
+        mo.observe(l, { childList: true }); OBS[id] = { el: l, mo: mo };
+      });
+    });
+  }
+  var vivo = null;
+  function anunciar(t) {
+    if (!vivo) { vivo = document.createElement('div'); vivo.className = 'v2fp-sr'; vivo.setAttribute('role', 'status'); vivo.setAttribute('aria-live', 'polite'); document.body.appendChild(vivo); }
+    vivo.textContent = ''; setTimeout(function () { vivo.textContent = t; }, 30);
   }
 
-  // a camada 2.0 põe display com !important nas peças; só o estilo na própria peça (também !important) ganha dela
-  function esconder(el, sim) { el.classList.toggle('v2fp-esc', sim); if (sim) el.style.setProperty('display', 'none', 'important'); else if (el.style.display === 'none') el.style.removeProperty('display'); }
-  function aplicar(id) {
-    var box = document.getElementById(id), c = window.CARD; if (!box || !c) return;
-    var E = estado(id), bus = sa(E.busca).replace(/[^A-Z0-9 ]/g, ' ').trim(), busN = bus.replace(/\s+/g, '');
-    var tot = 0, vis = 0;
-    var filhos = Array.prototype.slice.call(box.children);
-    filhos.forEach(function (el) {
-      if (!el.classList.contains('item') || !el.dataset.chave) return;
-      var p = pecaDe(el.dataset.chave), ok = true; tot++;
-      if (p) {
-        if (E.sit && situacao(c, p) !== E.sit) ok = false;
-        if (ok && E.tipo && tiposDe(p).indexOf(E.tipo) < 0) ok = false;
-        if (ok && E.paga && pagaDe(c, p) !== E.paga) ok = false;
-        if (ok && bus) { var nm = sa([p.nome, p.codigo, p.descricao, p.medida].join(' ')); ok = nm.indexOf(bus) >= 0 || nm.replace(/[^A-Z0-9]/g, '').indexOf(busN) >= 0; }
-      }
-      esconder(el, !ok); if (ok) vis++;
+  /* ---------- celular: painel que sobe de baixo ---------- */
+  var PAINEL = null, FUNDO = null;
+  function desenharPainel() {
+    if (!PAINEL) return;
+    var pn = PAINEL._pn, its = itensDe(pn); its.forEach(function (x) { x.inf = infoItem(pn.k, x.el, x.lista); });
+    var vis = its.filter(function (x) { return !ativo() || passa(x.inf); }).length, cont = contar(pn, its);
+    var fo = document.activeElement && PAINEL.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
+    var corpo = PAINEL.querySelector('.v2fp-corpo');
+    corpo.innerHTML = chipsHtml(cont, true);
+    PAINEL.querySelector('#v2fpVer').textContent = vis === its.length ? 'Ver as ' + its.length + ' peças' : 'Ver ' + vis + ' peça' + (vis === 1 ? '' : 's');
+    PAINEL.querySelector('#v2fpLimpaP').hidden = !ativo();
+    if (fo) { var c = PAINEL.querySelector('button.v2fp-c[data-g="' + fo[0] + '"][data-v="' + fo[1] + '"]'); if (c) c.focus({ preventScroll: true }); }
+  }
+  function abrirPainel(b) {
+    fecharPainel(false);
+    var pn = PAINEIS.filter(function (x) { return x.k === b.dataset.k; })[0]; if (!pn) return;
+    FUNDO = document.createElement('div'); FUNDO.id = 'v2fpFundo';
+    PAINEL = document.createElement('div'); PAINEL.id = 'v2fpPainel'; PAINEL._pn = pn; PAINEL._gat = b.querySelector('.v2fp-abre'); PAINEL._t0 = performance.now();
+    PAINEL.setAttribute('role', 'dialog'); PAINEL.setAttribute('aria-modal', 'true'); PAINEL.setAttribute('aria-labelledby', 'v2fpPainel-t');
+    PAINEL.innerHTML = '<p class="v2-bt" id="v2fpPainel-t">Filtrar peças</p><div class="v2fp-corpo"></div>'
+      + '<div class="v2fp-pg"><label for="v2fpQP">Buscar por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQP" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Ex.: 5U0807221 ou PARACHOQUE"></div>'
+      + '<div class="bts"><button type="button" class="principal" id="v2fpVer"></button><button type="button" class="secundario" id="v2fpLimpaP">Limpar</button></div>';
+    document.body.appendChild(FUNDO); document.body.appendChild(PAINEL);
+    var q = PAINEL.querySelector('#v2fpQP'); q.value = BUSCA;
+    q.addEventListener('input', function () { BUSCA = q.value; aplicarTudo(); desenharPainel(); });
+    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); fecharPainel(true); } });
+    PAINEL.addEventListener('click', function (e) {
+      var bt = e.target.closest('button'); if (!bt) return;
+      if (e.detail > 0 && performance.now() - PAINEL._t0 < 400) return;
+      if (bt.classList.contains('v2fp-c')) { alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); desenharPainel(); focarChipP(bt.dataset.g, bt.dataset.v); }
+      else if (bt.id === 'v2fpVer') fecharPainel(true);
+      else if (bt.id === 'v2fpLimpaP') { limpar(); q.value = ''; desenharPainel(); var v = PAINEL.querySelector('#v2fpVer'); if (v) v.focus(); }
     });
-    // título de grupo (seguradora / particular): some quando nenhuma peça dele aparece
-    filhos.forEach(function (el, i) {
-      if (!el.classList.contains('grupo')) return;
-      var algum = false;
-      for (var j = i + 1; j < filhos.length && !filhos[j].classList.contains('grupo'); j++) if (filhos[j].classList.contains('item') && !filhos[j].classList.contains('v2fp-esc')) { algum = true; break; }
-      esconder(el, !algum);
+    PAINEL.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecharPainel(true); return; }
+      if (e.key !== 'Tab') return;
+      var fs = $$('button, input', PAINEL).filter(function (x) { return !x.disabled && !x.hidden; });
+      var i = fs.indexOf(document.activeElement), j = e.shiftKey ? (i <= 0 ? fs.length - 1 : i - 1) : (i < 0 || i === fs.length - 1 ? 0 : i + 1);
+      e.preventDefault(); fs[j].focus();
     });
-    var b = document.getElementById('v2fp_' + id), r = b && b.querySelector('.v2fp-res');
-    if (r) {
-      var filtrando = E.sit || E.tipo || E.paga || bus;
-      r.innerHTML = filtrando ? (vis ? 'Mostrando ' + vis + ' de ' + tot + ' peças.' : 'Nenhuma peça neste filtro.') + ' <button type="button" class="secundario v2fp-limpar">Mostrar todas</button>' : '';
-      var lb = r.querySelector('.v2fp-limpar'); if (lb) lb.onclick = function () { limpar(id); };
+    FUNDO.addEventListener('mousedown', function (e) { e.preventDefault(); fecharPainel(true); });
+    desenharPainel();
+    setTimeout(function () { var f = PAINEL && PAINEL.querySelector('button.v2fp-c, #v2fpVer'); if (f) f.focus({ preventScroll: true }); }, 30);
+  }
+  function focarChipP(gk, v) { var c = PAINEL && PAINEL.querySelector('button.v2fp-c[data-g="' + gk + '"][data-v="' + v + '"]'); if (c) c.focus({ preventScroll: true }); }
+  function fecharPainel(devolver) {
+    if (!PAINEL) return;
+    var gat = PAINEL._gat, pn = PAINEL._pn; PAINEL.remove(); FUNDO.remove(); PAINEL = null; FUNDO = null;
+    aplicarTudo();
+    if (devolver) {
+      var b = BARRAS[pn.k];
+      setTimeout(function () { try { if (gat && gat.isConnected) gat.focus({ preventScroll: true }); if (b && b.isConnected) b.scrollIntoView({ block: 'start' }); } catch (e) {} }, 40);
     }
   }
 
-  function limpar(id) { ESTADO[id] = { sit: '', tipo: '', paga: '', busca: '' }; desenhar(id); }
-  function limparTodos() { CAIXAS.forEach(function (id) { var E = ESTADO[id]; if (E && (E.sit || E.tipo || E.paga || E.busca)) limpar(id); }); }
-
-  // redesenha quando a aba remonta a lista (troca de card, recarga depois de enviar)
-  var agenda = {};
-  function observar() {
-    CAIXAS.forEach(function (id) {
-      var box = document.getElementById(id); if (!box || box._v2fp) return; box._v2fp = 1;
-      new MutationObserver(function (m) {
-        if (!m.some(function (x) { return x.type === 'childList'; })) return;
-        clearTimeout(agenda[id]); agenda[id] = setTimeout(function () { desenhar(id); }, 60);
-      }).observe(box, { childList: true });
-      if (box.children.length) desenhar(id);
-    });
+  /* ---------- segurança: nada fica escondido na hora de ir a um campo, marcar todas ou enviar ---------- */
+  function revelar(el) {
+    if (!ativo() || !el || !el.closest) return;
+    if (el.closest('.v2fp-esc')) { limpar(); anunciar('Filtro limpo para mostrar a peça.'); }
   }
-  observar();
-  // card novo: o filtro começa limpo
-  if (typeof window.telaComprador === 'function') { var tc = window.telaComprador; window.telaComprador = function (c) { var sl = c && c.shortLink; if (sl !== window.__v2fpCard) { ESTADO = {}; window.__v2fpCard = sl; } return tc.apply(this, arguments); }; }
-  // antes de enviar (e ao usar a coluna lateral) nenhuma peça fica escondida
-  ['enviarCotacao', 'enviarAutorizacao', 'enviarDevolucao', 'enviarCompra'].forEach(function (fn) {
+  var sivOrig = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function () { try { revelar(this); } catch (e) {} return sivOrig.apply(this, arguments); };
+  var focoOrig = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function () { try { revelar(this); } catch (e) {} return focoOrig.apply(this, arguments); };
+
+  var TODAS = /\b(des)?marcar todas\b|chegou tudo|tudo marcado/i;
+  var ENVIO = { btnEnviar: 'ped', btnParcial: 'ped', btnCotacao: 'cot', btnCotParcial: 'cot', btnAut: 'aut', btnAutParcial: 'aut', btnDev: 'aut',
+    btnCompra: 'compra', btnCompraParcial: 'compra', btnRec: 'rec', btnRet: 'ret' };
+  var PASSAR = false;
+  document.addEventListener('click', function (e) {
+    if (!ativo() || PASSAR) return;
+    var t = e.target && e.target.closest ? e.target.closest('button, label, a') : null; if (!t) return;
+    if (t.closest('.v2fp, #v2fpPainel, #v2fpBal')) return;
+    if (t.closest('#v2cLado, #v2lado')) { limpar(); return; }   // coluna "o que falta" / ações do lado: tudo à vista
+    if (TODAS.test(t.textContent || '')) { limpar(); anunciar('Filtro limpo: a ação vale para todas as peças.'); return; }
+    var k = ENVIO[t.id]; if (!k) return;
+    var pn = PAINEIS.filter(function (x) { return x.k === k; })[0], esc = pn ? itensDe(pn).filter(function (x) { return x.el.classList.contains('v2fp-esc'); }).length : 0;
+    if (!esc) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    perguntarEnvio(t, esc);
+  }, true);
+
+  function perguntarEnvio(btn, n) {
+    var velho = g('v2fpBal'); if (velho) velho.remove(); var vf = g('v2fpBFundo'); if (vf) vf.remove();
+    var fundo = document.createElement('div'); fundo.id = 'v2fpBFundo';
+    var bal = document.createElement('div'); bal.id = 'v2fpBal'; bal.className = 'v2-balao v2c-balao';
+    bal.setAttribute('role', 'alertdialog'); bal.setAttribute('aria-modal', 'true'); bal.setAttribute('aria-labelledby', 'v2fpBal-t'); bal.setAttribute('aria-describedby', 'v2fpBal-d');
+    var rot = (btn.textContent || 'Enviar').replace(/\s+/g, ' ').trim();
+    bal.innerHTML = '<p class="v2-bt" id="v2fpBal-t">' + n + ' peça' + (n === 1 ? ' está escondida' : 's estão escondidas') + ' pelo filtro</p>'
+      + '<div class="dica" id="v2fpBal-d">Elas vão junto do jeito que estão. Confira todas antes de enviar.</div>'
+      + '<div class="bts"><button type="button" class="principal" id="v2fpVerT">Ver todas as peças</button><button type="button" class="secundario" id="v2fpSegue">' + e8(rot.length > 30 ? 'Enviar assim mesmo' : rot + ' assim mesmo') + '</button></div>';
+    bal._gatilho = fundo; bal._devolver = null; bal._t0 = performance.now();
+    document.body.appendChild(fundo); document.body.appendChild(bal);
+    var feito = false;
+    function fim(seguir) {
+      if (feito) return; feito = true; mo.disconnect(); bal.remove(); fundo.remove();
+      limpar();
+      if (seguir) { PASSAR = true; try { btn.click(); } finally { PASSAR = false; } }
+      else { var pn = PAINEIS.filter(function (x) { return x.k === ENVIO[btn.id]; })[0], b = pn && BARRAS[pn.k]; anunciar('Filtro limpo. Todas as peças à vista.'); setTimeout(function () { try { if (b && b.isConnected) b.scrollIntoView({ block: 'start' }); var f = b && b.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); } catch (e) {} }, 40); }
+    }
+    function cedo(e) { return e.detail > 0 && performance.now() - bal._t0 < 400; }
+    bal.querySelector('#v2fpVerT').addEventListener('click', function (e) { if (!cedo(e)) fim(false); });
+    bal.querySelector('#v2fpSegue').addEventListener('click', function (e) { if (!cedo(e)) fim(true); });
+    fundo.addEventListener('mousedown', function (e) { e.preventDefault(); fim(false); });
+    bal.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fim(false); return; }
+      if (e.key !== 'Tab') return;
+      var fs = $$('button', bal), i = fs.indexOf(document.activeElement), j = e.shiftKey ? (i <= 0 ? fs.length - 1 : i - 1) : (i < 0 || i === fs.length - 1 ? 0 : i + 1);
+      e.preventDefault(); fs[j].focus();
+    });
+    var mo = new MutationObserver(function () { if (bal.style.display === 'none') fim(false); });
+    mo.observe(bal, { attributes: true, attributeFilter: ['style'] });
+    setTimeout(function () { try { focoOrig.call(bal.querySelector('#v2fpVerT'), { preventScroll: true }); } catch (e) {} }, 30);
+  }
+
+  // última garantia: qualquer envio (por outro caminho que não o botão) começa com todas as peças à vista
+  ['enviar', 'enviarCotacao', 'enviarAutorizacao', 'enviarDevolucao', 'enviarCompra', 'enviarRecebimento', 'enviarRetirada'].forEach(function (fn) {
     var o = window[fn]; if (typeof o !== 'function') return;
-    window[fn] = function () { limparTodos(); return o.apply(this, arguments); };
+    window[fn] = function () { if (ativo()) limpar(); return o.apply(this, arguments); };
   });
-  document.addEventListener('click', function (ev) { var t = ev.target; if (t && t.closest && t.closest('#v2cLado')) limparTodos(); }, true);
+  /* pedido: marcar tipo / 🚫 / complemento muda a contagem */
+  document.addEventListener('change', function (e) { if (e.target && e.target.closest && e.target.closest('#itens, #itensPart')) agendar(); }, true);
+  // card novo carregado: o filtro começa limpo
+  if (typeof window.carregarCard === 'function') { var cc = window.carregarCard; window.carregarCard = function () { SEL = { sit: {}, tipo: {}, paga: {} }; BUSCA = ''; return cc.apply(this, arguments); }; }
+  ['telaComprador', 'mostrarAba'].forEach(function (fn) { var f = window[fn]; if (typeof f === 'function') window[fn] = function () { var r = f.apply(this, arguments); agendar(); return r; }; });
+  window.v2FiltroPecas = { aplicar: aplicarTudo, limpar: limpar, estado: function () { return { sel: SEL, busca: BUSCA }; } };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agendar); else agendar();
+  setInterval(function () { if (document.visibilityState === 'visible') aplicarTudo(); }, 4000);
 })();
 </script>
 </body>

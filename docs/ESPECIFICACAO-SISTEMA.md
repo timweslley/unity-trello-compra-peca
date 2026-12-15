@@ -51,14 +51,21 @@ vai aberto. Só compras/diretoria lança cotação: para os demais a tela avisa 
 Sem regra nova no servidor. Chave `PU_CFG.RETORNO_PECAS` (`'teste'` → `'todos'` com OK).
 
 **Filtro de peças (15/12/2026, Weslley: "um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada etc., pra
-facilitar tanto pro consultor, comprador e autorizador")**: nas abas 💰 Cotação, Autorizar e 🛒 Compra (camada 2.0, computador e
-celular) uma barra acima da lista: **situação** em botões com a contagem — Todas · Sem cotação · Cotadas · Autorizadas ·
-Compradas · Recebidas (só aparece situação que tem peça; comprada = tem item em PAGAS, recebida = esse item com ✔; autorizada =
-autorizada e ainda não comprada; cotada = tem cotação e não foi autorizada); **tipo** (Genuíno, Original, Paralelo, Usado, Pneu —
-os tipos pedidos nas peças); **quem paga** (seguradora, complemento, particular — só quando o card mistura) e **busca** por nome
-ou código. Só aparência: esconde as peças que não entram, nada muda na gravação; mostra "Mostrando X de Y peças · Mostrar todas".
-Antes de qualquer envio (cotação, autorização, compra, devolução) e ao usar a coluna lateral, o filtro volta para "Todas" — nenhuma
-peça pendente fica escondida na hora de enviar. Card novo começa sem filtro. Chave `PU_CFG.FILTRO_PECAS` (`'teste'` → `'todos'` com OK).
+facilitar tanto pro consultor, comprador e autorizador")**: camada 2.0, uma barra "Filtrar peças" logo acima da lista de peças em
+✏️ Pedido (itens da seguradora e do particular), 💰 Cotação, Autorizar, 🛒 Compra, 📦 Recebimento e ✋ Retirada (aparece com 3 peças
+ou mais). Botões com a contagem, em grupos: **Situação** — Sem cotação · Esperando autorizar (tem cotação) · Falta comprar
+(autorizada) · Falta chegar (comprada: travada COMPRADA, item em PAGAS ou recebível PAGAS sem ✔) · Chegou (recebível com ✔) · Da
+seguradora (FO, recebível FORNECIMENTO pendente) · 🚫 Não comprar · Nova (peça ainda não enviada, no pedido); **Tipo** — Genuíno,
+Original, Paralelo, Usado, Pneu, Sem tipo (peça com dois tipos entra nos dois); **Quem paga** — Seguradora, Particular, Complemento;
+e **busca** por código ou nome (sem acento; no pedido lê também o que está digitado). Dentro do grupo vale qualquer botão marcado;
+entre grupos, todos. Grupo com um valor só não aparece. Mostra "Mostrando X de Y peças · Limpar filtro"; título de grupo sem peça
+à vista some junto. Computador: faixa compacta; celular/tablet: botão "Filtrar peças" (44 px) que abre um painel de baixo para cima
+com "Ver N peças". O filtro vale para todas as abas do card e começa limpo em card novo.
+**Só aparência — o envio é o mesmo.** A peça filtrada fica escondida na tela mas continua na página (a coluna "o que falta" e as
+conferências continuam vendo todas). Ir para uma peça escondida (clique no "o que falta", erro do envio), usar a coluna lateral ou
+"marcar todas"/"Chegou tudo" limpa o filtro antes. Enviar ou Salvar parcial com peça escondida pergunta num balão: "N peças estão
+escondidas pelo filtro — Ver todas as peças / Enviar assim mesmo" (as escondidas vão do jeito que estão). Chave
+`PU_CFG.FILTRO_PECAS` (`'teste'` → `'todos'` com OK).
 
 ### 1.1 Componentes atuais
 

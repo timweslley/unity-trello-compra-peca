@@ -98,8 +98,8 @@ window.PU_CFG = {
    * não autorizado, seguradora sem orçamento, particular) é TRANSFERIDA (sai do card de origem depois que o retorno é criado).
    * 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley). */
   RETORNO_PECAS: 'teste',
-  // 15/12/2026 (Weslley): filtro de peças nas abas Cotação, Autorizar e Compra (situação, tipo, quem paga, busca).
-  // 'teste' = só no quadro TESTE; 'todos' = também no principal (só com o OK dele).
+  // 15/12/2026 (Weslley): filtro de peças acima da lista em Pedido, Cotação, Autorizar, Compra, Recebimento e Retirada
+  // (situação, tipo, quem paga, busca; no celular abre um painel de baixo). 'teste' = só no TESTE; 'todos' = principal (com OK dele).
   FILTRO_PECAS: 'teste',
   RETORNO_DIRETO: 'todos',   // 27/11/2026 18h20 — Weslley: "Ligar no principal" (conferido no TESTE no computador, card ZZT9C01; voltar: 'teste')
   /* 27/11/2026 (Weslley): aba Autorizar — o consultor também marca 🚫 Não comprar com motivo ("cliente não autorizou") nas peças
