@@ -60,7 +60,7 @@ Original, Paralelo, Usado, Pneu, Sem tipo (peça com dois tipos entra nos dois);
 e **busca** por código ou nome (sem acento; no pedido lê também o que está digitado). Dentro do grupo vale qualquer botão marcado;
 entre grupos, todos. Grupo com um valor só não aparece. Mostra "Mostrando X de Y peças · Limpar filtro"; título de grupo sem peça
 à vista some junto. Computador: faixa compacta; celular/tablet: botão "Filtrar peças" (44 px) que abre um painel de baixo para cima
-com "Ver N peças". O filtro vale para todas as abas do card e começa limpo em card novo.
+com "Ver N peças". Cada aba tem o seu filtro; card novo começa sem filtro.
 **Só aparência — o envio é o mesmo.** A peça filtrada fica escondida na tela mas continua na página (a coluna "o que falta" e as
 conferências continuam vendo todas). Ir para uma peça escondida (clique no "o que falta", erro do envio), usar a coluna lateral ou
 "marcar todas"/"Chegou tudo" limpa o filtro antes. Enviar ou Salvar parcial com peça escondida pergunta num balão: "N peças estão

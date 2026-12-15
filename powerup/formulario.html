@@ -7667,7 +7667,7 @@ iniciar();
   function assinaturaComp() {
     var v = [];
     // #recRevertidas chega depois (consulta à parte): fica fora da conta para não acusar alteração sem ninguém mexer
-    $$('#comprador :is(input, select, textarea)').forEach(function (e) { if (e.type === 'file' || e.closest('#recRevertidas')) return; v.push(e.type === 'checkbox' || e.type === 'radio' ? (e.checked ? 1 : 0) : e.value); });
+    $$('#comprador :is(input, select, textarea)').forEach(function (e) { if (e.type === 'file' || e.closest('#recRevertidas, .v2fp')) return;   /* .v2fp: busca do filtro de peças (15/12), só tela */ v.push(e.type === 'checkbox' || e.type === 'radio' ? (e.checked ? 1 : 0) : e.value); });
     v.push($$('#comprador .cot-lida.removida').length, $$('#comprador .cot').length);
     try { v.push(JSON.stringify(REC_ANEXOS || []), JSON.stringify(COMPRA_ANEXOS || {}), (FORN_ARQS || []).length); } catch (e) {}
     return v.join('\u0001');
@@ -12129,15 +12129,20 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     { k: 'tipo', t: 'Tipo', v: [['GENUÍNO', 'Genuíno'], ['ORIGINAL', 'Original'], ['PARALELO', 'Paralelo'], ['USADO', 'Usado'], ['PNEU', 'Pneu'], ['SEM', 'Sem tipo']] },
     { k: 'paga', t: 'Quem paga', v: [['seg', 'Seguradora'], ['part', 'Particular'], ['comp', 'Complemento']] }
   ];
-  var SEL = { sit: {}, tipo: {}, paga: {} }, BUSCA = '';
-  function ativo() { return !!BUSCA || GRUPOS.some(function (gr) { return Object.keys(SEL[gr.k]).length > 0; }); }
+  /* um filtro por aba (o que serve na Compra não serve no Recebimento); SEL/BUSCA = os da aba em uso (usar) */
+  var EST = {}, SEL = { sit: {}, tipo: {}, paga: {} }, BUSCA = '';
+  function usar(k) { var e = EST[k] || (EST[k] = { sel: { sit: {}, tipo: {}, paga: {} }, busca: '' }); SEL = e.sel; BUSCA = e.busca; return e; }
+  function buscar(k, v) { usar(k).busca = v; BUSCA = v; }
+  function ativoE(e) { return !!e.busca || GRUPOS.some(function (gr) { return Object.keys(e.sel[gr.k]).length > 0; }); }
+  function ativo() { return ativoE({ sel: SEL, busca: BUSCA }); }
+  function algumAtivo() { return Object.keys(EST).some(function (k) { return ativoE(EST[k]); }); }
 
   var st = document.createElement('style');
   st.textContent = ''
     // peça escondida: fica no DOM e "visível" para as conferências da tela (offsetParent), mas sem ocupar lugar nem receber foco
     + '.v2fp{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 10px;padding:6px 10px;background:#fff;border:1px solid #091e4224;'
     + 'border-radius:var(--r-sm,6px);color:#172b4d;font-size:13px;line-height:18px}'
-    + '.v2fp[hidden]{display:none !important}'
+    + '.v2fp[hidden],.v2fp [hidden],#v2fpPainel [hidden]{display:none !important}'
     + '.v2fp-tit{font-weight:700;color:#44546f;text-transform:uppercase;font-size:12px;letter-spacing:.3px}'
     + '.v2fp-g{display:flex;flex-wrap:wrap;align-items:center;gap:4px}'
     + '.v2fp-gt{font-size:12px;color:#44546f;margin-right:2px}'
@@ -12155,6 +12160,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2 .v2fp button.v2fp-limpa{min-height:26px;padding:1px 8px;margin:0;border:0;background:none;color:#0c66e4;text-decoration:underline;font-size:13px;cursor:pointer;box-shadow:none;width:auto}'
     + '.v2fp.v2fp-on{border-color:#0c66e4;box-shadow:inset 3px 0 0 #0c66e4}'
     + '.v2 .v2fp button.v2fp-abre{display:none}'
+    // painel só de visualização (sem permissão) esconde e trava os botões dele; os do filtro continuam valendo
+    + '.v2 .v2fp button.v2fp-c,.v2 .v2fp button.v2fp-limpa{display:inline-block}'
     // celular/tablet: botão que abre o painel + resultado; o painel sobe de baixo
     + '.v2toque .v2fp{padding:6px 8px;gap:8px}'
     + '.v2toque .v2fp > .v2fp-tit,.v2toque .v2fp > .v2fp-g,.v2toque .v2fp > .v2fp-busca{display:none}'
@@ -12268,7 +12275,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (!b) {
       b = document.createElement('div'); b.className = 'v2fp'; b.dataset.k = pn.k; b.setAttribute('role', 'search'); b.setAttribute('aria-label', 'Filtrar peças');
       b.addEventListener('click', cliqueBarra);
-      b.addEventListener('input', function (e) { if (e.target.classList.contains('v2fp-q')) { BUSCA = e.target.value; agendar(); } });
+      b.addEventListener('input', function (e) { if (e.target.classList.contains('v2fp-q')) { buscar(b.dataset.k, e.target.value); agendar(); } });
       BARRAS[pn.k] = b;
     }
     antes.insertAdjacentElement('beforebegin', b);
@@ -12276,13 +12283,13 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   }
   function cliqueBarra(e) {
     var bt = e.target.closest('button'); if (!bt) return;
-    if (bt.classList.contains('v2fp-c')) { alternar(bt.dataset.g, bt.dataset.v); var b = bt.closest('.v2fp'); aplicarTudo(); focarChip(b, bt.dataset.g, bt.dataset.v); }
+    if (bt.classList.contains('v2fp-c')) { var b = bt.closest('.v2fp'); usar(b.dataset.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); focarChip(b, bt.dataset.g, bt.dataset.v); }
     else if (bt.classList.contains('v2fp-limpa')) { limpar(); var b2 = bt.closest('.v2fp'); var f = b2 && b2.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); }
     else if (bt.classList.contains('v2fp-abre')) abrirPainel(bt.closest('.v2fp'));
   }
   function focarChip(b, gk, v) { if (!b) return; var c = b.querySelector('button.v2fp-c[data-g="' + gk + '"][data-v="' + v + '"]'); if (c) c.focus({ preventScroll: true }); }
   function alternar(gk, v) { if (SEL[gk][v]) delete SEL[gk][v]; else SEL[gk][v] = 1; }
-  function limpar() { SEL = { sit: {}, tipo: {}, paga: {} }; BUSCA = ''; $$('.v2fp-q').forEach(function (q) { q.value = ''; }); aplicarTudo(); }
+  function limpar() { EST = {}; SEL = { sit: {}, tipo: {}, paga: {} }; BUSCA = ''; $$('.v2fp-q').forEach(function (q) { q.value = ''; }); aplicarTudo(); }
 
   function contar(pn, its) {
     var cont = { sit: {}, tipo: {}, paga: {} };
@@ -12320,6 +12327,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (sim) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden');
   }
   function aplicar(pn) {
+    usar(pn.k);
     var its = itensDe(pn), b = barraDe(pn); if (!b) return;
     its.forEach(function (x) { x.inf = infoItem(pn.k, x.el, x.lista); });
     var vis = 0;
@@ -12337,6 +12345,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var mostra = its.length >= 3 || ativo();
     b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo());
     if (!mostra) return;
+    $$('button, input', b).forEach(function (x) { if (x.disabled) x.disabled = false; });   // somenteLeitura() trava tudo do painel
     var cont = contar(pn, its), q = b.querySelector('.v2fp-q'), temFoco = q && document.activeElement === q;
     var chave = JSON.stringify([cont, SEL, BUSCA, its.length, vis, toque()]);
     if (b.dataset.v2fp === chave && b.querySelector('.v2fp-res')) return;
@@ -12355,6 +12364,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     // os chips ficam direto na barra (filhos), para a faixa quebrar linha como um bloco só
     $$(':scope > .v2fp-g', b).forEach(function (x) { x.remove(); });
     cx.insertAdjacentHTML('afterend', chipsHtml(cont, false));
+    $$('button', b).forEach(function (x) { if (x.disabled) x.disabled = false; });
     b.querySelector('.v2fp-abre').innerHTML = '<span aria-hidden="true">⚙️</span>Filtrar peças' + (nSel ? ' (' + nSel + ')' : '');
     var rt = b.querySelector('.v2fp-rt'); if (rt.innerHTML !== res) rt.innerHTML = res;
     b.querySelector('.v2fp-limpa').hidden = !ativo();
@@ -12382,7 +12392,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   var PAINEL = null, FUNDO = null;
   function desenharPainel() {
     if (!PAINEL) return;
-    var pn = PAINEL._pn, its = itensDe(pn); its.forEach(function (x) { x.inf = infoItem(pn.k, x.el, x.lista); });
+    var pn = PAINEL._pn, its = itensDe(pn); usar(pn.k); its.forEach(function (x) { x.inf = infoItem(pn.k, x.el, x.lista); });
     var vis = its.filter(function (x) { return !ativo() || passa(x.inf); }).length, cont = contar(pn, its);
     var fo = document.activeElement && PAINEL.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
     var corpo = PAINEL.querySelector('.v2fp-corpo');
@@ -12401,13 +12411,13 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       + '<div class="v2fp-pg"><label for="v2fpQP">Buscar por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQP" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Ex.: 5U0807221 ou PARACHOQUE"></div>'
       + '<div class="bts"><button type="button" class="principal" id="v2fpVer"></button><button type="button" class="secundario" id="v2fpLimpaP">Limpar</button></div>';
     document.body.appendChild(FUNDO); document.body.appendChild(PAINEL);
-    var q = PAINEL.querySelector('#v2fpQP'); q.value = BUSCA;
-    q.addEventListener('input', function () { BUSCA = q.value; aplicarTudo(); desenharPainel(); });
+    var q = PAINEL.querySelector('#v2fpQP'); q.value = usar(pn.k).busca;
+    q.addEventListener('input', function () { buscar(pn.k, q.value); aplicarTudo(); desenharPainel(); });
     q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); fecharPainel(true); } });
     PAINEL.addEventListener('click', function (e) {
       var bt = e.target.closest('button'); if (!bt) return;
       if (e.detail > 0 && performance.now() - PAINEL._t0 < 400) return;
-      if (bt.classList.contains('v2fp-c')) { alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); desenharPainel(); focarChipP(bt.dataset.g, bt.dataset.v); }
+      if (bt.classList.contains('v2fp-c')) { usar(PAINEL._pn.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); desenharPainel(); focarChipP(bt.dataset.g, bt.dataset.v); }
       else if (bt.id === 'v2fpVer') fecharPainel(true);
       else if (bt.id === 'v2fpLimpaP') { limpar(); q.value = ''; desenharPainel(); var v = PAINEL.querySelector('#v2fpVer'); if (v) v.focus(); }
     });
@@ -12435,7 +12445,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
 
   /* ---------- segurança: nada fica escondido na hora de ir a um campo, marcar todas ou enviar ---------- */
   function revelar(el) {
-    if (!ativo() || !el || !el.closest) return;
+    if (!algumAtivo() || !el || !el.closest) return;
     if (el.closest('.v2fp-esc')) { limpar(); anunciar('Filtro limpo para mostrar a peça.'); }
   }
   var sivOrig = Element.prototype.scrollIntoView;
@@ -12448,10 +12458,10 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     btnCompra: 'compra', btnCompraParcial: 'compra', btnRec: 'rec', btnRet: 'ret' };
   var PASSAR = false;
   document.addEventListener('click', function (e) {
-    if (!ativo() || PASSAR) return;
+    if (!algumAtivo() || PASSAR) return;
+    if (e.target && e.target.closest && e.target.closest('#v2cLado, #v2lado')) { limpar(); return; }   // coluna "o que falta" / ações do lado: tudo à vista
     var t = e.target && e.target.closest ? e.target.closest('button, label, a') : null; if (!t) return;
     if (t.closest('.v2fp, #v2fpPainel, #v2fpBal')) return;
-    if (t.closest('#v2cLado, #v2lado')) { limpar(); return; }   // coluna "o que falta" / ações do lado: tudo à vista
     if (TODAS.test(t.textContent || '')) { limpar(); anunciar('Filtro limpo: a ação vale para todas as peças.'); return; }
     var k = ENVIO[t.id]; if (!k) return;
     var pn = PAINEIS.filter(function (x) { return x.k === k; })[0], esc = pn ? itensDe(pn).filter(function (x) { return x.el.classList.contains('v2fp-esc'); }).length : 0;
@@ -12496,14 +12506,14 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   // última garantia: qualquer envio (por outro caminho que não o botão) começa com todas as peças à vista
   ['enviar', 'enviarCotacao', 'enviarAutorizacao', 'enviarDevolucao', 'enviarCompra', 'enviarRecebimento', 'enviarRetirada'].forEach(function (fn) {
     var o = window[fn]; if (typeof o !== 'function') return;
-    window[fn] = function () { if (ativo()) limpar(); return o.apply(this, arguments); };
+    window[fn] = function () { if (algumAtivo()) limpar(); return o.apply(this, arguments); };
   });
   /* pedido: marcar tipo / 🚫 / complemento muda a contagem */
   document.addEventListener('change', function (e) { if (e.target && e.target.closest && e.target.closest('#itens, #itensPart')) agendar(); }, true);
   // card novo carregado: o filtro começa limpo
-  if (typeof window.carregarCard === 'function') { var cc = window.carregarCard; window.carregarCard = function () { SEL = { sit: {}, tipo: {}, paga: {} }; BUSCA = ''; return cc.apply(this, arguments); }; }
+  if (typeof window.carregarCard === 'function') { var cc = window.carregarCard; window.carregarCard = function () { EST = {}; SEL = { sit: {}, tipo: {}, paga: {} }; BUSCA = ''; return cc.apply(this, arguments); }; }
   ['telaComprador', 'mostrarAba'].forEach(function (fn) { var f = window[fn]; if (typeof f === 'function') window[fn] = function () { var r = f.apply(this, arguments); agendar(); return r; }; });
-  window.v2FiltroPecas = { aplicar: aplicarTudo, limpar: limpar, estado: function () { return { sel: SEL, busca: BUSCA }; } };
+  window.v2FiltroPecas = { aplicar: aplicarTudo, limpar: limpar, estado: function () { return EST; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agendar); else agendar();
   setInterval(function () { if (document.visibilityState === 'visible') aplicarTudo(); }, 4000);
 })();
