@@ -631,7 +631,9 @@ não anexa, registra e tenta de novo a cada 15 min por até 3 dias, para a equip
 20 dias, desiste na hora; até 16/10 desistia sempre na hora e essas marcas antigas ganham mais uma chance na próxima leitura) e anexa
 `Cilia - Orçamento <nº.versão> - <PLACA>.pdf`, sem repetir (nº da versão no nome de um anexo, ou orçamento anexado depois da autorização
 dessa versão). As peças do anexo são as da API (só **troca**; serviço e código interno 000000x como no PDF; `fornece` SEGURADORA = FO;
-valor unitário líquido) guardadas em `CL_PEC_<anexo>` e usadas por `vd_lerAnexoTrello_` — o OCR do PDF só completa chassi, cor e a
+valor unitário líquido; **linha de estimativa fica de fora** — `cobertura`/budgeting_type "estimated" é peça orçada pela oficina
+que a seguradora não aprovou, fora dos totais e do PDF; 15/12/2026, APP1J43 SURA 283819.1 — vale também para a base que a Rotina
+usa ao abrir card, `vdf_pecasDaBase_`, e para a checagem de "só mão de obra") guardadas em `CL_PEC_<anexo>` e usadas por `vd_lerAnexoTrello_` — o OCR do PDF só completa chassi, cor e a
 dica de tipo pelo código. Card com lista → complemento por `cp_doAnexo_` (mesmas regras: sinistro HDI e card de RETORNO não importam);
 card sem lista → o ciclo importa ao ler o anexo; ESPERA/NÃO AUTORIZADO → anexa e comenta para quem criou o card verificar (não move);
 card antigo → só anexa; card em ENTREGUES/ENCERRADO/PENDÊNCIA → anexa sem comentário; **sinistro HDI → não anexa** (vale o PDF do portal HDI). Todo arquivo novo lido gera a linha "li a base do Cilia" no registro (a rotina da madrugada usa para saber que o robô está ligado). Batizado do anexo guarda o nº da versão (`📄 ORÇ+ · PLACA · SEG · Cilia 1993730.2 · dd/MM`). Registro na aba

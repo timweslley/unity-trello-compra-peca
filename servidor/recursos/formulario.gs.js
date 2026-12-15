@@ -43,17 +43,18 @@ var CL = {
   TESTE_V: '4',                     // muda a cada teste no TESTE (1 e 2 = Cilia 15/10/2026; 3 e 4 = HDI 15/10/2026 — o 4 registra na aba a espera e o fim)
   TESTE_BASES: ['HDI'],             // bases que o teste da versão atual exercita
   MAX_TESTE: 5,
-  ABA_LOG: 'CILIA API'
+  ABA_LOG: 'CILIA API',
+  COBERTURA_FORA: /^estimat/i       // 15/12/2026: linhas de estimativa do Cilia (não aprovadas pela seguradora) não entram como peça
 };
 
-// CiliaApi.gs:59
+// CiliaApi.gs:60
 var CL_BASES = [
   { id: 'CILIA', rot: 'Cilia', arquivo: 'CILIA-HOJE.json', pasta: 'Cilia', pref: 'CL_', padrao: CL.LIGADO_PADRAO, org: 'CILIA', fonte: 'pela API do Cilia', obrigatoria: true },
   { id: 'HDI', rot: 'HDI', arquivo: 'HDI-HOJE.json', pasta: 'HDI', pref: 'CLH_', padrao: 'SIM', org: 'HDI', fonte: 'pelo portal HDI' },   // LIGADA no principal: OK do Weslley 15/10 17h57 ("1 liga"); CLH_LIGADO=NAO desliga
   { id: 'SOMA', rot: 'SOMA', arquivo: 'SOMA-HOJE.json', pasta: 'SOMA', pref: 'CLS_', padrao: 'NAO', org: 'WEBSOMA', fonte: 'pelo Websoma' }
 ];
 
-// CiliaApi.gs:64
+// CiliaApi.gs:65
 var CL_MEM = { pastas: {}, cards: null, json: {}, arq: {}, ctx: null };
 
 // Código.gs:12
@@ -1213,29 +1214,29 @@ function cf_sincronizar_(cardId) {
   } catch (e) { console.log('campos: ' + e); return 0; }
 }
 
-// CiliaApi.gs:66
+// CiliaApi.gs:67
 function cl_base_(id) { for (var i = 0; i < CL_BASES.length; i++) if (CL_BASES[i].id === id) return CL_BASES[i]; return CL_BASES[0]; }
 
-// CiliaApi.gs:67
+// CiliaApi.gs:68
 function cl_ligado_() { return vd_prop_('CL_LIGADO', CL.LIGADO_PADRAO) === 'SIM'; }
 
-// CiliaApi.gs:68
+// CiliaApi.gs:69
 function cl_ligadoBase_(B) { B = typeof B === 'string' ? cl_base_(B) : (B || CL_BASES[0]); return vd_prop_(B.pref + 'LIGADO', B.padrao) === 'SIM'; }
 
-// CiliaApi.gs:70
+// CiliaApi.gs:71
 function cl_chave_(casa, o) { return casa + '|' + o.budget_id + '|' + (o.chave_versao || o.versao_baixada || o.numero_versao || ''); }
 
-// CiliaApi.gs:72
+// CiliaApi.gs:73
 function cl_rotVersao_(B, nv) { return B.id === 'HDI' ? 'laudo ' + nv : String(nv); }
 
-// CiliaApi.gs:73
+// CiliaApi.gs:74
 function cl_nomeAnexo_(B, nv, placa) {
   if (B.id === 'HDI') return 'HDI - Orçamento laudo ' + nv + ' - ' + placa + '.pdf';
   if (B.id === 'SOMA') return 'SOMA - Orçamento ' + nv + ' - ' + placa + '.pdf';
   return 'Cilia - Orçamento ' + nv + ' - ' + placa + '.pdf';
 }
 
-// CiliaApi.gs:79
+// CiliaApi.gs:80
 function cl_ehEstaVersao_(B, nv, nome) {
   var e = String(nv).replace(/\./g, '\\.');
   if (B.id === 'HDI') return new RegExp('laudo\\s*_?' + e + '(?![0-9])', 'i').test(nome);
@@ -1243,10 +1244,10 @@ function cl_ehEstaVersao_(B, nv, nome) {
   return B.id === 'SOMA' ? /SOMA/i.test(nome) && re.test(nome) : re.test(nome);
 }
 
-// CiliaApi.gs:85
+// CiliaApi.gs:86
 function cl_quadroRot_(board) { return board === CL.QUADRO_TESTE ? 'TESTE' : 'principal'; }
 
-// CiliaApi.gs:90
+// CiliaApi.gs:91
 function cl_arquivo_(B, forcar) {
   B = B || CL_BASES[0];
   if (CL_MEM.arq[B.id]) return CL_MEM.arq[B.id];
@@ -1269,14 +1270,14 @@ function cl_arquivo_(B, forcar) {
   return (CL_MEM.arq[B.id] = melhor);
 }
 
-// CiliaApi.gs:111
+// CiliaApi.gs:112
 function cl_json_(B) {
   B = B || CL_BASES[0];
   if (CL_MEM.json[B.id]) return CL_MEM.json[B.id];
   return (CL_MEM.json[B.id] = JSON.parse(cl_arquivo_(B).getBlob().getDataAsString('UTF-8')));
 }
 
-// CiliaApi.gs:117
+// CiliaApi.gs:118
 function cl_pdf_(B, caminho) {
   B = B || CL_BASES[0];
   var partes = String(caminho || '').split('/').filter(String), nome = partes.pop();
@@ -1291,11 +1292,15 @@ function cl_pdf_(B, caminho) {
   return fs.hasNext() ? fs.next() : null;
 }
 
-// CiliaApi.gs:134
+// CiliaApi.gs:135
 function cl_pecasParaOrc_(pecas) {
   var r = { oficina: [], fo: [] };
   (pecas || []).forEach(function (p) {
     if (!p || p.troca !== true) return;
+    // 15/12/2026 (Weslley, APP1J43 SURA 283819.1: "ajustar o robô"): linha que o Cilia marca como ESTIMATIVA
+    // (budgeting_type "estimated" = peça orçada pela oficina que a seguradora não aprovou; fica fora dos totais e não sai no
+    // PDF) não é peça do orçamento — travava a abertura do card (pneu sem medida, "não é só mão de obra").
+    if (CL.COBERTURA_FORA.test(String(p.cobertura || ''))) return;
     var codigo = String(p.codigo || '').replace(/\s+/g, '').toUpperCase();
     var desc = vd_limparDescricao_(vd_normTexto_(p.nome || '').trim());
     if (!desc || vd_ehServico_(desc)) return;
@@ -1314,14 +1319,14 @@ function cl_pecasParaOrc_(pecas) {
   return r;
 }
 
-// CiliaApi.gs:156
+// CiliaApi.gs:161
 function cl_seguradora_(nome) {
   var U = vd_normTexto_(nome);
   for (var s = 0; s < VD_SEGURADORAS.length; s++) { if (new RegExp('\\b' + VD_SEGURADORAS[s][0] + '\\b').test(U) || VD_SEGURADORAS[s][1].test(U)) return VD_SEGURADORAS[s][0]; }
   return '';
 }
 
-// CiliaApi.gs:163
+// CiliaApi.gs:168
 function cl_guardarPecas_(idAnexo, o, B) {
   B = B || CL_BASES[0];
   var orc = cl_pecasParaOrc_(o.pecas);
@@ -1332,12 +1337,12 @@ function cl_guardarPecas_(idAnexo, o, B) {
   return true;
 }
 
-// CiliaApi.gs:172
+// CiliaApi.gs:177
 function cl_pecasDoAnexo_(idAnexo) {
   try { var v = PropertiesService.getScriptProperties().getProperty('CL_PEC_' + idAnexo); return v ? JSON.parse(v) : null; } catch (e) { return null; }
 }
 
-// CiliaApi.gs:177
+// CiliaApi.gs:182
 function cl_juntarApi_(orc, api, r) {
   var dicas = {};
   (orc.oficina || []).concat(orc.fo || []).forEach(function (p) { if (p.dica) cp_chaves_(p).forEach(function (k) { dicas[k] = p.dica; }); });
@@ -1356,7 +1361,7 @@ function cl_juntarApi_(orc, api, r) {
   return novo;
 }
 
-// CiliaApi.gs:196
+// CiliaApi.gs:201
 function cl_cards_(board) {
   if (CL_MEM.cards && CL_MEM.cards.board === board) return CL_MEM.cards.lista;
   var lista = vd_api_('/boards/' + board + '/cards/open', { query: { fields: 'name,idList,shortLink,shortUrl,desc' } }) || [];
@@ -1364,10 +1369,10 @@ function cl_cards_(board) {
   return lista;
 }
 
-// CiliaApi.gs:202
+// CiliaApi.gs:207
 function cl_ehRetorno_(c) { return /\bRETORNO\b/i.test(c.name || '') || /\bRETORNO\b/.test(vd_semAcento_(String(c.desc || '').slice(0, 600))); }
 
-// CiliaApi.gs:205
+// CiliaApi.gs:210
 function cl_acharCard_(board, o) {
   var cands = cl_cards_(board).filter(function (c) {
     if (vdf_cardProtegido_(c.name) || cl_ehRetorno_(c)) return false;
@@ -1399,7 +1404,7 @@ function cl_acharCard_(board, o) {
   return { varios: cands.map(function (c) { return c.name; }) };
 }
 
-// CiliaApi.gs:240
+// CiliaApi.gs:245
 function cl_idOrc_(texto) {
   var t = String(texto || '');
   var n = (t.match(/Or[çc]amento\s+(\d{5,9})\.\d+\s*-\s*\d{2}\/\d{2}/i) || [])[1] || '';
@@ -1407,7 +1412,7 @@ function cl_idOrc_(texto) {
   return { n: n, c: m ? vd_semAcento_(m[2]).replace(/\s+/g, ' ').trim().toUpperCase() : '' };
 }
 
-// CiliaApi.gs:248
+// CiliaApi.gs:253
 function cl_outroOrcamento_(card, anexos, nv, pdfBlob, nome) {
   var nNovo = (String(nv).match(/^(\d{5,9})\./) || [])[1] || '';
   if (!nNovo) return '';
@@ -1422,7 +1427,7 @@ function cl_outroOrcamento_(card, anexos, nv, pdfBlob, nome) {
   return novo.c + ' ' + nNovo + ' × card: ' + cobs[0] + ' ' + ids[0].n;
 }
 
-// CiliaApi.gs:263
+// CiliaApi.gs:268
 function cl_log_(linhas) {
   if (!linhas.length) return;
   try {
@@ -1433,10 +1438,10 @@ function cl_log_(linhas) {
   } catch (e) { console.log('cilia/log: ' + e); }
 }
 
-// CiliaApi.gs:272
+// CiliaApi.gs:277
 function cl_dataBr_(iso) { var d = new Date(iso || ''); return isNaN(d.getTime()) ? '' : Utilities.formatDate(d, 'America/Sao_Paulo', 'dd/MM'); }
 
-// CiliaApi.gs:280
+// CiliaApi.gs:285
 function cl_executar_(opt) {
   opt = opt || {};
   var board = opt.quadro || vd_board_();
@@ -1463,7 +1468,7 @@ function cl_executar_(opt) {
   return n;
 }
 
-// CiliaApi.gs:306
+// CiliaApi.gs:311
 function cl_executarBase_(B, board, opt, prazo) {
   var props = PropertiesService.getScriptProperties(), P = B.pref;
   var kFila = P + 'FILA_' + board, kFeito = P + 'FEITO_' + board, kLido = P + 'LIDO_' + board, kDesde = P + 'DESDE_' + board;
@@ -1569,7 +1574,7 @@ function cl_executarBase_(B, board, opt, prazo) {
   return n;
 }
 
-// CiliaApi.gs:412
+// CiliaApi.gs:417
 function cl_tratarVersao_(board, c, x, o, opt, B) {
   B = B || CL_BASES[0];
   var card = vd_api_('/cards/' + c.id, { query: { fields: 'name,desc,idList,shortLink,shortUrl,labels', attachments: 'true', attachment_fields: 'name,date,bytes,isUpload,mimeType,url', checklists: 'all', checkItem_fields: 'name' } });
@@ -1626,7 +1631,7 @@ function cl_tratarVersao_(board, c, x, o, opt, B) {
   return { acao: hdiNoCilia ? 'anexei; sinistro HDI: peças pelo laudo da HDI' : 'anexei; sem peça nova', det: lista, anexou: true, card: card };
 }
 
-// CiliaApi.gs:469
+// CiliaApi.gs:474
 function cl_limparPecas_() {
   try {
     var props = PropertiesService.getScriptProperties(), tudo = props.getProperties(), lim = Date.now() - 3 * 864e5;
@@ -1637,7 +1642,7 @@ function cl_limparPecas_() {
   } catch (e) {}
 }
 
-// CiliaApi.gs:482
+// CiliaApi.gs:487
 function cl_agendarTeste_() {
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('CL_TESTE_V') === CL.TESTE_V) return 0;

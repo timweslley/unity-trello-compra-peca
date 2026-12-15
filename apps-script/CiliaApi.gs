@@ -53,7 +53,8 @@ var CL = {
   TESTE_V: '4',                     // muda a cada teste no TESTE (1 e 2 = Cilia 15/10/2026; 3 e 4 = HDI 15/10/2026 — o 4 registra na aba a espera e o fim)
   TESTE_BASES: ['HDI'],             // bases que o teste da versão atual exercita
   MAX_TESTE: 5,
-  ABA_LOG: 'CILIA API'
+  ABA_LOG: 'CILIA API',
+  COBERTURA_FORA: /^estimat/i       // 15/12/2026: linhas de estimativa do Cilia (não aprovadas pela seguradora) não entram como peça
 };
 /** Bases de orçamento que o robô lê — mesmo formato (CILIA-HOJE.json); pref = prefixo das propriedades de cada uma. */
 var CL_BASES = [
@@ -130,11 +131,15 @@ function cl_pdf_(B, caminho) {
 
 /* ---------- peças da API no formato do leitor de orçamento (vd_lerOrcamento_) ---------- */
 /** pecas = [{codigo, nome, fornece: OFICINA|SEGURADORA, troca, cobertura, qtd, valor_unit}] -> {oficina, fo}.
- *  Só peça de TROCA (reparo, pintura e R&I não se compram); serviço e código interno do Cilia (000000x) como no PDF. */
+ *  Só peça de TROCA (reparo, pintura e R&I não se compram), fora as linhas de estimativa (cobertura "estimated"); serviço e código interno do Cilia (000000x) como no PDF. */
 function cl_pecasParaOrc_(pecas) {
   var r = { oficina: [], fo: [] };
   (pecas || []).forEach(function (p) {
     if (!p || p.troca !== true) return;
+    // 15/12/2026 (Weslley, APP1J43 SURA 283819.1: "ajustar o robô"): linha que o Cilia marca como ESTIMATIVA
+    // (budgeting_type "estimated" = peça orçada pela oficina que a seguradora não aprovou; fica fora dos totais e não sai no
+    // PDF) não é peça do orçamento — travava a abertura do card (pneu sem medida, "não é só mão de obra").
+    if (CL.COBERTURA_FORA.test(String(p.cobertura || ''))) return;
     var codigo = String(p.codigo || '').replace(/\s+/g, '').toUpperCase();
     var desc = vd_limparDescricao_(vd_normTexto_(p.nome || '').trim());
     if (!desc || vd_ehServico_(desc)) return;
