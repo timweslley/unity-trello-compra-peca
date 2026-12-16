@@ -12711,7 +12711,15 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     T + ' > .grade > div:has(> .f-valor-orc){grid-column:1 !important;grid-row:3 !important}',
     T + ' > .grade > :is(.inteiro:has(.f-tipo), .inteiro:has(.f-marca)){grid-column:1 / -1 !important;grid-row:4 !important}',
     T + '[data-tipo="pneu"] > .grade > div:has(> .f-valor-orc){grid-row:2 !important}',
-    T + '[data-tipo="pneu"] > .grade > .inteiro:has(.f-marca){grid-row:3 !important}'
+    T + '[data-tipo="pneu"] > .grade > .inteiro:has(.f-marca){grid-row:3 !important}',
+    /* cabeçalho da peça aberta: "Item N", selo e remover na 1ª linha; Não comprar e Peça/Pneu na 2ª */
+    T + ' > .item-topo > .num{order:0;flex:1 1 auto}',
+    T + ' > .item-topo > .selo-trava{order:1}',
+    T + ' > .item-topo > button.perigo{order:2}',
+    T + ' > .item-topo > .chip-nao{order:3}',
+    T + ' > .item-topo > select{order:4}',
+    T + ' > .grade > div > label:not(.chip){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    T + ' .v2cp-fpdica{position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap}'
   ].join('\n');
   document.head.appendChild(st);
 
