@@ -12092,7 +12092,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
  * "preciso de um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada ou etc, pra facilitar tanto pro
  * consultor, comprador e autorizador" — plano aprovado em 15/12/2026 ("Pode fazer no TESTE").
  * Barra "Filtrar peças" logo acima da lista de peças em Pedido, Cotação, Autorizar, Compra, Recebimento e Retirada
- * (aparece com 3 peças ou mais). Botões, com a contagem, em 3 grupos — Situação, Tipo, Quem paga — e busca por código/nome.
+ * (aparece com 5 peças ou mais). Botões, com a contagem, em 3 grupos — Situação, Tipo, Quem paga — e busca por código/nome.
  * Dentro do grupo vale qualquer um marcado; entre grupos, todos. Grupo com um valor só não aparece.
  *   • computador (v2pc): uma faixa compacta acima da lista; celular/tablet (v2toque): botão "Filtrar peças" que abre um
  *     painel de baixo para cima, com alvos de 44 px.
@@ -12162,21 +12162,21 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   var st = document.createElement('style');
   st.textContent = ''
     // peça escondida: fica no DOM e "visível" para as conferências da tela (offsetParent), mas sem ocupar lugar nem receber foco
-    + '.v2fp{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 10px;padding:6px 10px;background:#fff;border:1px solid #091e4224;'
+    + '.v2fp{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;padding:6px 10px;background:#fff;border:1px solid #091e4224;'
     + 'border-radius:var(--r-sm,6px);color:#172b4d;font-size:13px;line-height:18px}'
     + '.v2fp[hidden],.v2fp [hidden],#v2fpPainel [hidden]{display:none !important}'
     + '.v2fp{scroll-margin-top:calc(var(--v2topoH, 92px) + 12px)}'   // ao voltar do painel/balão, a barra não fica embaixo do topo fixo
     + '.v2fp-tit{font-weight:700;color:#44546f;text-transform:uppercase;font-size:12px;letter-spacing:.3px}'
     + '.v2fp-g{display:flex;flex-wrap:wrap;align-items:center;gap:4px}'
     + '.v2fp-gt{font-size:12px;color:#44546f;margin-right:2px}'
-    + '.v2 .v2fp button.v2fp-c{min-height:26px;padding:1px 9px;margin:0;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
+    + '.v2 .v2fp button.v2fp-c{min-height:26px;padding:1px 9px;margin:0;border:1px solid #8590a2;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
     + 'font-size:13px;font-weight:400;line-height:18px;cursor:pointer;box-shadow:none;width:auto}'
     + '.v2 .v2fp button.v2fp-c:hover{background:#f1f2f4}'
     + '.v2 .v2fp button.v2fp-c[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
     + '.v2fp button.v2fp-c[aria-pressed=true]::before{content:"\\2713  "}'
     + '.v2fp-c .n{color:#44546f;font-weight:400;margin-left:3px}.v2fp-c[aria-pressed=true] .n{color:#0055cc}'
-    + '.v2fp-busca{display:flex;align-items:center;gap:4px}'
-    + '.v2 .v2fp input.v2fp-q{width:170px;min-height:26px;padding:2px 8px;margin:0;font-size:13px;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);color:#172b4d;background:#fff;box-sizing:border-box}'
+    + '.v2fp-busca{display:flex;align-items:center;gap:4px;flex:1 1 130px;min-width:120px;max-width:260px}'
+    + '.v2 .v2fp input.v2fp-q{width:100%;min-height:26px;padding:2px 8px;margin:0;font-size:13px;border:1px solid #8590a2;border-radius:var(--r-sm,6px);color:#172b4d;background:#fff;box-sizing:border-box}'
     + '.v2fp input.v2fp-q:focus,.v2fp button:focus-visible{outline:2px solid #0c66e4;outline-offset:1px}'
     + '.v2fp-res{margin-left:auto;display:flex;align-items:center;gap:6px;color:#44546f;white-space:nowrap}'
     + '.v2fp-res b{color:#172b4d}'
@@ -12184,52 +12184,59 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2fp.v2fp-on{border-color:#0c66e4;box-shadow:inset 3px 0 0 #0c66e4}'
     // Filtrar | Organizar (botões colados) e "Organizar por"
     + '.v2fp-mx{display:contents}.v2fp-modo{display:inline-flex}'
-    + '.v2 .v2fp button.v2fp-m{display:inline-block;min-height:26px;padding:1px 10px;margin:0;border:1px solid #c1c7d0;background:#fff;color:#44546f;font-size:12px;font-weight:700;'
+    + '.v2 .v2fp button.v2fp-m{display:inline-block;min-height:26px;padding:1px 10px;margin:0;border:1px solid #8590a2;background:#fff;color:#44546f;font-size:12px;font-weight:700;'
     + 'text-transform:uppercase;letter-spacing:.3px;line-height:18px;cursor:pointer;box-shadow:none;width:auto;border-radius:0}'
     + '.v2 .v2fp button.v2fp-m:first-child{border-radius:var(--r-sm,6px) 0 0 var(--r-sm,6px)}.v2 .v2fp button.v2fp-m:last-child{border-radius:0 var(--r-sm,6px) var(--r-sm,6px) 0;margin-left:-1px}'
     + '.v2 .v2fp button.v2fp-m[aria-pressed=true],.v2 #v2fpPainel button.v2fp-m[aria-pressed=true]{background:#0c66e4;border-color:#0c66e4;color:#fff}'
-    + '.v2 .v2fp button.v2fp-o{display:inline-block;min-height:26px;padding:1px 9px;margin:0;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
+    + '.v2 .v2fp button.v2fp-o{display:inline-block;min-height:26px;padding:1px 9px;margin:0;border:1px solid #8590a2;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
     + 'font-size:13px;font-weight:400;line-height:18px;cursor:pointer;box-shadow:none;width:auto}'
     + '.v2 .v2fp button.v2fp-o[aria-pressed=true],.v2 #v2fpPainel button.v2fp-o[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
     + '.v2fp button.v2fp-o[aria-pressed=true]::before,#v2fpPainel button.v2fp-o[aria-pressed=true]::before{content:"\\2713  "}'
     + '.v2fp button.v2fp-m:focus-visible,.v2fp button.v2fp-o:focus-visible,#v2fpPainel button:focus-visible{outline:2px solid #0c66e4;outline-offset:1px;position:relative;z-index:1}'
     // lista organizada: só a ordem na tela muda (order); títulos dos grupos do Organizar
     + '.v2fp-org{display:flex !important;flex-direction:column}'
-    + '.v2fp-gh{margin:10px 0 6px;font-size:12px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px}'
-    + '.v2fp-gh:first-child{margin-top:0}'
-    + '.v2fp-vz{order:0;margin:4px 0 8px;font-size:14px;line-height:20px;color:#626f86}'
-    + '.v2pc .v2fp > .v2fp-modo{order:1}.v2pc .v2fp > .v2fp-busca{order:2}.v2pc .v2fp > .v2fp-res{order:3}'
-    + '.v2pc .v2fp > .v2fp-chips{order:4;flex-basis:100%;height:0;margin:-3px 0}.v2pc .v2fp > .v2fp-g{order:5}'
-    + '.v2pc .v2fp.v2fp-orgm > .v2fp-chips{display:none}.v2pc .v2fp.v2fp-orgm > .v2fp-g{order:3}'
+    + '.v2fp-gh{margin:12px 0 6px;font-size:12px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px}'
+    + '.v2fp-vz{order:0;margin:4px 0 8px;font-size:14px;line-height:20px;color:#44546f}'
+    + '.v2 .v2fp-vz button.v2fp-vzl{display:inline;min-height:0;padding:0 2px;margin:0 0 0 4px;border:0;background:none;color:#0c66e4;text-decoration:underline;font:inherit;cursor:pointer;box-shadow:none;width:auto}'
+    + '.v2toque .v2fp-vz button.v2fp-vzl{min-height:44px}'
+    // 16/12 (avaliação de design): a ordem na tela é a do DOM (a do Tab) — Filtrar/Organizar, busca, [Organizar por], resultado; os chips na 2ª linha
+    + '.v2pc .v2fp > .v2fp-chips{flex-basis:100%;height:0;margin:-3px 0}.v2pc .v2fp.v2fp-orgm > .v2fp-chips{display:none}'
+    // tela estreita (ou zoom grande): Filtrar/Organizar e resultado em cima, a busca inteira embaixo, cada grupo de chips numa linha que rola de lado
+    + '@media (max-width:480px){.v2pc .v2fp > .v2fp-res{order:1}.v2pc .v2fp > .v2fp-busca{order:2;flex:1 1 100%;max-width:none}'
+    + '.v2pc .v2fp > .v2fp-chips{order:3}.v2pc .v2fp > .v2fp-g{order:4;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px}}'
     + '.v2toque .v2fp > .v2fp-mx{display:none}'
     + '#v2fpPainel .v2fp-modo{display:flex;margin:0 0 14px}'
-    + '.v2 #v2fpPainel button.v2fp-m{flex:1 1 0;min-height:44px;padding:6px 10px;margin:0;border:1px solid #c1c7d0;background:#fff;color:#44546f;font-size:16px;font-weight:600;width:auto;box-shadow:none;border-radius:0}'
+    + '.v2 #v2fpPainel button.v2fp-m{flex:1 1 0;min-height:44px;padding:6px 10px;margin:0;border:1px solid #8590a2;background:#fff;color:#44546f;font-size:16px;font-weight:600;width:auto;box-shadow:none;border-radius:0}'
     + '.v2 #v2fpPainel button.v2fp-m:first-child{border-radius:var(--r-sm,6px) 0 0 var(--r-sm,6px)}.v2 #v2fpPainel button.v2fp-m:last-child{border-radius:0 var(--r-sm,6px) var(--r-sm,6px) 0;margin-left:-1px}'
-    + '.v2 #v2fpPainel button.v2fp-o{min-height:44px;padding:6px 14px;margin:0;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;width:auto;box-shadow:none}'
+    + '.v2 #v2fpPainel button.v2fp-o{min-height:44px;padding:6px 14px;margin:0;border:1px solid #8590a2;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;width:auto;box-shadow:none}'
     + '.v2 .v2fp button.v2fp-abre{display:none}'
     // painel só de visualização (sem permissão) esconde e trava os botões dele; os do filtro continuam valendo
     + '.v2 .v2fp button.v2fp-c,.v2 .v2fp button.v2fp-limpa{display:inline-block}'
     // celular/tablet: botão que abre o painel + resultado; o painel sobe de baixo
-    + '.v2toque .v2fp{padding:6px 8px;gap:8px}'
+    + '.v2toque .v2fp,.v2toque .v2fp.v2fp-on{padding:0;gap:4px 10px;border:0;background:none;box-shadow:none}'
     + '.v2toque .v2fp > .v2fp-tit,.v2toque .v2fp > .v2fp-g,.v2toque .v2fp > .v2fp-busca{display:none}'
-    + '.v2.v2toque .v2fp button.v2fp-abre{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px;margin:0;border:1px solid #c1c7d0;'
+    + '.v2.v2toque .v2fp button.v2fp-abre{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px;margin:0;border:1px solid #8590a2;'
     + 'border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;font-weight:600;width:auto;box-shadow:none}'
     + '.v2.v2toque .v2fp.v2fp-on button.v2fp-abre{background:#e9f2ff;border-color:#0c66e4;color:#0055cc}'
-    + '.v2toque .v2fp-res{font-size:14px;white-space:normal}'
+    + '.v2toque .v2fp-res{font-size:14px;margin-left:0}'
+    + '.v2fp-abre svg{flex:0 0 auto}'
     + '.v2.v2toque .v2fp button.v2fp-limpa{min-height:44px;font-size:15px}'
     + '#v2fpFundo{position:fixed;inset:0;z-index:69;background:rgba(9,30,66,.35)}'
     + '#v2fpPainel{position:fixed;left:0;right:0;bottom:0;z-index:70;max-height:85vh;overflow-y:auto;box-sizing:border-box;background:#fff;color:#172b4d;'
     + 'border-radius:12px 12px 0 0;box-shadow:0 -6px 24px rgba(9,30,66,.25);padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}'
-    + '#v2fpPainel .v2-bt{margin:0 0 10px;font-size:18px;font-weight:700;line-height:24px}'
+    + '#v2fpPainel::before{content:"";display:block;width:36px;height:4px;border-radius:2px;background:#8590a2;margin:-6px auto 8px}'
+    + '#v2fpPainel .v2fp-ph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}'
+    + '#v2fpPainel .v2-bt{margin:0;font-size:18px;font-weight:700;line-height:24px}'
+    + '.v2 #v2fpPainel button.v2fp-x{flex:0 0 auto;min-width:44px;min-height:44px;margin:-6px -10px -6px 0;padding:0;border:0;background:none;color:#44546f;font-size:26px;line-height:1;width:auto;box-shadow:none}'
     + '#v2fpPainel .v2fp-pg{margin:0 0 12px}'
     + '#v2fpPainel .v2fp-pgt{display:block;font-size:13px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px;margin:0 0 6px}'
     + '#v2fpPainel .v2fp-pgc{display:flex;flex-wrap:wrap;gap:8px}'
-    + '.v2 #v2fpPainel button.v2fp-c{min-height:44px;padding:6px 14px;margin:0;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;width:auto;box-shadow:none}'
+    + '.v2 #v2fpPainel button.v2fp-c{min-height:44px;padding:6px 14px;margin:0;border:1px solid #8590a2;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;width:auto;box-shadow:none}'
     + '.v2 #v2fpPainel button.v2fp-c[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
     + '#v2fpPainel button.v2fp-c[aria-pressed=true]::before{content:"\\2713  "}'
     + '#v2fpPainel .v2fp-c .n{color:#44546f;margin-left:4px}'
     + '#v2fpPainel label{display:block;font-size:13px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px;margin:0 0 6px}'
-    + '.v2 #v2fpPainel input.v2fp-q{display:block;width:100%;box-sizing:border-box;min-height:48px;font-size:16px;padding:8px 12px;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px)}'
+    + '.v2 #v2fpPainel input.v2fp-q{display:block;width:100%;box-sizing:border-box;min-height:48px;font-size:16px;padding:8px 12px;border:1px solid #8590a2;border-radius:var(--r-sm,6px)}'
     + '#v2fpPainel .bts{display:flex;gap:8px;margin-top:14px}'
     + '.v2 #v2fpPainel .bts button{flex:1 1 auto;min-height:48px;font-size:16px;width:auto}'
     // balão do envio com peça escondida (mesmo padrão do "Quem liberou")
@@ -12387,6 +12394,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       if (!org) { doL.forEach(function (x) { x.el.style.removeProperty('order'); }); return; }
       var cont = {};
       doL.forEach(function (x) { var r = rankDe(x.inf); x.el.style.setProperty('order', String(r * 2 + 2)); if (!x.el.classList.contains('v2fp-esc')) cont[r] = (cont[r] || 0) + 1; });
+      if (Object.keys(cont).length < 2) return;   // 16/12 (avaliação de design): um grupo só, o título não diz nada
       Object.keys(cont).forEach(function (r) {
         var v = gr.v[+r], h = document.createElement('div'); h.className = 'v2fp-gh'; h.setAttribute('aria-hidden', 'true'); h.style.order = String(r * 2 + 1);   // o que não é peça ("marcar todas") fica em cima (order 0)
         h.textContent = (v ? rot(pn.k, ORD, v[0], v[1]) : 'Outras') + ' · ' + cont[r];
@@ -12413,8 +12421,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       /* 16/12 (Weslley): Situação e Tipo aparecem sempre (mesmo com um valor só), para ver que existem; Quem paga só quando há escolha */
       if (!temSel && (vals.length === 0 || (gr.k === 'paga' && vals.length < 2) || (gr.k === 'tipo' && vals.length === 1 && vals[0][0] === 'SEM'))) return;
       var cs = vals.map(function (v) {
-        var on = !!SEL[gr.k][v[0]], n = cont[gr.k][v[0]] || 0, nm = rot(k, gr.k, v[0], v[1]);
-        return '<button type="button" class="v2fp-c" data-g="' + gr.k + '" data-v="' + e8(v[0]) + '" aria-pressed="' + on + '" aria-label="' + e8(gr.t + ': ' + nm + ', ' + n + ' peça' + (n === 1 ? '' : 's')) + '">'
+        var on = !!SEL[gr.k][v[0]], n = cont[gr.k][v[0]] || 0, nm = rot(k, gr.k, v[0], v[1]), nmA = nm.replace(/[^\p{L}\p{N} ·.,-]/gu, '').replace(/\s+/g, ' ').trim();
+        return '<button type="button" class="v2fp-c" data-g="' + gr.k + '" data-v="' + e8(v[0]) + '" aria-pressed="' + on + '" aria-label="' + e8(gr.t + ': ' + nmA + ', ' + n + ' peça' + (n === 1 ? '' : 's')) + '">'
           + e8(nm) + '<span class="n" aria-hidden="true">' + n + '</span></button>';
       }).join('');
       h += grande ? '<div class="v2fp-pg" role="group" aria-label="' + e8(gr.t) + '"><span class="v2fp-pgt" aria-hidden="true">' + e8(gr.t) + '</span><div class="v2fp-pgc">' + cs + '</div></div>'
@@ -12450,12 +12458,21 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       fecha();
       // 16/12 (teste independente): parte da lista que o filtro esvaziou ganha um aviso em vez de ficar em branco
       $$(':scope > .v2fp-vz', l).forEach(function (x) { l.removeChild(x); });
-      var doL = its.filter(function (x) { return x.lista === l; });
-      if (ativo() && doL.length && !l.querySelector(':scope > .grupo') && !doL.some(function (x) { return !x.el.classList.contains('v2fp-esc'); })) {
-        var vz = document.createElement('div'); vz.className = 'v2fp-vz'; vz.textContent = 'Nenhuma peça desta parte no filtro.'; l.appendChild(vz);
+      var doL = its.filter(function (x) { return x.lista === l; }), visL = function (x) { return !x.el.classList.contains('v2fp-esc'); };
+      // 16/12 (avaliação de design): "marcar todas" / "Chegou tudo" somem enquanto o filtro esconde peça (marcariam peça que não se vê)
+      var escAlgum = its.some(function (x) { return !visL(x); });
+      Array.prototype.forEach.call(l.children, function (ch) {
+        if (!ch.classList.contains('item') && !ch.classList.contains('grupo') && !/\bv2fp-(gh|vz)\b/.test(ch.className) && TODAS && TODAS.test(ch.textContent || '')) esconder(ch, escAlgum);
+      });
+      if (ativo() && doL.length && !doL.some(visL)) {
+        var depois = its.some(function (x) { return x.lista !== l && visL(x) && (l.compareDocumentPosition(x.lista) & Node.DOCUMENT_POSITION_FOLLOWING); });
+        var vz = document.createElement('div'); vz.className = 'v2fp-vz';
+        vz.innerHTML = 'Nenhuma peça aqui com esse filtro' + (depois ? '; as que servem estão mais abaixo.' : '.') + '<button type="button" class="v2fp-vzl">Limpar filtro</button>';
+        vz.querySelector('button').addEventListener('click', function () { limpar(); var b0 = BARRAS[pn.k], f = b0 && b0.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); });
+        l.appendChild(vz);
       }
     });
-    var mostra = its.length >= 3 || ativo() || organizando();
+    var mostra = its.length >= 5 || ativo() || organizando();   // 16/12 (avaliação de design): lista curta não precisa de filtro
     b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo() || organizando()); b.classList.toggle('v2fp-orgm', MODO === 'organizar');
     if (!mostra) return;
     $$('button, input', b).forEach(function (x) { if (x.disabled) x.disabled = false; });   // somenteLeitura() trava tudo do painel
@@ -12466,12 +12483,12 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var fo = document.activeElement && b.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
     var ae = document.activeElement, foS = ae && b.contains(ae) ? (ae.classList.contains('v2fp-m') ? '.v2fp-m[data-m="' + ae.dataset.m + '"]' : ae.classList.contains('v2fp-o') ? '.v2fp-o[data-o="' + ae.dataset.o + '"]' : null) : null;
     var nSel = (MODO === 'organizar' ? 0 : Object.keys(SEL.sit).length + Object.keys(SEL.tipo).length + Object.keys(SEL.paga).length) + (BUSCA ? 1 : 0);
-    var res = (ativo() ? 'Mostrando <b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : its.length + ' peças')
-      + (organizando() ? ' · por ' + e8(NOMEG[ORD].toLowerCase()) : '');
+    var res = ativo() ? '<span class="v2fp-sr">Mostrando </span><b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : its.length + ' peças';
     if (!q) {
-      b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog"></button><span class="v2fp-mx"></span><span class="v2fp-chips"></span>'
-        + '<span class="v2fp-busca"><label class="v2fp-sr" for="v2fpQ' + pn.k + '">Buscar peça por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQ' + pn.k + '" placeholder="🔎 Código ou nome" autocomplete="off" spellcheck="false" enterkeyhint="search"></span>'
-        + '<span class="v2fp-res"><span class="v2fp-rt" role="status" aria-live="polite"></span><button type="button" class="v2fp-limpa">Limpar filtro</button></span>';
+      // ordem do DOM = ordem na tela e do Tab: Filtrar/Organizar, busca, [Organizar por], resultado, chips
+      b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog"></button><span class="v2fp-mx"></span>'
+        + '<span class="v2fp-busca"><label class="v2fp-sr" for="v2fpQ' + pn.k + '">Buscar peça por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQ' + pn.k + '" placeholder="Código ou nome da peça" autocomplete="off" spellcheck="false" enterkeyhint="search"></span>'
+        + '<span class="v2fp-res"><span class="v2fp-rt" role="status" aria-live="polite"></span><button type="button" class="v2fp-limpa" aria-label="Limpar filtro">Limpar</button></span><span class="v2fp-chips"></span>';
       q = b.querySelector('.v2fp-q');
     }
     if (q.value !== BUSCA && !temFoco) q.value = BUSCA;
@@ -12479,15 +12496,19 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     // os chips ficam direto na barra (filhos), para a faixa quebrar linha como um bloco só
     $$(':scope > .v2fp-g', b).forEach(function (x) { x.remove(); });
     b.querySelector('.v2fp-mx').innerHTML = modoHtml(pn.k, false);
-    cx.insertAdjacentHTML('afterend', MODO === 'organizar' ? ordHtml(pn.k, cont, false) : chipsHtml(cont, false, pn.k));
+    if (MODO === 'organizar') b.querySelector('.v2fp-busca').insertAdjacentHTML('afterend', ordHtml(pn.k, cont, false));
+    else cx.insertAdjacentHTML('afterend', chipsHtml(cont, false, pn.k));
     $$('button', b).forEach(function (x) { if (x.disabled) x.disabled = false; });
-    b.querySelector('.v2fp-abre').innerHTML = '<span aria-hidden="true">⚙️</span>' + (MODO === 'organizar' ? 'Organizar peças' : 'Filtrar peças') + (nSel ? ' (' + nSel + ')' : '');
+    var ab = b.querySelector('.v2fp-abre'), abT = MODO === 'organizar' ? 'Organizar peças' : 'Filtrar peças';
+    ab.innerHTML = FUNIL + abT + (nSel ? ' (' + nSel + ')' : '');
+    ab.setAttribute('aria-label', abT + (nSel ? ', ' + nSel + (nSel === 1 ? ' filtro ativo' : ' filtros ativos') : ''));
     var rt = b.querySelector('.v2fp-rt'); if (rt.innerHTML !== res) rt.innerHTML = res;
     b.querySelector('.v2fp-limpa').hidden = !ativo();
     if (fo) focarChip(b, fo[0], fo[1]);
     if (foS) focarSel(b, foS);
     if (PAINEL && PAINEL._pn === pn) desenharPainel();
   }
+  var FUNIL = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   function aplicarTudo() { FAZENDO = true; try { PAINEIS.forEach(function (pn) { try { aplicar(pn); } catch (e) {} }); ligarObs(); } finally { FAZENDO = false; } }
   var tmr = null; function agendar() { clearTimeout(tmr); tmr = setTimeout(aplicarTudo, 120); }
   function ligarObs() {
@@ -12512,9 +12533,12 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var pn = PAINEL._pn, its = itensDe(pn); usar(pn.k); its.forEach(function (x) { x.inf = infoItem(pn.k, x.el, x.lista); });
     var vis = its.filter(function (x) { return !ativo() || passa(x.inf); }).length, cont = contar(pn, its);
     var fo = document.activeElement && PAINEL.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
-    var corpo = PAINEL.querySelector('.v2fp-corpo');
+    var corpo = PAINEL.querySelector('.v2fp-corpo2');
     var ae = document.activeElement, foS = ae && PAINEL.contains(ae) ? (ae.classList.contains('v2fp-m') ? '.v2fp-m[data-m="' + ae.dataset.m + '"]' : ae.classList.contains('v2fp-o') ? '.v2fp-o[data-o="' + ae.dataset.o + '"]' : null) : null;
-    corpo.innerHTML = modoHtml(pn.k, true) + (MODO === 'organizar' ? ordHtml(pn.k, cont, true) : chipsHtml(cont, true, pn.k));
+    PAINEL.querySelector('.v2fp-corpo1').innerHTML = modoHtml(pn.k, true);
+    corpo.innerHTML = MODO === 'organizar' ? ordHtml(pn.k, cont, true) : chipsHtml(cont, true, pn.k);
+    var pst = PAINEL.querySelector('#v2fpPst'), pt = ativo() ? 'Mostrando ' + vis + ' de ' + its.length + ' peças' : its.length + ' peças';
+    if (pst && pst.textContent !== pt) pst.textContent = pt;
     var tt = PAINEL.querySelector('#v2fpPainel-t'); if (tt) tt.textContent = MODO === 'organizar' ? 'Organizar peças' : 'Filtrar peças';
     if (foS) { var cs = PAINEL.querySelector(foS); if (cs) cs.focus({ preventScroll: true }); }
     PAINEL.querySelector('#v2fpVer').textContent = vis === its.length ? 'Ver as ' + its.length + ' peças' : 'Ver ' + vis + ' peça' + (vis === 1 ? '' : 's');
@@ -12527,17 +12551,21 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     FUNDO = document.createElement('div'); FUNDO.id = 'v2fpFundo';
     PAINEL = document.createElement('div'); PAINEL.id = 'v2fpPainel'; PAINEL._pn = pn; PAINEL._gat = b.querySelector('.v2fp-abre'); PAINEL._t0 = performance.now();
     PAINEL.setAttribute('role', 'dialog'); PAINEL.setAttribute('aria-modal', 'true'); PAINEL.setAttribute('aria-labelledby', 'v2fpPainel-t');
-    PAINEL.innerHTML = '<p class="v2-bt" id="v2fpPainel-t">Filtrar peças</p><div class="v2fp-corpo"></div>'
+    PAINEL.innerHTML = '<div class="v2fp-ph"><p class="v2-bt" id="v2fpPainel-t">Filtrar peças</p><button type="button" class="v2fp-x" aria-label="Fechar">×</button></div>'
+      + '<p class="v2fp-sr" id="v2fpPst" role="status" aria-live="polite"></p><div class="v2fp-corpo1"></div>'
       + '<div class="v2fp-pg"><label for="v2fpQP">Buscar por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQP" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Ex.: 5U0807221 ou PARACHOQUE"></div>'
+      + '<div class="v2fp-corpo2"></div>'
       + '<div class="bts"><button type="button" class="principal" id="v2fpVer"></button><button type="button" class="secundario" id="v2fpLimpaP">Limpar</button></div>';
     document.body.appendChild(FUNDO); document.body.appendChild(PAINEL);
+    PAINEL._solta = inerte([PAINEL, FUNDO, vivo]);
     var q = PAINEL.querySelector('#v2fpQP'); q.value = usar(pn.k).busca;
     q.addEventListener('input', function () { buscar(pn.k, q.value); aplicarTudo(); desenharPainel(); });
     q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); fecharPainel(true); } });
     PAINEL.addEventListener('click', function (e) {
       var bt = e.target.closest('button'); if (!bt) return;
       if (e.detail > 0 && performance.now() - PAINEL._t0 < 400) return;
-      if (bt.classList.contains('v2fp-c')) { usar(PAINEL._pn.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); desenharPainel(); focarChipP(bt.dataset.g, bt.dataset.v); }
+      if (bt.classList.contains('v2fp-x')) fecharPainel(true);
+      else if (bt.classList.contains('v2fp-c')) { usar(PAINEL._pn.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); desenharPainel(); focarChipP(bt.dataset.g, bt.dataset.v); }
       else if (bt.classList.contains('v2fp-m')) { var m = bt.dataset.m; mudarModo(PAINEL._pn.k, m); aplicarTudo(); desenharPainel(); var cm = PAINEL.querySelector('.v2fp-m[data-m="' + m + '"]'); if (cm) cm.focus({ preventScroll: true }); }
       else if (bt.classList.contains('v2fp-o')) { var o = bt.dataset.o; mudarOrdem(PAINEL._pn.k, o); aplicarTudo(); desenharPainel(); var co = PAINEL.querySelector('.v2fp-o[data-o="' + o + '"]'); if (co) co.focus({ preventScroll: true }); }
       else if (bt.id === 'v2fpVer') fecharPainel(true);
@@ -12554,10 +12582,19 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     desenharPainel();
     setTimeout(function () { var f = PAINEL && PAINEL.querySelector('button.v2fp-c, #v2fpVer'); if (f) f.focus({ preventScroll: true }); }, 30);
   }
+  /* 16/12 (avaliação de acessibilidade): com o painel ou o balão aberto, o resto da página fica inerte (leitor de tela não sai dele) */
+  function inerte(manter) {
+    var feitos = [];
+    Array.prototype.forEach.call(document.body.children, function (ch) {
+      if (manter.indexOf(ch) >= 0 || ch.inert || /^(SCRIPT|STYLE|LINK)$/.test(ch.tagName)) return;
+      ch.inert = true; feitos.push(ch);
+    });
+    return function () { feitos.forEach(function (ch) { ch.inert = false; }); feitos = []; };
+  }
   function focarChipP(gk, v) { var c = PAINEL && PAINEL.querySelector('button.v2fp-c[data-g="' + gk + '"][data-v="' + v + '"]'); if (c) c.focus({ preventScroll: true }); }
   function fecharPainel(devolver) {
     if (!PAINEL) return;
-    var gat = PAINEL._gat, pn = PAINEL._pn; PAINEL.remove(); FUNDO.remove(); PAINEL = null; FUNDO = null;
+    var gat = PAINEL._gat, pn = PAINEL._pn; if (PAINEL._solta) PAINEL._solta(); PAINEL.remove(); FUNDO.remove(); PAINEL = null; FUNDO = null;
     aplicarTudo();
     if (devolver) {
       var b = BARRAS[pn.k];
@@ -12607,9 +12644,10 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       + '<div class="bts"><button type="button" class="principal" id="v2fpVerT">Ver todas as peças</button><button type="button" class="secundario" id="v2fpSegue">' + e8(rot.length > 30 ? 'Enviar assim mesmo' : rot + ' assim mesmo') + '</button></div>';
     bal._gatilho = fundo; bal._devolver = null; bal._t0 = performance.now();
     document.body.appendChild(fundo); document.body.appendChild(bal);
+    var solta = inerte([bal, fundo, vivo]);
     var feito = false;
     function fim(seguir) {
-      if (feito) return; feito = true; mo.disconnect(); bal.remove(); fundo.remove();
+      if (feito) return; feito = true; solta(); mo.disconnect(); bal.remove(); fundo.remove();
       limpar();
       if (seguir) { PASSAR = true; try { btn.click(); } finally { PASSAR = false; } }
       else { var pn = PAINEIS.filter(function (x) { return x.k === ENVIO[btn.id]; })[0], b = pn && BARRAS[pn.k]; anunciar('Filtro limpo. Todas as peças à vista.'); setTimeout(function () { try { if (b && b.isConnected) b.scrollIntoView({ block: 'start' }); var f = b && b.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); } catch (e) {} }, 40); }
