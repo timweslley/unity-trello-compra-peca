@@ -12676,6 +12676,15 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     C + ' > .v2a-row{grid-column:1 / -1 !important;order:2}',
     C + ' > :is(.q-link-caixa, .q-nota-caixa) > label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '}',
+    /* tela estreita: Cancelar desce para a linha do Link/Obs., e o fornecedor ganha largura para ler o nome */
+    '@container peca (min-width:560px) and (max-width:779px){',
+    C + ':not(.v2c-pneu){grid-template-columns:minmax(150px, 220px) minmax(106px, 170px) minmax(86px, 170px) 104px !important}',
+    C + ':not(.v2c-pneu) > div:has(> button.perigo){grid-row:3 !important;grid-column:4 !important;align-self:end !important}',
+    C + ':not(.v2c-pneu) > .q-custo-caixa{grid-row:2 !important}',
+    C + ':not(.v2c-pneu) > .q-link-caixa{grid-row:3 !important;grid-column:1 !important}',
+    C + ':not(.v2c-pneu) > .q-nota-caixa{grid-row:3 !important;grid-column:2 / 4 !important}',
+    C + ':not(.v2c-pneu) > .v2a-row{grid-row:4 !important}',
+    '}',
     /* explicação do custo total: só na primeira cotação nova da tela (a de várias peças, com "São N peças", fica sempre) */
     'html.v2cp #cotItens > .item:has(.cot.v2c-nova) ~ .item .cot.v2c-nova .q-custo-dica:not(:has(b)),',
     'html.v2cp #cotItens .cot.v2c-nova ~ .cot.v2c-nova .q-custo-dica:not(:has(b)){display:none !important}',
@@ -12785,11 +12794,16 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   var pend = false;
   function agendar() { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; try { ligar(); } catch (e) {} }); }
   new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true });
-  document.addEventListener('change', function (e) {
-    var t = e.target; if (!t || !t.matches) return;
-    if (t.matches(SEL_MARCA)) aprender(LS.marca, t.value);
-    else if (t.matches(SEL_NOME)) aprender(LS.nome, t.value);
+  /* aprende só o que vai ser gravado: no clique de Enviar/Salvar (texto pela metade ou cotação cancelada não vira sugestão) */
+  function colher() {
+    Array.prototype.forEach.call(document.querySelectorAll(SEL_MARCA), function (el) { if (el.value) aprender(LS.marca, el.value); });
+    Array.prototype.forEach.call(document.querySelectorAll(SEL_NOME), function (el) { if (el.value) aprender(LS.nome, el.value); });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('button, input[type="submit"]'); if (!b) return;
+    if (b.type === 'submit' || /^\s*enviar/.test(b.getAttribute('onclick') || '')) { try { colher(); } catch (x) {} }
   }, true);
+  document.addEventListener('submit', function () { try { colher(); } catch (x) {} }, true);
   agendar();
 })();
 </script>
