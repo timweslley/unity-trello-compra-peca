@@ -74,7 +74,7 @@ com X para fechar, busca no alto e "Ver N peças". Cada aba tem o seu filtro; ca
 conferências continuam vendo todas). Ir para uma peça escondida (clique no "o que falta", erro do envio), usar a coluna lateral ou
 "marcar todas"/"Chegou tudo" limpa o filtro antes. Enviar ou Salvar parcial com peça escondida (também o Enviar pedido da coluna do lado, no computador) pergunta num balão: "N peças estão
 escondidas pelo filtro — Ver todas as peças / Enviar assim mesmo" (as escondidas vão do jeito que estão). Chave
-`PU_CFG.FILTRO_PECAS` (`'teste'` → `'todos'` com OK).
+`PU_CFG.FILTRO_PECAS` = `'todos'` (ligado no principal em 16/12/2026 com OK do Weslley).
 
 **Campos da peça (16/12, Weslley).** Cotação nova no computador: o fornecedor deixou de ocupar meia linha (Fornecedor, Tipo,
 Marca, Prazo e Cancelar numa linha só; Link e Obs. lado a lado); a explicação do custo total aparece só na primeira cotação nova

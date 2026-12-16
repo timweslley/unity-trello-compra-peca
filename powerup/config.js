@@ -100,7 +100,8 @@ window.PU_CFG = {
   RETORNO_PECAS: 'teste',
   // 15/12/2026 (Weslley): filtro de peças acima da lista em Pedido, Cotação, Autorizar, Compra, Recebimento e Retirada
   // (situação, tipo, quem paga, busca; no celular abre um painel de baixo). 'teste' = só no TESTE; 'todos' = principal (com OK dele).
-  FILTRO_PECAS: 'teste',
+  // 16/12/2026 06h42: Weslley deu OK ("Ligar no principal") depois das 3 rodadas de avaliação.
+  FILTRO_PECAS: 'todos',
   // 16/12/2026 (Weslley): campo do fornecedor menor na cotação nova, lista suspensa de sugestões na marca e na descrição da peça,
   // linha da peça mais baixa (pedido no computador e no celular). Só aparência. 'teste' = só no TESTE; 'todos' = principal (com OK dele).
   CAMPOS_PECA: 'teste',
