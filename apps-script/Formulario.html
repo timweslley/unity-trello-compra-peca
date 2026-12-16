@@ -12540,10 +12540,11 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
      * Antes: 3 andares (campos · tipos e ações · "Foto da peça" sozinho com a dica). Agora 2: o botão de foto (sem a dica neutra)
      * vai para o fim da 1ª linha, depois do valor. Quando a foto falta ou já tem foto, a linha da foto continua embaixo como antes. */
     '@container pecas (min-width:701px){',
-    P + '{grid-template-columns:28px 168px minmax(0, 1fr) 44px 104px auto !important}',
-    P + ' > .v2-fotopeca:not(:has(.fp-falta, .fp-ok, .fp-foto)){grid-row:1 !important;grid-column:6 !important;align-self:end !important;margin:0 !important;order:0 !important}',
-    P + ' > .v2-fotopeca:not(:has(.fp-falta, .fp-ok, .fp-foto)) > .fp-bt{font-size:0 !important;gap:0 !important;padding:4px 10px !important;white-space:nowrap}',
-    P + ' > .v2-fotopeca:not(:has(.fp-falta, .fp-ok, .fp-foto)) > .fp-bt::before{content:"\\1F4F7  Foto";font-size:13px;font-weight:600}',
+    /* coluna da foto com largura fixa, só na lista que tem botão de foto: campos alinhados de uma peça para outra */
+    'html.v2cp.v2pc #form :is(#itens, #itensPart).v2cp-temfoto > .item:is([data-origem], [data-tipo], .item){grid-template-columns:28px 168px minmax(0, 1fr) 44px 104px 70px !important}',
+    P + ' > .v2-fotopeca.v2cp-fpneutro{grid-row:1 !important;grid-column:6 !important;align-self:end !important;margin:0 !important;order:0 !important}',
+    P + ' > .v2-fotopeca.v2cp-fpneutro > .fp-bt{font-size:0 !important;gap:0 !important;padding:4px 10px !important;white-space:nowrap}',
+    P + ' > .v2-fotopeca.v2cp-fpneutro > .fp-bt::before{content:"\\1F4F7  Foto";font-size:13px;font-weight:600}',
     P + ' > .v2-fotopeca > .v2cp-fpdica{position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important}',
     '}',
     /* ---- 3) peça aberta no celular/tablet: código e quantidade lado a lado ---- */
@@ -12626,6 +12627,9 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     Array.prototype.forEach.call(document.querySelectorAll(SEL_NOME + ':not([list])'), function (el) { el.setAttribute('list', 'dlNomePeca'); el.setAttribute('autocomplete', 'off'); });
     /* dica neutra da foto ("… foto opcional") fica só para o leitor de tela na linha compacta; "Sem código: anexe…" continua à vista */
     Array.prototype.forEach.call(document.querySelectorAll('.v2-fotopeca > span:not([class])'), function (s) { if (/opcional/i.test(s.textContent)) s.classList.add('v2cp-fpdica'); });
+    /* foto sem pendência (só o botão): vai para o fim da 1ª linha no computador; a lista ganha a coluna da foto */
+    Array.prototype.forEach.call(document.querySelectorAll('.v2-fotopeca'), function (l) { var n = !l.querySelector('.fp-falta, .fp-ok, .fp-foto'); if (l.classList.contains('v2cp-fpneutro') !== n) l.classList.toggle('v2cp-fpneutro', n); });
+    Array.prototype.forEach.call(document.querySelectorAll('#itens, #itensPart'), function (l) { var t = !!l.querySelector(':scope > .item > .v2-fotopeca.v2cp-fpneutro'); if (l.classList.contains('v2cp-temfoto') !== t) l.classList.toggle('v2cp-temfoto', t); });
   }
   var pend = false;
   function agendar() { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; try { ligar(); } catch (e) {} }); }
