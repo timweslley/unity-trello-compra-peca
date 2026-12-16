@@ -12173,7 +12173,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + 'font-size:13px;font-weight:400;line-height:18px;cursor:pointer;box-shadow:none;width:auto}'
     + '.v2 .v2fp button.v2fp-c:hover{background:#f1f2f4}.v2 .v2fp button.v2fp-c{white-space:nowrap}'
     + '.v2 .v2fp button.v2fp-c[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
-    + '.v2fp button.v2fp-c[aria-pressed=true]::before{content:"\\2713  "}'
+    + '.v2fp button.v2fp-c[aria-pressed=true]::before{content:"\\2713  ";content:"\\2713  " / ""}'
     + '.v2fp-c .n{color:#44546f;font-weight:400;margin-left:3px}.v2fp-c[aria-pressed=true] .n{color:#0055cc}'
     + '.v2fp-busca{display:flex;align-items:center;gap:4px;flex:1 1 150px;min-width:140px;max-width:260px}'
     + '.v2 .v2fp input.v2fp-q{width:100%;min-height:26px;padding:2px 8px;margin:0;font-size:13px;border:1px solid #8590a2;border-radius:var(--r-sm,6px);color:#172b4d;background:#fff;box-sizing:border-box}'
@@ -12191,7 +12191,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2 .v2fp button.v2fp-o{display:inline-block;min-height:26px;padding:1px 9px;margin:0;border:1px solid #8590a2;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
     + 'font-size:13px;font-weight:400;line-height:18px;cursor:pointer;box-shadow:none;width:auto}'
     + '.v2 .v2fp button.v2fp-o[aria-pressed=true],.v2 #v2fpPainel button.v2fp-o[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
-    + '.v2fp button.v2fp-o[aria-pressed=true]::before,#v2fpPainel button.v2fp-o[aria-pressed=true]::before{content:"\\2713  "}'
+    + '.v2fp button.v2fp-o[aria-pressed=true]::before,#v2fpPainel button.v2fp-o[aria-pressed=true]::before{content:"\\2713  ";content:"\\2713  " / ""}'
     + '.v2fp button.v2fp-m:focus-visible,.v2fp button.v2fp-o:focus-visible,#v2fpPainel button:focus-visible{outline:2px solid #0c66e4;outline-offset:1px;position:relative;z-index:1}'
     // lista organizada: só a ordem na tela muda (order); títulos dos grupos do Organizar
     + '.v2fp-org{display:flex !important;flex-direction:column}'
@@ -12233,7 +12233,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '#v2fpPainel .v2fp-pgc{display:flex;flex-wrap:wrap;gap:8px}'
     + '.v2 #v2fpPainel button.v2fp-c{min-height:44px;padding:6px 14px;margin:0;border:1px solid #8590a2;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;width:auto;box-shadow:none}'
     + '.v2 #v2fpPainel button.v2fp-c[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
-    + '#v2fpPainel button.v2fp-c[aria-pressed=true]::before{content:"\\2713  "}'
+    + '#v2fpPainel button.v2fp-c[aria-pressed=true]::before{content:"\\2713  ";content:"\\2713  " / ""}'
     + '#v2fpPainel .v2fp-c .n{color:#44546f;margin-left:4px}'
     + '#v2fpPainel label{display:block;font-size:13px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px;margin:0 0 6px}'
     + '.v2 #v2fpPainel input.v2fp-q{display:block;width:100%;box-sizing:border-box;min-height:48px;font-size:16px;padding:8px 12px;border:1px solid #8590a2;border-radius:var(--r-sm,6px)}'
@@ -12342,12 +12342,16 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var bt = e.target.closest('button'); if (!bt) return;
     if (bt.classList.contains('v2fp-c')) { var b = bt.closest('.v2fp'); usar(b.dataset.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); focarChip(b, bt.dataset.g, bt.dataset.v); }
     else if (bt.classList.contains('v2fp-m')) { var bm = bt.closest('.v2fp'); mudarModo(bm.dataset.k, bt.dataset.m); aplicarTudo(); focarSel(bm, '.v2fp-m[data-m="' + bt.dataset.m + '"]');
-      var temSel = GRUPOS.some(function (gr) { return Object.keys(SEL[gr.k]).length > 0; });
-      anunciar(bt.dataset.m === 'organizar' ? 'Organizar por ' + NOMEG[ORD].toLowerCase() + ': a lista fica em grupos, sem esconder peça' + (temSel ? '; os botões do filtro ficam guardados.' : '.') : temSel ? 'Filtrar: o filtro que estava marcado voltou.' : 'Filtrar: escolha o que mostrar.'); }
+      anunciarModo(bm.dataset.k); }
     else if (bt.classList.contains('v2fp-o')) { var bo = bt.closest('.v2fp'); mudarOrdem(bo.dataset.k, bt.dataset.o); aplicarTudo(); focarSel(bo, '.v2fp-o[data-o="' + bt.dataset.o + '"]');
-      anunciar(ORD ? 'Lista organizada por ' + NOMEG[ORD] + '.' : 'Lista na ordem original.'); }
+      var eo = usar(bo.dataset.k); anunciar(eo.ord ? 'Lista organizada por ' + NOMEG[eo.ord].toLowerCase() + '. Só a ordem na tela muda.' : 'Lista na ordem original.'); }
     else if (bt.classList.contains('v2fp-limpa')) { limpar(); var b2 = bt.closest('.v2fp'); var f = b2 && b2.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); }
     else if (bt.classList.contains('v2fp-abre')) abrirPainel(bt.closest('.v2fp'));
+  }
+  function anunciarModo(k) {
+    var e = usar(k), temSel = GRUPOS.some(function (gr) { return Object.keys(e.sel[gr.k]).length > 0; });
+    anunciar(e.modo === 'organizar' ? 'Organizar por ' + NOMEG[e.ord || 'sit'].toLowerCase() + ': a lista fica em grupos, sem esconder peça' + (temSel ? '; o filtro marcado fica guardado.' : '.')
+      : temSel ? 'Filtrar: o filtro que estava marcado voltou.' : 'Filtrar: escolha o que mostrar.');
   }
   function focarSel(b, sel) { var c = b && b.querySelector(sel); if (c) c.focus({ preventScroll: true }); }
   function focarChip(b, gk, v) { if (!b) return; var c = b.querySelector('button.v2fp-c[data-g="' + gk + '"][data-v="' + v + '"]'); if (c) c.focus({ preventScroll: true }); }
@@ -12484,7 +12488,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       } else if (vz) l.removeChild(vz);
     });
     var mostra = its.length >= 5 || ativo() || organizando();   // 16/12 (avaliação de design): lista curta não precisa de filtro
-    b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo()); b.classList.toggle('v2fp-orgm', MODO === 'organizar');
+    b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo() && vis < its.length); b.classList.toggle('v2fp-orgm', MODO === 'organizar');
     if (!mostra) return;
     $$('button, input', b).forEach(function (x) { if (x.disabled) x.disabled = false; });   // somenteLeitura() trava tudo do painel
     var cont = contar(pn, its), q = b.querySelector('.v2fp-q'), temFoco = q && document.activeElement === q;
@@ -12494,7 +12498,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var fo = document.activeElement && b.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
     var ae = document.activeElement, foS = ae && b.contains(ae) ? (ae.classList.contains('v2fp-m') ? '.v2fp-m[data-m="' + ae.dataset.m + '"]' : ae.classList.contains('v2fp-o') ? '.v2fp-o[data-o="' + ae.dataset.o + '"]' : null) : null;
     var nSel = (MODO === 'organizar' ? 0 : Object.keys(SEL.sit).length + Object.keys(SEL.tipo).length + Object.keys(SEL.paga).length) + (BUSCA ? 1 : 0);
-    var res = ativo() && vis < its.length ? '<span class="v2fp-sr">Mostrando </span><b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : its.length + ' peças';
+    var res = ativo() && vis < its.length ? '<span class="v2fp-sr">Mostrando </span><b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : MODO === 'organizar' && !ativo() ? '' : its.length + ' peças';
     if (!q) {
       // ordem do DOM = ordem na tela e do Tab: Filtrar/Organizar, busca, [Organizar por], resultado, chips
       b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog" aria-expanded="false"></button><span class="v2fp-mx"></span>'
@@ -12577,13 +12581,16 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     PAINEL._solta = inerte([PAINEL, FUNDO, vivo]);
     var q = PAINEL.querySelector('#v2fpQP'); q.value = usar(pn.k).busca;
     q.addEventListener('input', function () { buscar(pn.k, q.value); aplicarTudo(); desenharPainel(); });
-    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); fecharPainel(true); } });
+    q.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); fecharPainel(true); }
+      else if (e.key === 'Escape' && q.value) { e.preventDefault(); e.stopPropagation(); q.value = ''; buscar(pn.k, ''); aplicarTudo(); desenharPainel(); }
+    });
     PAINEL.addEventListener('click', function (e) {
       var bt = e.target.closest('button'); if (!bt) return;
       if (e.detail > 0 && performance.now() - PAINEL._t0 < 400) return;
       if (bt.classList.contains('v2fp-x')) fecharPainel(true);
       else if (bt.classList.contains('v2fp-c')) { usar(PAINEL._pn.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); desenharPainel(); focarChipP(bt.dataset.g, bt.dataset.v); }
-      else if (bt.classList.contains('v2fp-m')) { var m = bt.dataset.m; mudarModo(PAINEL._pn.k, m); aplicarTudo(); desenharPainel(); var cm = PAINEL.querySelector('.v2fp-m[data-m="' + m + '"]'); if (cm) cm.focus({ preventScroll: true }); }
+      else if (bt.classList.contains('v2fp-m')) { var m = bt.dataset.m; mudarModo(PAINEL._pn.k, m); aplicarTudo(); desenharPainel(); anunciarModo(PAINEL._pn.k); var cm = PAINEL.querySelector('.v2fp-m[data-m="' + m + '"]'); if (cm) cm.focus({ preventScroll: true }); }
       else if (bt.classList.contains('v2fp-o')) { var o = bt.dataset.o; mudarOrdem(PAINEL._pn.k, o); aplicarTudo(); desenharPainel(); var co = PAINEL.querySelector('.v2fp-o[data-o="' + o + '"]'); if (co) co.focus({ preventScroll: true }); }
       else if (bt.id === 'v2fpVer') fecharPainel(true);
       else if (bt.id === 'v2fpLimpaP') { limpar(); q.value = ''; desenharPainel(); var v = PAINEL.querySelector('#v2fpVer'); if (v) v.focus(); }
