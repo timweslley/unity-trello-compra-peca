@@ -81,8 +81,10 @@ Marca, Prazo e Cancelar numa linha só; Link e Obs. lado a lado); a explicação
 da tela. Marca (pedido e cotação) e descrição da peça têm lista suspensa de sugestões: o que já foi digitado neste aparelho, o que
 está no card e uma lista base de marcas e nomes comuns; dá para digitar qualquer coisa fora da lista. Pedido no computador (lista
 de 541 a 700 px): código, descrição, quantidade e valor numa linha, tipo/marca na segunda, botões e foto na terceira; lista mais larga: dois andares (campos e botão "📷 Foto" na primeira, tipos e ações na segunda; a linha da foto volta para baixo quando falta foto ou já tem foto). Celular:
-cabeçalho da peça aberta em duas linhas e rótulos em uma linha. **Só aparência — o envio é o mesmo.** Chave
-`PU_CFG.CAMPOS_PECA` (`'teste'` → `'todos'` com OK).
+cabeçalho da peça aberta em duas linhas (rótulos quebram linha em vez de cortar). Na cotação nova o Tab segue Fornecedor, Tipo,
+Marca, Prazo, custos, Link, Obs., Print e, por último, Cancelar; o botão da foto diz o número da peça ao leitor de tela. **Só
+aparência — o envio é o mesmo.** Chave `PU_CFG.CAMPOS_PECA`: `'todos'` desde 16/12 06h43 (OK do Weslley depois da avaliação
+independente de design e acessibilidade); para voltar só ao TESTE, `'teste'`.
 
 ### 1.1 Componentes atuais
 

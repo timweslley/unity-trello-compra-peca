@@ -104,7 +104,8 @@ window.PU_CFG = {
   FILTRO_PECAS: 'todos',
   // 16/12/2026 (Weslley): campo do fornecedor menor na cotação nova, lista suspensa de sugestões na marca e na descrição da peça,
   // linha da peça mais baixa (pedido no computador e no celular). Só aparência. 'teste' = só no TESTE; 'todos' = principal (com OK dele).
-  CAMPOS_PECA: 'teste',
+  // 16/12/2026 06h43: Weslley deu OK ("Ligar no principal") depois da avaliação independente de design e acessibilidade.
+  CAMPOS_PECA: 'todos',
   RETORNO_DIRETO: 'todos',   // 27/11/2026 18h20 — Weslley: "Ligar no principal" (conferido no TESTE no computador, card ZZT9C01; voltar: 'teste')
   /* 27/11/2026 (Weslley): aba Autorizar — o consultor também marca 🚫 Não comprar com motivo ("cliente não autorizou") nas peças
    * que ele autoriza; particular puro com tudo 🚫 e nada comprado é arquivado. 'teste' = só no TESTE; 'todos' = principal
