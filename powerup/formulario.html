@@ -12250,6 +12250,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2 #v2fpPainel input.v2fp-q{display:block;width:100%;box-sizing:border-box;min-height:48px;font-size:16px;padding:8px 12px;border:1px solid #8590a2;border-radius:var(--r-sm,6px)}'
     + '#v2fpPainel .bts{display:flex;gap:8px;margin-top:14px}'
     + '.v2 #v2fpPainel .bts button{flex:1 1 auto;min-height:48px;font-size:16px;width:auto}'
+    + '.v2 #v2fpPainel .bts button.secundario{border:1px solid #8590a2 !important;background:#fff !important}'
     // balão do envio com peça escondida (mesmo padrão do "Quem liberou")
     + '#v2fpBFundo{position:fixed;inset:0;z-index:69;background:rgba(9,30,66,.35)}'
     + '.v2 #v2fpBal.v2-balao{position:fixed !important;z-index:70;left:50% !important;top:50% !important;transform:translate(-50%,-50%);margin:0 !important;'
@@ -12611,7 +12612,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       if (e.detail > 0 && performance.now() - PAINEL._t0 < 400) return;
       if (bt.classList.contains('v2fp-x')) fecharPainel(true);
       else if (bt.classList.contains('v2fp-c')) { usar(PAINEL._pn.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); desenharPainel(); focarChipP(bt.dataset.g, bt.dataset.v); }
-      else if (bt.classList.contains('v2fp-m')) { var m = bt.dataset.m; mudarModo(PAINEL._pn.k, m); aplicarTudo(); desenharPainel(); anunciarModo(PAINEL._pn.k); var cm = PAINEL.querySelector('.v2fp-m[data-m="' + m + '"]'); if (cm) cm.focus({ preventScroll: true }); }
+      else if (bt.classList.contains('v2fp-m')) { var m = bt.dataset.m; FICA[PAINEL._pn.k] = SIG[PAINEL._pn.k]; mudarModo(PAINEL._pn.k, m); aplicarTudo(); desenharPainel(); anunciarModo(PAINEL._pn.k); var cm = PAINEL.querySelector('.v2fp-m[data-m="' + m + '"]'); if (cm) cm.focus({ preventScroll: true }); }
       else if (bt.classList.contains('v2fp-o')) { var o = bt.dataset.o; mudarOrdem(PAINEL._pn.k, o); aplicarTudo(); desenharPainel(); var co = PAINEL.querySelector('.v2fp-o[data-o="' + o + '"]'); if (co) co.focus({ preventScroll: true }); }
       else if (bt.id === 'v2fpVer') fecharPainel(true);
       else if (bt.id === 'v2fpLimpaP') { limpar(); q.value = ''; desenharPainel(); var v = PAINEL.querySelector('#v2fpVer'); if (v) v.focus(); }
