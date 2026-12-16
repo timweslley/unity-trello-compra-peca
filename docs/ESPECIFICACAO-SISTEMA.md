@@ -68,6 +68,14 @@ conferências continuam vendo todas). Ir para uma peça escondida (clique no "o 
 escondidas pelo filtro — Ver todas as peças / Enviar assim mesmo" (as escondidas vão do jeito que estão). Chave
 `PU_CFG.FILTRO_PECAS` (`'teste'` → `'todos'` com OK).
 
+**Campos da peça (16/12, Weslley).** Cotação nova no computador: o fornecedor deixou de ocupar meia linha (Fornecedor, Tipo,
+Marca, Prazo e Cancelar numa linha só; Link e Obs. lado a lado); a explicação do custo total aparece só na primeira cotação nova
+da tela. Marca (pedido e cotação) e descrição da peça têm lista suspensa de sugestões: o que já foi digitado neste aparelho, o que
+está no card e uma lista base de marcas e nomes comuns; dá para digitar qualquer coisa fora da lista. Pedido no computador (lista
+de 541 a 700 px): código, descrição, quantidade e valor numa linha, tipo/marca na segunda, botões e foto na terceira. Celular:
+cabeçalho da peça aberta em duas linhas e rótulos em uma linha. **Só aparência — o envio é o mesmo.** Chave
+`PU_CFG.CAMPOS_PECA` (`'teste'` → `'todos'` com OK).
+
 ### 1.1 Componentes atuais
 
 | Componente | Tecnologia hoje | Papel |
