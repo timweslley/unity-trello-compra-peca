@@ -12368,7 +12368,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   /* posição de cada peça no modo Organizar: ordem dos valores em GRUPOS (peça com dois tipos fica no primeiro) */
   function rankDe(inf) {
     var gr = GRUPOS.filter(function (x) { return x.k === ORD; })[0]; if (!gr) return 0;
-    var vs = gr.v.map(function (v) { return v[0]; }), cs = ORD === 'tipo' ? inf.tipo : [inf[ORD]];
+    var vs = gr.v.map(function (v) { return v[0]; }), cs = ORD === 'tipo' ? (inf.tipo.length ? inf.tipo : ['SEM']) : [inf[ORD]];   // peça sem tipo lido (FO) fica em SEM TIPO
     var r = cs.map(function (c) { return vs.indexOf(c); }).filter(function (i) { return i >= 0; });
     return r.length ? Math.min.apply(null, r) : vs.length;
   }
