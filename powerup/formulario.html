@@ -12848,11 +12848,11 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     Array.prototype.forEach.call(document.querySelectorAll('#itens, #itensPart'), function (l) { var t = !!l.querySelector(':scope > .item > .v2-fotopeca.v2cp-fpneutro'); if (l.classList.contains('v2cp-temfoto') !== t) l.classList.toggle('v2cp-temfoto', t); });
     /* ordem do Tab na cotação nova (computador): Link → Obs. → Print, e o Cancelar por último (antes vinha logo depois do Prazo) */
     if (html.classList.contains('v2pc')) Array.prototype.forEach.call(document.querySelectorAll('#comprador.v2c .cot.v2c-nova'), function (row) {
-      if (row.contains(document.activeElement)) return;
-      var lk = row.querySelector(':scope > .q-link-caixa'), nt = row.querySelector(':scope > .q-nota-caixa');
-      if (lk && nt && lk.nextElementSibling !== nt) row.insertBefore(nt, lk.nextSibling);
+      /* não move a caixa onde está o cursor (mover tira o foco); o fornecedor, que recebe o foco ao abrir, não é movido */
+      var ae = document.activeElement, lk = row.querySelector(':scope > .q-link-caixa'), nt = row.querySelector(':scope > .q-nota-caixa');
+      if (lk && nt && lk.nextElementSibling !== nt && !nt.contains(ae)) row.insertBefore(nt, lk.nextSibling);
       var bt = row.querySelector(':scope > div > button.perigo'), cx = bt && bt.parentNode;
-      if (cx && cx.parentNode === row) { if (!cx.classList.contains('v2cp-cancela')) cx.classList.add('v2cp-cancela'); if (row.lastElementChild !== cx) row.appendChild(cx); }
+      if (cx && cx.parentNode === row) { if (!cx.classList.contains('v2cp-cancela')) cx.classList.add('v2cp-cancela'); if (row.lastElementChild !== cx && !cx.contains(ae)) row.appendChild(cx); }
     });
     /* botão da foto diz de qual peça é (os outros botões já dizem) */
     Array.prototype.forEach.call(document.querySelectorAll(':is(#itens, #itensPart) > .item > .v2-fotopeca > .fp-bt'), function (b) {
