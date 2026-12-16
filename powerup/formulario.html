@@ -12351,7 +12351,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   function cliqueBarra(e) {
     var bt = e.target.closest('button'); if (!bt) return;
     if (bt.classList.contains('v2fp-c')) { var b = bt.closest('.v2fp'); usar(b.dataset.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); focarChip(b, bt.dataset.g, bt.dataset.v); }
-    else if (bt.classList.contains('v2fp-m')) { var bm = bt.closest('.v2fp'); mudarModo(bm.dataset.k, bt.dataset.m); aplicarTudo(); focarSel(bm, '.v2fp-m[data-m="' + bt.dataset.m + '"]');
+    else if (bt.classList.contains('v2fp-m')) { var bm = bt.closest('.v2fp'); bm._fica = bm._sig; mudarModo(bm.dataset.k, bt.dataset.m); aplicarTudo(); focarSel(bm, '.v2fp-m[data-m="' + bt.dataset.m + '"]');
       anunciarModo(bm.dataset.k); }
     else if (bt.classList.contains('v2fp-o')) { var bo = bt.closest('.v2fp'); mudarOrdem(bo.dataset.k, bt.dataset.o); aplicarTudo(); focarSel(bo, '.v2fp-o[data-o="' + bt.dataset.o + '"]');
       var eo = usar(bo.dataset.k); anunciar(eo.ord ? 'Lista organizada por ' + NOMEG[eo.ord].toLowerCase() + '. Só a ordem na tela muda; o Tab segue a ordem original das peças.' : 'Lista na ordem original.'); }
@@ -12501,7 +12501,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
         vz.querySelector('button').hidden = abx || aci;   // 16/12 (avaliação): com peça em outra lista, o "Limpar filtro" da barra basta
       } else if (vz) l.removeChild(vz);
     });
-    var mostra = its.length >= 5 || ativo() || organizando();   // 16/12 (avaliação de design): lista curta não precisa de filtro
+    var sig = its.length + ':' + (its[0] ? (its[0].el.dataset.chave || its[0].el.dataset.id || '') : ''); b._sig = sig;
+    var mostra = its.length >= 5 || ativo() || organizando() || b._fica === sig;   // 16/12 (avaliação de design): lista curta não precisa de filtro; quem trocou o modo nesta lista continua vendo a barra
     b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo() && vis < its.length); b.classList.toggle('v2fp-orgm', MODO === 'organizar');
     if (!mostra) return;
     $$('button, input', b).forEach(function (x) { if (x.disabled) x.disabled = false; });   // somenteLeitura() trava tudo do painel
@@ -12760,7 +12761,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     C + ' > .v2a-row{grid-column:1 / -1 !important;order:2}',
     C + ' > :is(.q-link-caixa, .q-nota-caixa){display:flex;flex-direction:column;justify-content:flex-end}',
     C + ' > :is(.q-link-caixa, .q-nota-caixa) > label{white-space:normal}',   /* 16/12 (acessibilidade): rótulo inteiro, sem reticências */
-    C + ' .q-custo-caixa .q-total-cx{margin-top:0 !important}',   /* 16/12: sobrava um vão acima do Custo total */
+    C + ' .q-custo-caixa .q-total-cx{margin-top:0 !important;align-self:flex-end !important}',   /* 16/12: o Custo total fica na altura dos campos (antes, margem fixa) */
     '}',
     /* tela estreita: Cancelar desce para a linha do Link/Obs., e o fornecedor ganha largura para ler o nome */
     '@container peca (min-width:560px) and (max-width:779px){',
