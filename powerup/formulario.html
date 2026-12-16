@@ -12125,16 +12125,38 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   ];
   var GRUPOS = [
     { k: 'sit', t: 'Situação', v: [['semcot', 'Sem cotação'], ['cotada', 'Cotada'], ['autorizada', 'Autorizada'], ['comprada', 'Comprada'],
-      ['chegou', 'Chegou'], ['fo', 'Da seguradora (FO)'], ['nao', '🚫 Não comprar'], ['nova', 'Nova (não enviada)']] },
-    { k: 'tipo', t: 'Tipo', v: [['GENUÍNO', 'Genuíno'], ['ORIGINAL', 'Original'], ['PARALELO', 'Paralelo'], ['USADO', 'Usado'], ['PNEU', 'Pneu'], ['SEM', 'Sem tipo']] },
-    { k: 'paga', t: 'Quem paga', v: [['seg', 'Seguradora'], ['part', 'Particular'], ['comp', 'Complemento']] }
+      ['chegou', 'Chegou'], ['fo', 'Fornecidas pela seguradora'], ['estoque', 'No estoque'], ['retirada', 'Já retiradas'], ['nao', '🚫 Não comprar'], ['nova', 'Nova']] },
+    { k: 'tipo', t: 'Tipo', v: [['GENUÍNO', 'GENUÍNO'], ['ORIGINAL', 'ORIGINAL'], ['PARALELO', 'PARALELO'], ['USADO', 'USADO'], ['PNEU', 'PNEU'], ['SEM', 'SEM TIPO']] },
+    { k: 'paga', t: 'Quem paga', v: [['seg', 'Seguradora'], ['part', '👤 PARTICULAR'], ['comp', '➕ COMPLEMENTO']] }
   ];
+  /* 16/12 (Weslley): "o nome dos filtros deve ser o mesmo do botão, eles podem mudar conforme a tela" — cada aba usa as
+   * palavras que ela mesma mostra na peça (selo, aviso, título do grupo); o que não está aqui usa o nome de GRUPOS */
+  var ROT = {
+    ped: { sit: { comprada: '🔒 COMPRADA' } },
+    cot: { sit: { semcot: '⚠️ Sem cotação', comprada: '✔ Já comprada', chegou: '✔ Já comprada · recebida' } },
+    aut: { sit: { cotada: 'Para autorizar', comprada: '✓ Comprado', chegou: '✓ Comprado · recebido' } },
+    compra: { sit: { cotada: 'Esperando autorização', autorizada: 'Para comprar', comprada: '✓ Comprado', chegou: '✓ Comprado · recebido' } },
+    rec: { sit: { comprada: 'Compradas pela oficina', chegou: 'Já recebidas' } },
+    ret: { sit: {} }
+  };
+  function rot(k, gk, v, pad) { var r = ROT[k] && ROT[k][gk] && ROT[k][gk][v]; return r || pad; }
+  var NOMEG = { sit: 'Situação', tipo: 'Tipo', paga: 'Quem paga' };
   /* um filtro por aba (o que serve na Compra não serve no Recebimento); SEL/BUSCA = os da aba em uso (usar) */
-  var EST = {}, SEL = { sit: {}, tipo: {}, paga: {} }, BUSCA = '';
-  function usar(k) { var e = EST[k] || (EST[k] = { sel: { sit: {}, tipo: {}, paga: {} }, busca: '' }); SEL = e.sel; BUSCA = e.busca; return e; }
+  /* 16/12 (Weslley): "além de filtrar pode organizar a lista de peças pelos mesmos parâmetros, pode ser uma escolha do
+   * usuário" — cada aba tem o modo Filtrar (esconde) ou Organizar (mesma lista, em grupos pela Situação / Tipo / Quem paga).
+   * Organizar só muda a ordem NA TELA (CSS order): a ordem das peças no card e no envio não muda. A escolha fica lembrada
+   * neste aparelho, por aba. A busca vale nos dois modos. */
+  var PREF = {}; try { PREF = JSON.parse(localStorage.getItem('v2fpOrg') || '{}') || {}; } catch (e) { PREF = {}; }
+  function guardarPref(k, e) { PREF[k] = { modo: e.modo, ord: e.ord }; try { localStorage.setItem('v2fpOrg', JSON.stringify(PREF)); } catch (x) {} }
+  var EST = {}, SEL = { sit: {}, tipo: {}, paga: {} }, BUSCA = '', MODO = 'filtrar', ORD = '';
+  function usar(k) {
+    var e = EST[k]; if (!e) { var pf = PREF[k] || {}; e = EST[k] = { sel: { sit: {}, tipo: {}, paga: {} }, busca: '', modo: pf.modo === 'organizar' ? 'organizar' : 'filtrar', ord: pf.ord || '' }; }
+    SEL = e.sel; BUSCA = e.busca; MODO = e.modo; ORD = e.ord; return e;
+  }
   function buscar(k, v) { usar(k).busca = v; BUSCA = v; }
-  function ativoE(e) { return !!e.busca || GRUPOS.some(function (gr) { return Object.keys(e.sel[gr.k]).length > 0; }); }
-  function ativo() { return ativoE({ sel: SEL, busca: BUSCA }); }
+  function ativoE(e) { return !!e.busca || (e.modo !== 'organizar' && GRUPOS.some(function (gr) { return Object.keys(e.sel[gr.k]).length > 0; })); }
+  function ativo() { return ativoE({ sel: SEL, busca: BUSCA, modo: MODO }); }
+  function organizando() { return MODO === 'organizar' && !!ORD; }
   function algumAtivo() { return Object.keys(EST).some(function (k) { return ativoE(EST[k]); }); }
 
   var st = document.createElement('style');
@@ -12160,6 +12182,26 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2fp-res b{color:#172b4d}'
     + '.v2 .v2fp button.v2fp-limpa{min-height:26px;padding:1px 8px;margin:0;border:0;background:none;color:#0c66e4;text-decoration:underline;font-size:13px;cursor:pointer;box-shadow:none;width:auto}'
     + '.v2fp.v2fp-on{border-color:#0c66e4;box-shadow:inset 3px 0 0 #0c66e4}'
+    // Filtrar | Organizar (botões colados) e "Organizar por"
+    + '.v2fp-mx{display:contents}.v2fp-modo{display:inline-flex}'
+    + '.v2 .v2fp button.v2fp-m{display:inline-block;min-height:26px;padding:1px 10px;margin:0;border:1px solid #c1c7d0;background:#fff;color:#44546f;font-size:12px;font-weight:700;'
+    + 'text-transform:uppercase;letter-spacing:.3px;line-height:18px;cursor:pointer;box-shadow:none;width:auto;border-radius:0}'
+    + '.v2 .v2fp button.v2fp-m:first-child{border-radius:var(--r-sm,6px) 0 0 var(--r-sm,6px)}.v2 .v2fp button.v2fp-m:last-child{border-radius:0 var(--r-sm,6px) var(--r-sm,6px) 0;margin-left:-1px}'
+    + '.v2 .v2fp button.v2fp-m[aria-pressed=true],.v2 #v2fpPainel button.v2fp-m[aria-pressed=true]{background:#0c66e4;border-color:#0c66e4;color:#fff}'
+    + '.v2 .v2fp button.v2fp-o{display:inline-block;min-height:26px;padding:1px 9px;margin:0;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
+    + 'font-size:13px;font-weight:400;line-height:18px;cursor:pointer;box-shadow:none;width:auto}'
+    + '.v2 .v2fp button.v2fp-o[aria-pressed=true],.v2 #v2fpPainel button.v2fp-o[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
+    + '.v2fp button.v2fp-o[aria-pressed=true]::before,#v2fpPainel button.v2fp-o[aria-pressed=true]::before{content:"\\2713  "}'
+    + '.v2fp button.v2fp-m:focus-visible,.v2fp button.v2fp-o:focus-visible,#v2fpPainel button:focus-visible{outline:2px solid #0c66e4;outline-offset:1px;position:relative;z-index:1}'
+    // lista organizada: só a ordem na tela muda (order); títulos dos grupos do Organizar
+    + '.v2fp-org{display:flex !important;flex-direction:column}'
+    + '.v2fp-gh{margin:10px 0 6px;font-size:12px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px}'
+    + '.v2fp-gh:first-child{margin-top:0}'
+    + '.v2toque .v2fp > .v2fp-mx{display:none}'
+    + '#v2fpPainel .v2fp-modo{display:flex;margin:0 0 14px}'
+    + '.v2 #v2fpPainel button.v2fp-m{flex:1 1 0;min-height:44px;padding:6px 10px;margin:0;border:1px solid #c1c7d0;background:#fff;color:#44546f;font-size:16px;font-weight:600;width:auto;box-shadow:none;border-radius:0}'
+    + '.v2 #v2fpPainel button.v2fp-m:first-child{border-radius:var(--r-sm,6px) 0 0 var(--r-sm,6px)}.v2 #v2fpPainel button.v2fp-m:last-child{border-radius:0 var(--r-sm,6px) var(--r-sm,6px) 0;margin-left:-1px}'
+    + '.v2 #v2fpPainel button.v2fp-o{min-height:44px;padding:6px 14px;margin:0;border:1px solid #c1c7d0;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;width:auto;box-shadow:none}'
     + '.v2 .v2fp button.v2fp-abre{display:none}'
     // painel só de visualização (sem permissão) esconde e trava os botões dele; os do filtro continuam valendo
     + '.v2 .v2fp button.v2fp-c,.v2 .v2fp button.v2fp-limpa{display:inline-block}'
@@ -12238,7 +12280,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       var rv = ((c && c.recebiveis) || []).filter(function (x) { return String(x.id) === String(it.dataset.id); })[0];
       if (!rv) return r;
       var fo = /^FORNECIMENTO/.test(rv.lista || ''), p2 = fo ? null : pecaDoNome(c, rv.base || rv.nome);
-      r.sit = rv.ok ? 'chegou' : fo ? 'fo' : 'comprada';
+      r.sit = k === 'ret' ? (lista.id === 'retJa' ? 'retirada' : 'estoque') : rv.ok ? 'chegou' : fo ? 'fo' : 'comprada';
       r.tipo = p2 ? tiposDe(p2) : (/\bPNEU\b/.test(sa(rv.nome)) ? ['PNEU'] : []);
       r.paga = fo ? 'seg' : /PARTICULAR/.test(rv.lista || '') ? 'part' : /COMPLEMENTO/.test(rv.lista || '') ? 'comp' : p2 ? pagaDe(c, p2) : 'seg';
       return r;
@@ -12257,9 +12299,11 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     return out;
   }
   function passa(inf) {
+    if (MODO !== 'organizar') {
     if (Object.keys(SEL.sit).length && !SEL.sit[inf.sit]) return false;
     if (Object.keys(SEL.tipo).length && !inf.tipo.some(function (t) { return SEL.tipo[t]; })) return false;
     if (Object.keys(SEL.paga).length && !SEL.paga[inf.paga]) return false;
+    }
     if (BUSCA) {
       var q = sa(BUSCA).trim(), qo = so(BUSCA), t = sa(inf.txt);
       if (!(t.indexOf(q) >= 0 || (qo.length >= 3 && so(inf.txt).indexOf(qo) >= 0))) return false;
@@ -12274,7 +12318,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (!antes) return null;
     if (b && b.isConnected && b.nextElementSibling === antes) return b;
     if (!b) {
-      b = document.createElement('div'); b.className = 'v2fp'; b.dataset.k = pn.k; b.setAttribute('role', 'search'); b.setAttribute('aria-label', 'Filtrar peças');
+      b = document.createElement('div'); b.className = 'v2fp'; b.dataset.k = pn.k; b.setAttribute('role', 'search'); b.setAttribute('aria-label', 'Filtrar ou organizar peças');
       b.addEventListener('click', cliqueBarra);
       b.addEventListener('input', function (e) { if (e.target.classList.contains('v2fp-q')) { buscar(b.dataset.k, e.target.value); agendar(); } });
       BARRAS[pn.k] = b;
@@ -12285,12 +12329,66 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   function cliqueBarra(e) {
     var bt = e.target.closest('button'); if (!bt) return;
     if (bt.classList.contains('v2fp-c')) { var b = bt.closest('.v2fp'); usar(b.dataset.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); focarChip(b, bt.dataset.g, bt.dataset.v); }
+    else if (bt.classList.contains('v2fp-m')) { var bm = bt.closest('.v2fp'); mudarModo(bm.dataset.k, bt.dataset.m); aplicarTudo(); focarSel(bm, '.v2fp-m[data-m="' + bt.dataset.m + '"]');
+      anunciar(bt.dataset.m === 'organizar' ? 'Organizar: a lista fica em grupos, sem esconder peça.' : 'Filtrar: escolha o que mostrar.'); }
+    else if (bt.classList.contains('v2fp-o')) { var bo = bt.closest('.v2fp'); mudarOrdem(bo.dataset.k, bt.dataset.o); aplicarTudo(); focarSel(bo, '.v2fp-o[data-o="' + bt.dataset.o + '"]');
+      anunciar(ORD ? 'Lista organizada por ' + NOMEG[ORD] + '.' : 'Lista na ordem original.'); }
     else if (bt.classList.contains('v2fp-limpa')) { limpar(); var b2 = bt.closest('.v2fp'); var f = b2 && b2.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); }
     else if (bt.classList.contains('v2fp-abre')) abrirPainel(bt.closest('.v2fp'));
   }
+  function focarSel(b, sel) { var c = b && b.querySelector(sel); if (c) c.focus({ preventScroll: true }); }
   function focarChip(b, gk, v) { if (!b) return; var c = b.querySelector('button.v2fp-c[data-g="' + gk + '"][data-v="' + v + '"]'); if (c) c.focus({ preventScroll: true }); }
   function alternar(gk, v) { if (SEL[gk][v]) delete SEL[gk][v]; else SEL[gk][v] = 1; }
-  function limpar() { EST = {}; SEL = { sit: {}, tipo: {}, paga: {} }; BUSCA = ''; $$('.v2fp-q').forEach(function (q) { q.value = ''; }); aplicarTudo(); }
+  function limpar() {   // limpa o que esconde (botões e busca); o modo Organizar e a ordem escolhida continuam
+    Object.keys(EST).forEach(function (k) { EST[k].sel = { sit: {}, tipo: {}, paga: {} }; EST[k].busca = ''; });
+    SEL = { sit: {}, tipo: {}, paga: {} }; BUSCA = ''; $$('.v2fp-q').forEach(function (q) { q.value = ''; }); aplicarTudo();
+  }
+  function mudarModo(k, modo) {
+    var e = usar(k); e.modo = modo;
+    if (modo === 'organizar' && !e.ord) e.ord = 'sit';
+    guardarPref(k, e); usar(k);
+  }
+  function mudarOrdem(k, o) { var e = usar(k); e.ord = e.ord === o ? '' : o; guardarPref(k, e); usar(k); }
+  function gruposVisiveis(cont) {
+    return GRUPOS.filter(function (gr) {
+      var vals = gr.v.filter(function (v) { return cont[gr.k][v[0]]; });
+      return !(vals.length === 0 || (gr.k === 'paga' && vals.length < 2) || (gr.k === 'tipo' && vals.length === 1 && vals[0][0] === 'SEM'));
+    });
+  }
+  function modoHtml(k, grande) {
+    var b = function (m, t) { return '<button type="button" class="v2fp-m" data-m="' + m + '" aria-pressed="' + (MODO === m) + '">' + t + '</button>'; };
+    return '<div class="v2fp-modo' + (grande ? ' v2fp-pg' : '') + '" role="group" aria-label="O que fazer com a lista">' + b('filtrar', 'Filtrar') + b('organizar', 'Organizar') + '</div>';
+  }
+  function ordHtml(k, cont, grande) {
+    var gs = gruposVisiveis(cont);
+    var cs = gs.map(function (gr) { return '<button type="button" class="v2fp-o" data-o="' + gr.k + '" aria-pressed="' + (ORD === gr.k) + '">' + e8(NOMEG[gr.k]) + '</button>'; }).join('');
+    return grande ? '<div class="v2fp-pg" role="group" aria-label="Organizar por"><span class="v2fp-pgt" aria-hidden="true">Organizar por</span><div class="v2fp-pgc">' + cs + '</div></div>'
+                  : '<div class="v2fp-g" role="group" aria-label="Organizar por"><span class="v2fp-gt" aria-hidden="true">Organizar por:</span>' + cs + '</div>';
+  }
+  /* posição de cada peça no modo Organizar: ordem dos valores em GRUPOS (peça com dois tipos fica no primeiro) */
+  function rankDe(inf) {
+    var gr = GRUPOS.filter(function (x) { return x.k === ORD; })[0]; if (!gr) return 0;
+    var vs = gr.v.map(function (v) { return v[0]; }), cs = ORD === 'tipo' ? inf.tipo : [inf[ORD]];
+    var r = cs.map(function (c) { return vs.indexOf(c); }).filter(function (i) { return i >= 0; });
+    return r.length ? Math.min.apply(null, r) : vs.length;
+  }
+  function organizar(pn, its) {
+    var org = organizando(), gr = GRUPOS.filter(function (x) { return x.k === ORD; })[0];
+    pn.listas.forEach(function (id) {
+      var l = g(id); if (!l) return;
+      $$(':scope > .v2fp-gh', l).forEach(function (h) { h.remove(); });
+      l.classList.toggle('v2fp-org', org);
+      var doL = its.filter(function (x) { return x.lista === l; });
+      if (!org) { doL.forEach(function (x) { x.el.style.removeProperty('order'); }); return; }
+      var cont = {};
+      doL.forEach(function (x) { var r = rankDe(x.inf); x.el.style.setProperty('order', String(r * 2 + 2)); if (!x.el.classList.contains('v2fp-esc')) cont[r] = (cont[r] || 0) + 1; });
+      Object.keys(cont).forEach(function (r) {
+        var v = gr.v[+r], h = document.createElement('div'); h.className = 'v2fp-gh'; h.setAttribute('aria-hidden', 'true'); h.style.order = String(r * 2 + 1);   // o que não é peça ("marcar todas") fica em cima (order 0)
+        h.textContent = (v ? rot(pn.k, ORD, v[0], v[1]) : 'Outras') + ' · ' + cont[r];
+        l.insertBefore(h, l.firstChild);
+      });
+    });
+  }
 
   function contar(pn, its) {
     var cont = { sit: {}, tipo: {}, paga: {} };
@@ -12302,7 +12400,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     });
     return cont;
   }
-  function chipsHtml(cont, grande) {
+  function chipsHtml(cont, grande, k) {
     var h = '';
     GRUPOS.forEach(function (gr) {
       var vals = gr.v.filter(function (v) { return cont[gr.k][v[0]] || SEL[gr.k][v[0]]; });
@@ -12310,9 +12408,9 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       /* 16/12 (Weslley): Situação e Tipo aparecem sempre (mesmo com um valor só), para ver que existem; Quem paga só quando há escolha */
       if (!temSel && (vals.length === 0 || (gr.k === 'paga' && vals.length < 2) || (gr.k === 'tipo' && vals.length === 1 && vals[0][0] === 'SEM'))) return;
       var cs = vals.map(function (v) {
-        var on = !!SEL[gr.k][v[0]], n = cont[gr.k][v[0]] || 0;
-        return '<button type="button" class="v2fp-c" data-g="' + gr.k + '" data-v="' + e8(v[0]) + '" aria-pressed="' + on + '" aria-label="' + e8(gr.t + ': ' + v[1] + ', ' + n + ' peça' + (n === 1 ? '' : 's')) + '">'
-          + e8(v[1]) + '<span class="n" aria-hidden="true">' + n + '</span></button>';
+        var on = !!SEL[gr.k][v[0]], n = cont[gr.k][v[0]] || 0, nm = rot(k, gr.k, v[0], v[1]);
+        return '<button type="button" class="v2fp-c" data-g="' + gr.k + '" data-v="' + e8(v[0]) + '" aria-pressed="' + on + '" aria-label="' + e8(gr.t + ': ' + nm + ', ' + n + ' peça' + (n === 1 ? '' : 's')) + '">'
+          + e8(nm) + '<span class="n" aria-hidden="true">' + n + '</span></button>';
       }).join('');
       h += grande ? '<div class="v2fp-pg" role="group" aria-label="' + e8(gr.t) + '"><span class="v2fp-pgt" aria-hidden="true">' + e8(gr.t) + '</span><div class="v2fp-pgc">' + cs + '</div></div>'
                   : '<div class="v2fp-g" role="group" aria-label="' + e8(gr.t) + '"><span class="v2fp-gt" aria-hidden="true">' + e8(gr.t) + ':</span>' + cs + '</div>';
@@ -12335,28 +12433,32 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var vis = 0;
     its.forEach(function (x) { var ok = !ativo() || passa(x.inf); esconder(x.el, !ok); if (ok) vis++; });
     // título de grupo (seguradora / particular / PAGAS…) sem nenhuma peça à vista some junto
+    organizar(pn, its);
     pn.listas.forEach(function (id) {
       var l = g(id); if (!l) return; var gr = null, tem = false;
-      var fecha = function () { if (gr) esconder(gr, ativo() && !tem); };
+      // no modo Organizar os títulos de grupo da própria tela saem (os do Organizar entram no lugar)
+      var fecha = function () { if (gr) esconder(gr, organizando() || (ativo() && !tem)); };
       Array.prototype.forEach.call(l.children, function (ch) {
         if (ch.classList.contains('grupo')) { fecha(); gr = ch; tem = false; }
         else if (ch.classList.contains('item') && !ch.classList.contains('v2fp-esc')) tem = true;
       });
       fecha();
     });
-    var mostra = its.length >= 3 || ativo();
-    b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo());
+    var mostra = its.length >= 3 || ativo() || organizando();
+    b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo() || organizando());
     if (!mostra) return;
     $$('button, input', b).forEach(function (x) { if (x.disabled) x.disabled = false; });   // somenteLeitura() trava tudo do painel
     var cont = contar(pn, its), q = b.querySelector('.v2fp-q'), temFoco = q && document.activeElement === q;
-    var chave = JSON.stringify([cont, SEL, BUSCA, its.length, vis, toque()]);
+    var chave = JSON.stringify([cont, SEL, BUSCA, MODO, ORD, its.length, vis, toque()]);
     if (b.dataset.v2fp === chave && b.querySelector('.v2fp-res')) return;
     b.dataset.v2fp = chave;
     var fo = document.activeElement && b.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
-    var nSel = Object.keys(SEL.sit).length + Object.keys(SEL.tipo).length + Object.keys(SEL.paga).length + (BUSCA ? 1 : 0);
-    var res = ativo() ? 'Mostrando <b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : its.length + ' peças';
+    var ae = document.activeElement, foS = ae && b.contains(ae) ? (ae.classList.contains('v2fp-m') ? '.v2fp-m[data-m="' + ae.dataset.m + '"]' : ae.classList.contains('v2fp-o') ? '.v2fp-o[data-o="' + ae.dataset.o + '"]' : null) : null;
+    var nSel = (MODO === 'organizar' ? 0 : Object.keys(SEL.sit).length + Object.keys(SEL.tipo).length + Object.keys(SEL.paga).length) + (BUSCA ? 1 : 0);
+    var res = (ativo() ? 'Mostrando <b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : its.length + ' peças')
+      + (organizando() ? ' · por ' + e8(NOMEG[ORD].toLowerCase()) : '');
     if (!q) {
-      b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog"></button><span class="v2fp-tit" aria-hidden="true">Filtrar</span><span class="v2fp-chips"></span>'
+      b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog"></button><span class="v2fp-mx"></span><span class="v2fp-chips"></span>'
         + '<span class="v2fp-busca"><label class="v2fp-sr" for="v2fpQ' + pn.k + '">Buscar peça por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQ' + pn.k + '" placeholder="🔎 Código ou nome" autocomplete="off" spellcheck="false" enterkeyhint="search"></span>'
         + '<span class="v2fp-res"><span class="v2fp-rt" role="status" aria-live="polite"></span><button type="button" class="v2fp-limpa">Limpar filtro</button></span>';
       q = b.querySelector('.v2fp-q');
@@ -12365,12 +12467,14 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var cx = b.querySelector('.v2fp-chips');
     // os chips ficam direto na barra (filhos), para a faixa quebrar linha como um bloco só
     $$(':scope > .v2fp-g', b).forEach(function (x) { x.remove(); });
-    cx.insertAdjacentHTML('afterend', chipsHtml(cont, false));
+    b.querySelector('.v2fp-mx').innerHTML = modoHtml(pn.k, false);
+    cx.insertAdjacentHTML('afterend', MODO === 'organizar' ? ordHtml(pn.k, cont, false) : chipsHtml(cont, false, pn.k));
     $$('button', b).forEach(function (x) { if (x.disabled) x.disabled = false; });
-    b.querySelector('.v2fp-abre').innerHTML = '<span aria-hidden="true">⚙️</span>Filtrar peças' + (nSel ? ' (' + nSel + ')' : '');
+    b.querySelector('.v2fp-abre').innerHTML = '<span aria-hidden="true">⚙️</span>' + (MODO === 'organizar' ? 'Organizar peças' : 'Filtrar peças') + (nSel ? ' (' + nSel + ')' : '');
     var rt = b.querySelector('.v2fp-rt'); if (rt.innerHTML !== res) rt.innerHTML = res;
     b.querySelector('.v2fp-limpa').hidden = !ativo();
     if (fo) focarChip(b, fo[0], fo[1]);
+    if (foS) focarSel(b, foS);
     if (PAINEL && PAINEL._pn === pn) desenharPainel();
   }
   function aplicarTudo() { FAZENDO = true; try { PAINEIS.forEach(function (pn) { try { aplicar(pn); } catch (e) {} }); ligarObs(); } finally { FAZENDO = false; } }
@@ -12398,7 +12502,10 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var vis = its.filter(function (x) { return !ativo() || passa(x.inf); }).length, cont = contar(pn, its);
     var fo = document.activeElement && PAINEL.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
     var corpo = PAINEL.querySelector('.v2fp-corpo');
-    corpo.innerHTML = chipsHtml(cont, true);
+    var ae = document.activeElement, foS = ae && PAINEL.contains(ae) ? (ae.classList.contains('v2fp-m') ? '.v2fp-m[data-m="' + ae.dataset.m + '"]' : ae.classList.contains('v2fp-o') ? '.v2fp-o[data-o="' + ae.dataset.o + '"]' : null) : null;
+    corpo.innerHTML = modoHtml(pn.k, true) + (MODO === 'organizar' ? ordHtml(pn.k, cont, true) : chipsHtml(cont, true, pn.k));
+    var tt = PAINEL.querySelector('#v2fpPainel-t'); if (tt) tt.textContent = MODO === 'organizar' ? 'Organizar peças' : 'Filtrar peças';
+    if (foS) { var cs = PAINEL.querySelector(foS); if (cs) cs.focus({ preventScroll: true }); }
     PAINEL.querySelector('#v2fpVer').textContent = vis === its.length ? 'Ver as ' + its.length + ' peças' : 'Ver ' + vis + ' peça' + (vis === 1 ? '' : 's');
     PAINEL.querySelector('#v2fpLimpaP').hidden = !ativo();
     if (fo) { var c = PAINEL.querySelector('button.v2fp-c[data-g="' + fo[0] + '"][data-v="' + fo[1] + '"]'); if (c) c.focus({ preventScroll: true }); }
@@ -12420,6 +12527,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       var bt = e.target.closest('button'); if (!bt) return;
       if (e.detail > 0 && performance.now() - PAINEL._t0 < 400) return;
       if (bt.classList.contains('v2fp-c')) { usar(PAINEL._pn.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); desenharPainel(); focarChipP(bt.dataset.g, bt.dataset.v); }
+      else if (bt.classList.contains('v2fp-m')) { var m = bt.dataset.m; mudarModo(PAINEL._pn.k, m); aplicarTudo(); desenharPainel(); var cm = PAINEL.querySelector('.v2fp-m[data-m="' + m + '"]'); if (cm) cm.focus({ preventScroll: true }); }
+      else if (bt.classList.contains('v2fp-o')) { var o = bt.dataset.o; mudarOrdem(PAINEL._pn.k, o); aplicarTudo(); desenharPainel(); var co = PAINEL.querySelector('.v2fp-o[data-o="' + o + '"]'); if (co) co.focus({ preventScroll: true }); }
       else if (bt.id === 'v2fpVer') fecharPainel(true);
       else if (bt.id === 'v2fpLimpaP') { limpar(); q.value = ''; desenharPainel(); var v = PAINEL.querySelector('#v2fpVer'); if (v) v.focus(); }
     });
