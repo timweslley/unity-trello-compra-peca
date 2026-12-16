@@ -12171,11 +12171,11 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2fp-gt{font-size:12px;color:#44546f;margin-right:2px}'
     + '.v2 .v2fp button.v2fp-c{min-height:26px;padding:1px 9px;margin:0;border:1px solid #8590a2;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
     + 'font-size:13px;font-weight:400;line-height:18px;cursor:pointer;box-shadow:none;width:auto}'
-    + '.v2 .v2fp button.v2fp-c:hover{background:#f1f2f4}'
+    + '.v2 .v2fp button.v2fp-c:hover{background:#f1f2f4}.v2 .v2fp button.v2fp-c{white-space:nowrap}'
     + '.v2 .v2fp button.v2fp-c[aria-pressed=true]{background:#e9f2ff;border-color:#0c66e4;color:#0055cc;font-weight:600}'
     + '.v2fp button.v2fp-c[aria-pressed=true]::before{content:"\\2713  "}'
     + '.v2fp-c .n{color:#44546f;font-weight:400;margin-left:3px}.v2fp-c[aria-pressed=true] .n{color:#0055cc}'
-    + '.v2fp-busca{display:flex;align-items:center;gap:4px;flex:1 1 130px;min-width:120px;max-width:260px}'
+    + '.v2fp-busca{display:flex;align-items:center;gap:4px;flex:1 1 150px;min-width:140px;max-width:260px}'
     + '.v2 .v2fp input.v2fp-q{width:100%;min-height:26px;padding:2px 8px;margin:0;font-size:13px;border:1px solid #8590a2;border-radius:var(--r-sm,6px);color:#172b4d;background:#fff;box-sizing:border-box}'
     + '.v2fp input.v2fp-q:focus,.v2fp button:focus-visible{outline:2px solid #0c66e4;outline-offset:1px}'
     + '.v2fp-res{margin-left:auto;display:flex;align-items:center;gap:6px;color:#44546f;white-space:nowrap}'
@@ -12198,12 +12198,12 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2fp-gh{margin:12px 0 6px;font-size:12px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px}'
     + '.v2fp-vz{order:0;margin:4px 0 8px;font-size:14px;line-height:20px;color:#44546f}'
     + '.v2 .v2fp-vz button.v2fp-vzl{display:inline;min-height:0;padding:0 2px;margin:0 0 0 4px;border:0;background:none;color:#0c66e4;text-decoration:underline;font:inherit;cursor:pointer;box-shadow:none;width:auto}'
-    + '.v2toque .v2fp-vz button.v2fp-vzl{min-height:44px}'
+    + '.v2pc .v2fp-vz button.v2fp-vzl{min-height:26px}.v2toque .v2fp-vz{line-height:20px}.v2toque .v2fp-vz button.v2fp-vzl{min-height:44px}'
     // 16/12 (avaliação de design): a ordem na tela é a do DOM (a do Tab) — Filtrar/Organizar, busca, [Organizar por], resultado; os chips na 2ª linha
     + '.v2pc .v2fp > .v2fp-chips{flex-basis:100%;height:0;margin:-3px 0}.v2pc .v2fp.v2fp-orgm > .v2fp-chips{display:none}'
     // tela estreita (ou zoom grande): Filtrar/Organizar e resultado em cima, a busca inteira embaixo, cada grupo de chips numa linha que rola de lado
     + '@media (max-width:480px){.v2pc .v2fp > .v2fp-res{order:1}.v2pc .v2fp > .v2fp-busca{order:2;flex:1 1 100%;max-width:none}'
-    + '.v2pc .v2fp > .v2fp-chips{order:3}.v2pc .v2fp > .v2fp-g{order:4;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px}}'
+    + '.v2pc .v2fp > .v2fp-chips{order:3}.v2pc .v2fp > .v2fp-g{order:4;max-width:100%}}'
     + '.v2toque .v2fp > .v2fp-mx{display:none}'
     + '#v2fpPainel .v2fp-modo{display:flex;margin:0 0 14px}'
     + '.v2 #v2fpPainel button.v2fp-m{flex:1 1 0;min-height:44px;padding:6px 10px;margin:0;border:1px solid #8590a2;background:#fff;color:#44546f;font-size:16px;font-weight:600;width:auto;box-shadow:none;border-radius:0}'
@@ -12342,7 +12342,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var bt = e.target.closest('button'); if (!bt) return;
     if (bt.classList.contains('v2fp-c')) { var b = bt.closest('.v2fp'); usar(b.dataset.k); alternar(bt.dataset.g, bt.dataset.v); aplicarTudo(); focarChip(b, bt.dataset.g, bt.dataset.v); }
     else if (bt.classList.contains('v2fp-m')) { var bm = bt.closest('.v2fp'); mudarModo(bm.dataset.k, bt.dataset.m); aplicarTudo(); focarSel(bm, '.v2fp-m[data-m="' + bt.dataset.m + '"]');
-      anunciar(bt.dataset.m === 'organizar' ? 'Organizar: a lista fica em grupos, sem esconder peça.' : 'Filtrar: escolha o que mostrar.'); }
+      var temSel = GRUPOS.some(function (gr) { return Object.keys(SEL[gr.k]).length > 0; });
+      anunciar(bt.dataset.m === 'organizar' ? 'Organizar por ' + NOMEG[ORD].toLowerCase() + ': a lista fica em grupos, sem esconder peça' + (temSel ? '; os botões do filtro ficam guardados.' : '.') : temSel ? 'Filtrar: o filtro que estava marcado voltou.' : 'Filtrar: escolha o que mostrar.'); }
     else if (bt.classList.contains('v2fp-o')) { var bo = bt.closest('.v2fp'); mudarOrdem(bo.dataset.k, bt.dataset.o); aplicarTudo(); focarSel(bo, '.v2fp-o[data-o="' + bt.dataset.o + '"]');
       anunciar(ORD ? 'Lista organizada por ' + NOMEG[ORD] + '.' : 'Lista na ordem original.'); }
     else if (bt.classList.contains('v2fp-limpa')) { limpar(); var b2 = bt.closest('.v2fp'); var f = b2 && b2.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); }
@@ -12388,17 +12389,22 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var org = organizando(), gr = GRUPOS.filter(function (x) { return x.k === ORD; })[0];
     pn.listas.forEach(function (id) {
       var l = g(id); if (!l) return;
-      $$(':scope > .v2fp-gh', l).forEach(function (h) { h.remove(); });
-      l.classList.toggle('v2fp-org', org);
-      var doL = its.filter(function (x) { return x.lista === l; });
-      if (!org) { doL.forEach(function (x) { x.el.style.removeProperty('order'); }); return; }
-      var cont = {};
-      doL.forEach(function (x) { var r = rankDe(x.inf); x.el.style.setProperty('order', String(r * 2 + 2)); if (!x.el.classList.contains('v2fp-esc')) cont[r] = (cont[r] || 0) + 1; });
-      if (Object.keys(cont).length < 2) return;   // 16/12 (avaliação de design): um grupo só, o título não diz nada
-      Object.keys(cont).forEach(function (r) {
-        var v = gr.v[+r], h = document.createElement('div'); h.className = 'v2fp-gh'; h.setAttribute('aria-hidden', 'true'); h.style.order = String(r * 2 + 1);   // o que não é peça ("marcar todas") fica em cima (order 0)
-        h.textContent = (v ? rot(pn.k, ORD, v[0], v[1]) : 'Outras') + ' · ' + cont[r];
-        l.insertBefore(h, l.firstChild);
+      if (l.classList.contains('v2fp-org') !== org) l.classList.toggle('v2fp-org', org);
+      var doL = its.filter(function (x) { return x.lista === l; }), quer = [];
+      if (!org) doL.forEach(function (x) { if (x.el.style.order) x.el.style.removeProperty('order'); });
+      else {
+        var cont = {};
+        doL.forEach(function (x) { var r = rankDe(x.inf), o = String(r * 2 + 2); if (x.el.style.order !== o) x.el.style.setProperty('order', o); if (!x.el.classList.contains('v2fp-esc')) cont[r] = (cont[r] || 0) + 1; });
+        // 16/12 (avaliação de design): um grupo só, o título não diz nada (e o título da própria tela fica)
+        if (Object.keys(cont).length >= 2) quer = Object.keys(cont).map(function (r) { var v = gr.v[+r]; return [String(r * 2 + 1), (v ? rot(pn.k, ORD, v[0], v[1]) : 'Outras') + ' · ' + cont[r]]; });
+      }
+      l.dataset.v2fpGh = quer.length ? '1' : '';
+      var tem = $$(':scope > .v2fp-gh', l);
+      if (tem.map(function (h) { return h.style.order + '|' + h.textContent; }).join('#') === quer.map(function (q) { return q[0] + '|' + q[1]; }).join('#')) return;
+      tem.forEach(function (h) { l.removeChild(h); });
+      quer.forEach(function (q) {
+        var h = document.createElement('div'); h.className = 'v2fp-gh'; h.setAttribute('aria-hidden', 'true'); h.style.order = q[0];   // o que não é peça ("marcar todas") fica em cima (order 0)
+        h.textContent = q[1]; l.appendChild(h);
       });
     });
   }
@@ -12450,14 +12456,15 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     pn.listas.forEach(function (id) {
       var l = g(id); if (!l) return; var gr = null, tem = false;
       // no modo Organizar os títulos de grupo da própria tela saem (os do Organizar entram no lugar)
-      var fecha = function () { if (gr) esconder(gr, organizando() || (ativo() && !tem)); };
+      var fecha = function () { if (gr) esconder(gr, (organizando() && l.dataset.v2fpGh === '1') || (ativo() && !tem)); };
       Array.prototype.forEach.call(l.children, function (ch) {
         if (ch.classList.contains('grupo')) { fecha(); gr = ch; tem = false; }
         else if (ch.classList.contains('item') && !ch.classList.contains('v2fp-esc')) tem = true;
       });
       fecha();
       // 16/12 (teste independente): parte da lista que o filtro esvaziou ganha um aviso em vez de ficar em branco
-      $$(':scope > .v2fp-vz', l).forEach(function (x) { l.removeChild(x); });
+      var vzs = $$(':scope > .v2fp-vz', l), vz = vzs[0] || null;
+      vzs.slice(1).forEach(function (x) { l.removeChild(x); });
       var doL = its.filter(function (x) { return x.lista === l; }), visL = function (x) { return !x.el.classList.contains('v2fp-esc'); };
       // 16/12 (avaliação de design): "marcar todas" / "Chegou tudo" somem enquanto o filtro esconde peça (marcariam peça que não se vê)
       var escAlgum = its.some(function (x) { return !visL(x); });
@@ -12465,15 +12472,19 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
         if (!ch.classList.contains('item') && !ch.classList.contains('grupo') && !/\bv2fp-(gh|vz)\b/.test(ch.className) && TODAS && TODAS.test(ch.textContent || '')) esconder(ch, escAlgum);
       });
       if (ativo() && doL.length && !doL.some(visL)) {
-        var depois = its.some(function (x) { return x.lista !== l && visL(x) && (l.compareDocumentPosition(x.lista) & Node.DOCUMENT_POSITION_FOLLOWING); });
-        var vz = document.createElement('div'); vz.className = 'v2fp-vz';
-        vz.innerHTML = 'Nenhuma peça aqui com esse filtro' + (depois ? '; as que servem estão mais abaixo.' : '.') + '<button type="button" class="v2fp-vzl">Limpar filtro</button>';
-        vz.querySelector('button').addEventListener('click', function () { limpar(); var b0 = BARRAS[pn.k], f = b0 && b0.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); });
-        l.appendChild(vz);
-      }
+        var outra = function (bit) { return its.some(function (x) { return x.lista !== l && visL(x) && (l.compareDocumentPosition(x.lista) & bit); }); };
+        var txt = 'Nenhuma peça aqui com esse filtro' + (outra(Node.DOCUMENT_POSITION_FOLLOWING) ? '; as que servem estão mais abaixo.' : outra(Node.DOCUMENT_POSITION_PRECEDING) ? '; as que servem estão mais acima.' : '.');
+        if (!vz) {
+          vz = document.createElement('div'); vz.className = 'v2fp-vz';
+          vz.innerHTML = '<span></span><button type="button" class="v2fp-vzl">Limpar filtro</button>';
+          vz.querySelector('button').addEventListener('click', function () { limpar(); var b0 = BARRAS[pn.k], f = b0 && b0.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); });
+          l.appendChild(vz);
+        }
+        if (vz.firstChild.textContent !== txt) vz.firstChild.textContent = txt;
+      } else if (vz) l.removeChild(vz);
     });
     var mostra = its.length >= 5 || ativo() || organizando();   // 16/12 (avaliação de design): lista curta não precisa de filtro
-    b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo() || organizando()); b.classList.toggle('v2fp-orgm', MODO === 'organizar');
+    b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo()); b.classList.toggle('v2fp-orgm', MODO === 'organizar');
     if (!mostra) return;
     $$('button, input', b).forEach(function (x) { if (x.disabled) x.disabled = false; });   // somenteLeitura() trava tudo do painel
     var cont = contar(pn, its), q = b.querySelector('.v2fp-q'), temFoco = q && document.activeElement === q;
@@ -12483,11 +12494,11 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var fo = document.activeElement && b.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
     var ae = document.activeElement, foS = ae && b.contains(ae) ? (ae.classList.contains('v2fp-m') ? '.v2fp-m[data-m="' + ae.dataset.m + '"]' : ae.classList.contains('v2fp-o') ? '.v2fp-o[data-o="' + ae.dataset.o + '"]' : null) : null;
     var nSel = (MODO === 'organizar' ? 0 : Object.keys(SEL.sit).length + Object.keys(SEL.tipo).length + Object.keys(SEL.paga).length) + (BUSCA ? 1 : 0);
-    var res = ativo() ? '<span class="v2fp-sr">Mostrando </span><b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : its.length + ' peças';
+    var res = ativo() && vis < its.length ? '<span class="v2fp-sr">Mostrando </span><b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : its.length + ' peças';
     if (!q) {
       // ordem do DOM = ordem na tela e do Tab: Filtrar/Organizar, busca, [Organizar por], resultado, chips
-      b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog"></button><span class="v2fp-mx"></span>'
-        + '<span class="v2fp-busca"><label class="v2fp-sr" for="v2fpQ' + pn.k + '">Buscar peça por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQ' + pn.k + '" placeholder="Código ou nome da peça" autocomplete="off" spellcheck="false" enterkeyhint="search"></span>'
+      b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog" aria-expanded="false"></button><span class="v2fp-mx"></span>'
+        + '<span class="v2fp-busca"><label class="v2fp-sr" for="v2fpQ' + pn.k + '">Buscar peça por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQ' + pn.k + '" placeholder="Código ou nome" autocomplete="off" spellcheck="false" enterkeyhint="search"></span>'
         + '<span class="v2fp-res"><span class="v2fp-rt" role="status" aria-live="polite"></span><button type="button" class="v2fp-limpa" aria-label="Limpar filtro">Limpar</button></span><span class="v2fp-chips"></span>';
       q = b.querySelector('.v2fp-q');
     }
@@ -12500,7 +12511,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     else cx.insertAdjacentHTML('afterend', chipsHtml(cont, false, pn.k));
     $$('button', b).forEach(function (x) { if (x.disabled) x.disabled = false; });
     var ab = b.querySelector('.v2fp-abre'), abT = MODO === 'organizar' ? 'Organizar peças' : 'Filtrar peças';
-    ab.innerHTML = FUNIL + abT + (nSel ? ' (' + nSel + ')' : '');
+    ab.innerHTML = (MODO === 'organizar' ? ORDENA : FUNIL) + abT + (nSel ? ' (' + nSel + ')' : '');
     ab.setAttribute('aria-label', abT + (nSel ? ', ' + nSel + (nSel === 1 ? ' filtro ativo' : ' filtros ativos') : ''));
     var rt = b.querySelector('.v2fp-rt'); if (rt.innerHTML !== res) rt.innerHTML = res;
     b.querySelector('.v2fp-limpa').hidden = !ativo();
@@ -12509,13 +12520,19 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (PAINEL && PAINEL._pn === pn) desenharPainel();
   }
   var FUNIL = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  var ORDENA = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h11M4 18h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   function aplicarTudo() { FAZENDO = true; try { PAINEIS.forEach(function (pn) { try { aplicar(pn); } catch (e) {} }); ligarObs(); } finally { FAZENDO = false; } }
   var tmr = null; function agendar() { clearTimeout(tmr); tmr = setTimeout(aplicarTudo, 120); }
   function ligarObs() {
     PAINEIS.forEach(function (pn) {
       pn.listas.forEach(function (id) {
         var l = g(id); if (!l || (OBS[id] && OBS[id].el === l)) return;
-        var mo = new MutationObserver(function () { if (!FAZENDO) agendar(); });
+        var nosso = function (n) { return n.nodeType === 1 && /\bv2fp-(gh|vz)\b/.test(n.className || ''); };
+        var mo = new MutationObserver(function (ms) {
+          if (FAZENDO) return;
+          if (ms.every(function (m) { return Array.prototype.every.call(m.addedNodes, nosso) && Array.prototype.every.call(m.removedNodes, nosso); })) return;
+          agendar();
+        });
         mo.observe(l, { childList: true }); OBS[id] = { el: l, mo: mo };
       });
     });
@@ -12541,7 +12558,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (pst && pst.textContent !== pt) pst.textContent = pt;
     var tt = PAINEL.querySelector('#v2fpPainel-t'); if (tt) tt.textContent = MODO === 'organizar' ? 'Organizar peças' : 'Filtrar peças';
     if (foS) { var cs = PAINEL.querySelector(foS); if (cs) cs.focus({ preventScroll: true }); }
-    PAINEL.querySelector('#v2fpVer').textContent = vis === its.length ? 'Ver as ' + its.length + ' peças' : 'Ver ' + vis + ' peça' + (vis === 1 ? '' : 's');
+    PAINEL.querySelector('#v2fpVer').textContent = vis === 0 ? 'Nenhuma peça · voltar' : 'Ver ' + vis + ' peça' + (vis === 1 ? '' : 's');
     PAINEL.querySelector('#v2fpLimpaP').hidden = !ativo();
     if (fo) { var c = PAINEL.querySelector('button.v2fp-c[data-g="' + fo[0] + '"][data-v="' + fo[1] + '"]'); if (c) c.focus({ preventScroll: true }); }
   }
@@ -12551,7 +12568,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     FUNDO = document.createElement('div'); FUNDO.id = 'v2fpFundo';
     PAINEL = document.createElement('div'); PAINEL.id = 'v2fpPainel'; PAINEL._pn = pn; PAINEL._gat = b.querySelector('.v2fp-abre'); PAINEL._t0 = performance.now();
     PAINEL.setAttribute('role', 'dialog'); PAINEL.setAttribute('aria-modal', 'true'); PAINEL.setAttribute('aria-labelledby', 'v2fpPainel-t');
-    PAINEL.innerHTML = '<div class="v2fp-ph"><p class="v2-bt" id="v2fpPainel-t">Filtrar peças</p><button type="button" class="v2fp-x" aria-label="Fechar">×</button></div>'
+    PAINEL.innerHTML = '<div class="v2fp-ph"><p class="v2-bt" id="v2fpPainel-t" tabindex="-1">Filtrar peças</p><button type="button" class="v2fp-x" aria-label="Fechar">×</button></div>'
       + '<p class="v2fp-sr" id="v2fpPst" role="status" aria-live="polite"></p><div class="v2fp-corpo1"></div>'
       + '<div class="v2fp-pg"><label for="v2fpQP">Buscar por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQP" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Ex.: 5U0807221 ou PARACHOQUE"></div>'
       + '<div class="v2fp-corpo2"></div>'
@@ -12580,7 +12597,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     });
     FUNDO.addEventListener('mousedown', function (e) { e.preventDefault(); fecharPainel(true); });
     desenharPainel();
-    setTimeout(function () { var f = PAINEL && PAINEL.querySelector('button.v2fp-c, #v2fpVer'); if (f) f.focus({ preventScroll: true }); }, 30);
+    if (PAINEL._gat) PAINEL._gat.setAttribute('aria-expanded', 'true');
+    setTimeout(function () { var f = PAINEL && PAINEL.querySelector('#v2fpPainel-t'); if (f) f.focus({ preventScroll: true }); }, 30);   // 16/12 (acessibilidade): o leitor começa pelo título
   }
   /* 16/12 (avaliação de acessibilidade): com o painel ou o balão aberto, o resto da página fica inerte (leitor de tela não sai dele) */
   function inerte(manter) {
@@ -12594,7 +12612,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   function focarChipP(gk, v) { var c = PAINEL && PAINEL.querySelector('button.v2fp-c[data-g="' + gk + '"][data-v="' + v + '"]'); if (c) c.focus({ preventScroll: true }); }
   function fecharPainel(devolver) {
     if (!PAINEL) return;
-    var gat = PAINEL._gat, pn = PAINEL._pn; if (PAINEL._solta) PAINEL._solta(); PAINEL.remove(); FUNDO.remove(); PAINEL = null; FUNDO = null;
+    var gat = PAINEL._gat, pn = PAINEL._pn; if (gat) gat.setAttribute('aria-expanded', 'false'); if (PAINEL._solta) PAINEL._solta(); PAINEL.remove(); FUNDO.remove(); PAINEL = null; FUNDO = null;
     aplicarTudo();
     if (devolver) {
       var b = BARRAS[pn.k];
