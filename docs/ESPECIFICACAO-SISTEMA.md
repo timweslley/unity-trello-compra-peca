@@ -57,14 +57,22 @@ ou mais). Botões com a contagem, em grupos: **Situação** — Sem cotação ·
 (falta comprar) · Comprada (falta chegar: travada COMPRADA, item em PAGAS ou recebível PAGAS sem ✔) · Chegou (recebível com ✔) · Da
 seguradora (FO, recebível FORNECIMENTO pendente) · 🚫 Não comprar · Nova (peça ainda não enviada, no pedido); **Tipo** — Genuíno,
 Original, Paralelo, Usado, Pneu, Sem tipo (peça com dois tipos entra nos dois); **Quem paga** — Seguradora, Particular, Complemento;
-e **busca** por código ou nome (sem acento; no pedido lê também o que está digitado). Dentro do grupo vale qualquer botão marcado;
+e **busca** por código ou nome (sem acento, palavras em qualquer ordem; no pedido lê também o que está digitado; só espaço não conta).
+**Nomes de cada tela (16/12, Weslley: "o nome dos filtros deve ser o mesmo do botão")**: o botão usa a palavra que a aba mostra na
+peça — Pedido "🔒 COMPRADA"; Cotação "⚠️ Sem cotação", "✔ Já comprada"; Autorizar "Para autorizar", "✓ Comprado"; Compra "Esperando
+autorização", "Para comprar", "✓ Comprado"; Recebimento "Compradas pela oficina", "Já recebidas", "Fornecidas pela seguradora"; Retirada
+"No estoque", "Já retiradas"; tipos em maiúsculas (GENUÍNO, PARALELO…). **Filtrar ou Organizar (16/12)**: a barra começa com a escolha
+FILTRAR / ORGANIZAR. Organizar agrupa a lista na tela por Situação, Tipo ou Quem paga (títulos "GENUÍNO · 3"), sem esconder peça e
+sem mudar a ordem real, o número da peça nem o que é enviado (só `order` de CSS); sempre há uma opção escolhida (peça com dois tipos
+fica no primeiro). A escolha (modo e critério) fica guardada no aparelho por aba (`localStorage` `v2fpOrg`); "Limpar filtro" limpa os
+botões e a busca e mantém o modo. Parte da lista que o filtro esvazia (sem título de grupo) mostra "Nenhuma peça desta parte no filtro". Dentro do grupo vale qualquer botão marcado;
 entre grupos, todos. Situação e Tipo aparecem sempre, mesmo com um valor só (16/12, Weslley não achava "comprada" nem
 "genuína/paralelo"); Tipo só com "Sem tipo" e Quem paga com um valor só não aparecem. Mostra "Mostrando X de Y peças · Limpar filtro"; título de grupo sem peça
 à vista some junto. Computador: faixa compacta; celular/tablet: botão "Filtrar peças" (44 px) que abre um painel de baixo para cima
 com "Ver N peças". Cada aba tem o seu filtro; card novo começa sem filtro.
 **Só aparência — o envio é o mesmo.** A peça filtrada fica escondida na tela mas continua na página (a coluna "o que falta" e as
 conferências continuam vendo todas). Ir para uma peça escondida (clique no "o que falta", erro do envio), usar a coluna lateral ou
-"marcar todas"/"Chegou tudo" limpa o filtro antes. Enviar ou Salvar parcial com peça escondida pergunta num balão: "N peças estão
+"marcar todas"/"Chegou tudo" limpa o filtro antes. Enviar ou Salvar parcial com peça escondida (também o Enviar pedido da coluna do lado, no computador) pergunta num balão: "N peças estão
 escondidas pelo filtro — Ver todas as peças / Enviar assim mesmo" (as escondidas vão do jeito que estão). Chave
 `PU_CFG.FILTRO_PECAS` (`'teste'` → `'todos'` com OK).
 

@@ -12271,7 +12271,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       // 16/12 (teste independente): parte da lista que o filtro esvaziou ganha um aviso em vez de ficar em branco
       $$(':scope > .v2fp-vz', l).forEach(function (x) { l.removeChild(x); });
       var doL = its.filter(function (x) { return x.lista === l; });
-      if (ativo() && doL.length && !doL.some(function (x) { return !x.el.classList.contains('v2fp-esc'); })) {
+      if (ativo() && doL.length && !l.querySelector(':scope > .grupo') && !doL.some(function (x) { return !x.el.classList.contains('v2fp-esc'); })) {
         var vz = document.createElement('div'); vz.className = 'v2fp-vz'; vz.textContent = 'Nenhuma peça desta parte no filtro.'; l.appendChild(vz);
       }
     });
