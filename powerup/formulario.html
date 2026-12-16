@@ -12713,6 +12713,16 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     P + ' > .v2-fotopeca > .fp-bt::before{content:"\\1F4F7  Foto";font-size:13px;font-weight:600}',
     P + ' > .v2-fotopeca > .v2cp-fpdica{position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important}',
     '}',
+    /* ---- 3b) peça do pedido no computador, lista acima de 700 px (Weslley 16/12 05h13: "a linha de pedido pode ser mais compacta") ----
+     * Antes: 3 andares (campos · tipos e ações · "Foto da peça" sozinho com a dica). Agora 2: o botão de foto (sem a dica neutra)
+     * vai para o fim da 1ª linha, depois do valor. Quando a foto falta ou já tem foto, a linha da foto continua embaixo como antes. */
+    '@container pecas (min-width:701px){',
+    P + '{grid-template-columns:28px 168px minmax(0, 1fr) 44px 104px auto !important}',
+    P + ' > .v2-fotopeca:not(:has(.fp-falta, .fp-ok, .fp-foto)){grid-row:1 !important;grid-column:6 !important;align-self:end !important;margin:0 !important;order:0 !important}',
+    P + ' > .v2-fotopeca:not(:has(.fp-falta, .fp-ok, .fp-foto)) > .fp-bt{font-size:0 !important;gap:0 !important;padding:4px 10px !important;white-space:nowrap}',
+    P + ' > .v2-fotopeca:not(:has(.fp-falta, .fp-ok, .fp-foto)) > .fp-bt::before{content:"\\1F4F7  Foto";font-size:13px;font-weight:600}',
+    P + ' > .v2-fotopeca > .v2cp-fpdica{position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important}',
+    '}',
     /* ---- 3) peça aberta no celular/tablet: código e quantidade lado a lado ---- */
     T + ' > .grade{grid-template-columns:minmax(0, 1fr) 156px !important;gap:12px 10px !important;align-items:end}',
     T + ' > .grade > :is(div:has(> .f-codigo), div:has(.f-medida)){grid-column:1 !important;grid-row:1 !important}',
