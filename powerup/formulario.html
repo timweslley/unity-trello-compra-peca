@@ -3408,6 +3408,9 @@ iniciar();
   .v2pc.v2-pedtopo #v2ped-tipo { flex-basis:auto !important; padding-top:0 !important; flex-wrap:nowrap !important; }
   .v2pc.v2-pedtopo #v2ped-dir .v2ped-novo { order:0 !important; }
   .v2pc.v2-pedtopo #v2ped-tipo .chips { flex-wrap:nowrap !important; }
+  /* 16/12 (teste no principal, avaliação de design): a dica da placa ("Nenhum card aberto… card novo") ficava por baixo dos botões de tipo e o "?" encostava em "Retorno" — a linha quebra e a dica ganha espaço próprio */
+  .v2pc.v2-pedtopo #v2ped-tipo:has(> #dicaPlaca:not(:empty)) { flex-wrap:wrap !important; row-gap:4px !important; }
+  .v2pc.v2-pedtopo #v2ped-tipo > #dicaPlaca { flex:1 1 220px; min-width:0; margin:0 !important; }
   .v2pc.v2-pedtopo #v2ped-dir { order:2; margin-left:auto; flex:0 0 auto; gap:8px; flex-wrap:nowrap; }
   .v2pc.v2-pedtopo #v2ped-dir .v2ped-novo { margin:0 6px 0 0; padding-right:14px; border-right:1px solid #dcdfe4; }
   .v2pc #v2topo .v2ped-novo button { width:auto !important; height:36px !important; min-height:36px !important; padding:0 14px !important; font-size:14px !important; font-weight:600; }
@@ -4673,6 +4676,7 @@ iniciar();
   html.v2toque #cotItens .cot-lida > :is(.selo, .selo-eco) { margin:0 !important; }
   html.v2toque #cotItens .cot-lida > button.mini { flex:1 1 0; margin:0 !important; }
   html.v2toque #recItens > .item:not(:has(.r-ok:checked)) > .grade { margin-top:2px !important; }
+  html.v2toque #recItens > .item:not(:has(.r-ok:checked)):has(> .item-topo .vc-prev) > .grade { display:none !important; }   /* 16/12: sobrava uma faixa vazia */
   /* autorizar: primeiro as cotações; "Complemento" e "Não comprar" depois */
   html.v2toque #autItens > .item { display:flex; flex-direction:column; }
   html.v2toque #autItens > .item > .chips { order:2; }
@@ -6810,7 +6814,7 @@ iniciar();
           });
           var vq = r.querySelector('.q-valor'); if (vq) vq.placeholder = 'Ex.: 1.647,00';
           var dq = r.querySelector('.q-dias'); if (dq) { dq.placeholder = 'Ex.: 3'; dq.setAttribute('inputmode', 'numeric'); }
-          var fq = r.querySelector('.q-forn'); if (fq) fq.placeholder = 'Comece a digitar…';
+          var fq = r.querySelector('.q-forn'); if (fq) fq.placeholder = 'Digite o nome…';
           var lq = r.querySelector('.q-link'); if (lq) lq.placeholder = 'Ex.: https://produto.mercadolivre.com.br/…';
           // 15/10 (GPT, 2ª rodada): "Tirar" era vago — a cotação nova ainda não foi salva, então é "Cancelar" (as já salvas têm "Remover")
           var tb = r.querySelector('button.perigo'); if (tb) { tb.textContent = 'Cancelar'; tb.setAttribute('aria-label', 'Cancelar a cotação nova de ' + nm); tb.classList.add('v2c-tirar'); }
@@ -9768,7 +9772,7 @@ document.addEventListener('input', function (e) {
       if (row && !row.querySelector('.q-nota')) {
         var id = 'v2nNota' + (++nNota);
         var cx = document.createElement('div'); cx.className = 'q-nota-caixa';
-        cx.innerHTML = '<label for="' + id + '">Obs. desta cotação (opcional)</label><input type="text" id="' + id + '" class="q-nota" maxlength="200" autocomplete="off" placeholder="Ex.: só 1 no estoque; frete à parte; chega amanhã cedo">';
+        cx.innerHTML = '<label for="' + id + '">Obs. desta cotação (opcional)</label><input type="text" id="' + id + '" class="q-nota" maxlength="200" autocomplete="off" placeholder="Ex.: frete à parte">';
         var lk = row.querySelector('.q-link-caixa');
         if (lk && lk.parentNode === row) row.insertBefore(cx, lk.nextSibling); else row.appendChild(cx);
         var nm = (item.querySelector('.item-topo strong') || {}).textContent || '';
@@ -11303,6 +11307,10 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
   .v2pc #comprador.v2c .item > .item-topo:has(> .v2c-tit) > .v2num { justify-self:start; width:auto; }
   /* com o botão "Corrigir" a linha tem 4 filhos: as ações (+ Comp. / Não comprar / + Obs.) caíam na 1ª coluna e a alargavam */
   .v2pc #comprador.v2c .item > .item-topo:has(> .v2c-tit) > :nth-child(n+4) { grid-column:1 / -1; }
+  /* 16/12 (avaliação de design): o "✏️ Corrigir" caía numa linha só dele; fica no fim da linha do título e as ações descem */
+  .v2pc #comprador.v2c #autItens > .item > .item-topo:has(> .v2c-tit):has(> .v2a-corr) { grid-template-columns:auto minmax(0, 1fr) auto !important; }
+  .v2pc #comprador.v2c #autItens > .item > .item-topo:has(> .v2c-tit) > .v2a-corr { grid-row:1; grid-column:3 / 4; justify-self:end; align-self:start; margin-left:8px; }
+  .v2pc #comprador.v2c #autItens > .item > .item-topo:has(> .v2c-tit):has(> .v2a-corr) > .v2c-acoes { grid-column:1 / -1; }
   .v2pc #v2fotos .vf-cont, .v2pc #v2topo #v2fotos button.vf-trocar, .v2pc .selo#seloTeste { font-size:12px !important; }
   /* 19/11/2026: balões "Cancelar devolução" e "Fechar sem nota" no celular — painel que sobe de baixo, botões de 48 px, letra de 16 px */
   html.v2toque :is(#v2dSemNfBal, #v2dCancBal) { position:fixed !important; left:0 !important; right:0 !important; bottom:0 !important; top:auto !important; transform:none !important; width:auto !important; max-width:none !important; margin:0 !important; border-radius:14px 14px 0 0 !important; padding:16px !important; z-index:70; box-sizing:border-box; }
@@ -12093,7 +12101,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
  * consultor, comprador e autorizador" — plano aprovado em 15/12/2026 ("Pode fazer no TESTE").
  * Barra "Filtrar peças" logo acima da lista de peças em Pedido, Cotação, Autorizar, Compra, Recebimento e Retirada
  * (aparece com 5 peças ou mais). Botões, com a contagem, em 3 grupos — Situação, Tipo, Quem paga — e busca por código/nome.
- * Dentro do grupo vale qualquer um marcado; entre grupos, todos. Grupo com um valor só não aparece.
+ * Dentro do grupo vale qualquer um marcado; entre grupos, todos. Situação e Tipo aparecem sempre; Quem paga só com escolha.
  *   • computador (v2pc): uma faixa compacta acima da lista; celular/tablet (v2toque): botão "Filtrar peças" que abre um
  *     painel de baixo para cima, com alvos de 44 px.
  *   • SÓ APARÊNCIA: a peça filtrada fica escondida na tela (visibility/clip — continua no DOM e no "o que falta"); o envio
@@ -12184,8 +12192,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2fp.v2fp-on{border-color:#0c66e4;box-shadow:inset 3px 0 0 #0c66e4}'
     // Filtrar | Organizar (botões colados) e "Organizar por"
     + '.v2fp-mx{display:contents}.v2fp-modo{display:inline-flex}'
-    + '.v2 .v2fp button.v2fp-m{display:inline-block;min-height:26px;padding:1px 10px;margin:0;border:1px solid #8590a2;background:#fff;color:#44546f;font-size:12px;font-weight:700;'
-    + 'text-transform:uppercase;letter-spacing:.3px;line-height:18px;cursor:pointer;box-shadow:none;width:auto;border-radius:0}'
+    + '.v2 .v2fp button.v2fp-m{display:inline-block;min-height:26px;padding:1px 10px;margin:0;border:1px solid #8590a2;background:#fff;color:#44546f;font-size:13px;font-weight:600;'
+    + 'line-height:18px;cursor:pointer;box-shadow:none;width:auto;border-radius:0}'
     + '.v2 .v2fp button.v2fp-m:first-child{border-radius:var(--r-sm,6px) 0 0 var(--r-sm,6px)}.v2 .v2fp button.v2fp-m:last-child{border-radius:0 var(--r-sm,6px) var(--r-sm,6px) 0;margin-left:-1px}'
     + '.v2 .v2fp button.v2fp-m[aria-pressed=true],.v2 #v2fpPainel button.v2fp-m[aria-pressed=true]{background:#0c66e4;border-color:#0c66e4;color:#fff}'
     + '.v2 .v2fp button.v2fp-o{display:inline-block;min-height:26px;padding:1px 9px;margin:0;border:1px solid #8590a2;border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;'
@@ -12217,7 +12225,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2toque .v2fp > .v2fp-tit,.v2toque .v2fp > .v2fp-g,.v2toque .v2fp > .v2fp-busca{display:none}'
     + '.v2.v2toque .v2fp button.v2fp-abre{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px;margin:0;border:1px solid #8590a2;'
     + 'border-radius:var(--r-sm,6px);background:#fff;color:#172b4d;font-size:16px;font-weight:600;width:auto;box-shadow:none}'
-    + '.v2.v2toque .v2fp.v2fp-on button.v2fp-abre{background:#e9f2ff;border-color:#0c66e4;color:#0055cc}'
+    + '.v2.v2toque :is(.v2fp.v2fp-on,.v2fp.v2fp-orgon) button.v2fp-abre{background:#e9f2ff;border-color:#0c66e4;color:#0055cc}'
     + '.v2toque .v2fp-res{font-size:14px;margin-left:0}'
     + '.v2fp-abre svg{flex:0 0 auto}'
     + '.v2.v2toque .v2fp button.v2fp-limpa{min-height:44px;font-size:15px}'
@@ -12247,7 +12255,9 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2 #v2fpBal.v2-balao::before{display:none !important}'
     + '#v2fpBal .v2-bt{margin:0 0 6px;font-size:16px;font-weight:700;line-height:22px}'
     + '#v2fpBal .dica{margin:0 0 10px;font-size:14px;line-height:19px;color:#44546f}'
-    + '#v2fpBal .bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#v2fpBal .bts button{flex:1 1 auto;min-height:36px}'
+    + '#v2fpBal .bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#v2fpBal .bts button{flex:1 1 auto;min-height:36px}#v2fpBal .bts button.secundario{border:1px solid #8590a2 !important;background:#fff !important}'
+    + '.v2fp-grsr{position:absolute !important;width:1px !important;height:1px !important;min-height:0 !important;overflow:hidden !important;clip-path:inset(50%) !important;margin:0 !important;padding:0 !important;border:0 !important;white-space:nowrap !important}'
+    + '.v2fp-tab{color:#44546f}.v2toque .v2fp-tab{display:none}'
     + '.v2toque #v2fpBal.v2-balao{left:0 !important;right:0;top:auto !important;bottom:0;transform:none;width:100% !important;max-height:90vh;'
     + 'border-radius:12px 12px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}'
     + '.v2.v2toque #v2fpBal.v2-balao .bts button{min-height:48px !important;font-size:16px !important}'
@@ -12344,7 +12354,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     else if (bt.classList.contains('v2fp-m')) { var bm = bt.closest('.v2fp'); mudarModo(bm.dataset.k, bt.dataset.m); aplicarTudo(); focarSel(bm, '.v2fp-m[data-m="' + bt.dataset.m + '"]');
       anunciarModo(bm.dataset.k); }
     else if (bt.classList.contains('v2fp-o')) { var bo = bt.closest('.v2fp'); mudarOrdem(bo.dataset.k, bt.dataset.o); aplicarTudo(); focarSel(bo, '.v2fp-o[data-o="' + bt.dataset.o + '"]');
-      var eo = usar(bo.dataset.k); anunciar(eo.ord ? 'Lista organizada por ' + NOMEG[eo.ord].toLowerCase() + '. Só a ordem na tela muda.' : 'Lista na ordem original.'); }
+      var eo = usar(bo.dataset.k); anunciar(eo.ord ? 'Lista organizada por ' + NOMEG[eo.ord].toLowerCase() + '. Só a ordem na tela muda; o Tab segue a ordem original das peças.' : 'Lista na ordem original.'); }
     else if (bt.classList.contains('v2fp-limpa')) { limpar(); var b2 = bt.closest('.v2fp'); var f = b2 && b2.querySelector(toque() ? '.v2fp-abre' : '.v2fp-q'); if (f) f.focus({ preventScroll: true }); anunciar('Filtro limpo. Todas as peças à vista.'); }
     else if (bt.classList.contains('v2fp-abre')) abrirPainel(bt.closest('.v2fp'));
   }
@@ -12395,10 +12405,12 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       var l = g(id); if (!l) return;
       if (l.classList.contains('v2fp-org') !== org) l.classList.toggle('v2fp-org', org);
       var doL = its.filter(function (x) { return x.lista === l; }), quer = [];
-      if (!org) doL.forEach(function (x) { if (x.el.style.order) x.el.style.removeProperty('order'); });
+      if (!org) doL.forEach(function (x) { if (x.el.style.order) x.el.style.removeProperty('order'); if (x.el.hasAttribute('aria-description')) x.el.removeAttribute('aria-description'); });
       else {
         var cont = {};
-        doL.forEach(function (x) { var r = rankDe(x.inf), o = String(r * 2 + 2); if (x.el.style.order !== o) x.el.style.setProperty('order', o); if (!x.el.classList.contains('v2fp-esc')) cont[r] = (cont[r] || 0) + 1; });
+        doL.forEach(function (x) { var r = rankDe(x.inf), o = String(r * 2 + 2); if (x.el.style.order !== o) x.el.style.setProperty('order', o); if (!x.el.classList.contains('v2fp-esc')) cont[r] = (cont[r] || 0) + 1;
+          var v = gr.v[r], ds = 'Grupo ' + (v ? rot(pn.k, ORD, v[0], v[1]) : 'Outras').replace(/[^\p{L}\p{N} ·.,-]/gu, '').replace(/\s+/g, ' ').trim();   // 16/12 (acessibilidade): o grupo é dito com a peça
+          if (x.el.getAttribute('aria-description') !== ds) x.el.setAttribute('aria-description', ds); });
         // 16/12 (avaliação de design): um grupo só, o título não diz nada (e o título da própria tela fica)
         if (Object.keys(cont).length >= 2) quer = Object.keys(cont).map(function (r) { var v = gr.v[+r]; return [String(r * 2 + 1), (v ? rot(pn.k, ORD, v[0], v[1]) : 'Outras') + ' · ' + cont[r]]; });
       }
@@ -12460,7 +12472,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     pn.listas.forEach(function (id) {
       var l = g(id); if (!l) return; var gr = null, tem = false;
       // no modo Organizar os títulos de grupo da própria tela saem (os do Organizar entram no lugar)
-      var fecha = function () { if (gr) esconder(gr, (organizando() && l.dataset.v2fpGh === '1') || (ativo() && !tem)); };
+      var fecha = function () { if (gr) { var some = ativo() && !tem; esconder(gr, some); gr.classList.toggle('v2fp-grsr', !some && organizando() && l.dataset.v2fpGh === '1'); } };   // 16/12: em Organizar o título da tela sai só da vista (o leitor de tela segue ouvindo)
       Array.prototype.forEach.call(l.children, function (ch) {
         if (ch.classList.contains('grupo')) { fecha(); gr = ch; tem = false; }
         else if (ch.classList.contains('item') && !ch.classList.contains('v2fp-esc')) tem = true;
@@ -12477,7 +12489,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       });
       if (ativo() && doL.length && !doL.some(visL)) {
         var outra = function (bit) { return its.some(function (x) { return x.lista !== l && visL(x) && (l.compareDocumentPosition(x.lista) & bit); }); };
-        var txt = 'Nenhuma peça aqui com esse filtro' + (outra(Node.DOCUMENT_POSITION_FOLLOWING) ? '; as que servem estão mais abaixo.' : outra(Node.DOCUMENT_POSITION_PRECEDING) ? '; as que servem estão mais acima.' : '.');
+        var abx = outra(Node.DOCUMENT_POSITION_FOLLOWING), aci = !abx && outra(Node.DOCUMENT_POSITION_PRECEDING);
+        var txt = 'Nenhuma peça aqui com esse filtro' + (abx ? '; as que servem estão mais abaixo.' : aci ? '; as que servem estão mais acima.' : '.');
         if (!vz) {
           vz = document.createElement('div'); vz.className = 'v2fp-vz';
           vz.innerHTML = '<span></span><button type="button" class="v2fp-vzl">Limpar filtro</button>';
@@ -12485,6 +12498,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
           l.appendChild(vz);
         }
         if (vz.firstChild.textContent !== txt) vz.firstChild.textContent = txt;
+        vz.querySelector('button').hidden = abx || aci;   // 16/12 (avaliação): com peça em outra lista, o "Limpar filtro" da barra basta
       } else if (vz) l.removeChild(vz);
     });
     var mostra = its.length >= 5 || ativo() || organizando();   // 16/12 (avaliação de design): lista curta não precisa de filtro
@@ -12498,12 +12512,12 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var fo = document.activeElement && b.contains(document.activeElement) && document.activeElement.classList.contains('v2fp-c') ? [document.activeElement.dataset.g, document.activeElement.dataset.v] : null;
     var ae = document.activeElement, foS = ae && b.contains(ae) ? (ae.classList.contains('v2fp-m') ? '.v2fp-m[data-m="' + ae.dataset.m + '"]' : ae.classList.contains('v2fp-o') ? '.v2fp-o[data-o="' + ae.dataset.o + '"]' : null) : null;
     var nSel = (MODO === 'organizar' ? 0 : Object.keys(SEL.sit).length + Object.keys(SEL.tipo).length + Object.keys(SEL.paga).length) + (BUSCA ? 1 : 0);
-    var res = ativo() && vis < its.length ? '<span class="v2fp-sr">Mostrando </span><b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : MODO === 'organizar' && !ativo() ? '' : its.length + ' peças';
+    var res = ativo() && vis < its.length ? '<span class="v2fp-sr">Mostrando </span><b>' + vis + '</b> de ' + its.length + ' peça' + (its.length === 1 ? '' : 's') : MODO === 'organizar' && !ativo() ? (organizando() ? '<span class="v2fp-tab" aria-hidden="true">O Tab segue a ordem original das peças</span>' : '') : its.length + ' peças';
     if (!q) {
       // ordem do DOM = ordem na tela e do Tab: Filtrar/Organizar, busca, [Organizar por], resultado, chips
       b.innerHTML = '<button type="button" class="v2fp-abre" aria-haspopup="dialog" aria-expanded="false"></button><span class="v2fp-mx"></span>'
         + '<span class="v2fp-busca"><label class="v2fp-sr" for="v2fpQ' + pn.k + '">Buscar peça por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQ' + pn.k + '" placeholder="Código ou nome" autocomplete="off" spellcheck="false" enterkeyhint="search"></span>'
-        + '<span class="v2fp-res"><span class="v2fp-rt" role="status" aria-live="polite"></span><button type="button" class="v2fp-limpa" aria-label="Limpar filtro">Limpar</button></span><span class="v2fp-chips"></span>';
+        + '<span class="v2fp-res"><span class="v2fp-rt" role="status" aria-live="polite"></span><button type="button" class="v2fp-limpa">Limpar filtro</button></span><span class="v2fp-chips"></span>';
       q = b.querySelector('.v2fp-q');
     }
     if (q.value !== BUSCA && !temFoco) q.value = BUSCA;
@@ -12514,10 +12528,13 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (MODO === 'organizar') b.querySelector('.v2fp-busca').insertAdjacentHTML('afterend', ordHtml(pn.k, cont, false));
     else cx.insertAdjacentHTML('afterend', chipsHtml(cont, false, pn.k));
     $$('button', b).forEach(function (x) { if (x.disabled) x.disabled = false; });
-    var ab = b.querySelector('.v2fp-abre'), abT = MODO === 'organizar' ? 'Organizar peças' : 'Filtrar peças';
+    b.classList.toggle('v2fp-orgon', organizando());
+    var ab = b.querySelector('.v2fp-abre'), abT = MODO === 'organizar' ? (organizando() ? 'Organizado por ' + NOMEG[ORD].toLowerCase() : 'Organizar peças') : 'Filtrar peças';
     ab.innerHTML = (MODO === 'organizar' ? ORDENA : FUNIL) + abT + (nSel ? ' (' + nSel + ')' : '');
     ab.setAttribute('aria-label', abT + (nSel ? ', ' + nSel + (nSel === 1 ? ' filtro ativo' : ' filtros ativos') : ''));
-    var rt = b.querySelector('.v2fp-rt'); if (rt.innerHTML !== res) rt.innerHTML = res;
+    var rt = b.querySelector('.v2fp-rt'); clearTimeout(rt._t);
+    if (rt.innerHTML !== res) { var dig = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('v2fp-q');
+      if (dig) rt._t = setTimeout(function () { if (rt.innerHTML !== res) rt.innerHTML = res; }, 500); else rt.innerHTML = res; }   // 16/12 (acessibilidade): enquanto digita, o leitor de tela ouve o total uma vez
     b.querySelector('.v2fp-limpa').hidden = !ativo();
     if (fo) focarChip(b, fo[0], fo[1]);
     if (foS) focarSel(b, foS);
@@ -12576,7 +12593,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       + '<p class="v2fp-sr" id="v2fpPst" role="status" aria-live="polite"></p><div class="v2fp-corpo1"></div>'
       + '<div class="v2fp-pg"><label for="v2fpQP">Buscar por código ou nome</label><input type="search" class="v2fp-q" id="v2fpQP" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Ex.: 5U0807221 ou PARACHOQUE"></div>'
       + '<div class="v2fp-corpo2"></div>'
-      + '<div class="bts"><button type="button" class="principal" id="v2fpVer"></button><button type="button" class="secundario" id="v2fpLimpaP">Limpar</button></div>';
+      + '<div class="bts"><button type="button" class="principal" id="v2fpVer"></button><button type="button" class="secundario" id="v2fpLimpaP">Limpar filtro</button></div>';
     document.body.appendChild(FUNDO); document.body.appendChild(PAINEL);
     PAINEL._solta = inerte([PAINEL, FUNDO, vivo]);
     var q = PAINEL.querySelector('#v2fpQP'); q.value = usar(pn.k).busca;
@@ -12741,11 +12758,13 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     C + ' > .q-link-caixa{grid-column:1 / 3 !important;order:1}',
     C + ' > .q-nota-caixa{grid-column:3 / -1 !important;order:1}',
     C + ' > .v2a-row{grid-column:1 / -1 !important;order:2}',
-    C + ' > :is(.q-link-caixa, .q-nota-caixa) > label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    C + ' > :is(.q-link-caixa, .q-nota-caixa){display:flex;flex-direction:column;justify-content:flex-end}',
+    C + ' > :is(.q-link-caixa, .q-nota-caixa) > label{white-space:normal}',   /* 16/12 (acessibilidade): rótulo inteiro, sem reticências */
+    C + ' .q-custo-caixa .q-total-cx{margin-top:0 !important}',   /* 16/12: sobrava um vão acima do Custo total */
     '}',
     /* tela estreita: Cancelar desce para a linha do Link/Obs., e o fornecedor ganha largura para ler o nome */
     '@container peca (min-width:560px) and (max-width:779px){',
-    C + ':not(.v2c-pneu){grid-template-columns:minmax(150px, 220px) minmax(110px, 170px) minmax(140px, 170px) 104px !important}',
+    C + ':not(.v2c-pneu){grid-template-columns:minmax(180px, 1.6fr) minmax(100px, 1fr) minmax(110px, 1fr) 104px !important;justify-content:stretch !important}',   /* 16/12: fornecedor lia pouco do nome */
     C + ':not(.v2c-pneu) > div:has(> button.perigo){grid-row:3 !important;grid-column:4 !important;align-self:end !important}',
     C + ':not(.v2c-pneu) > .q-custo-caixa{grid-row:2 !important}',
     C + ':not(.v2c-pneu) > .q-link-caixa{grid-row:3 !important;grid-column:1 !important}',
