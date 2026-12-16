@@ -53,12 +53,13 @@ Sem regra nova no servidor. Chave `PU_CFG.RETORNO_PECAS` (`'teste'` → `'todos'
 **Filtro de peças (15/12/2026, Weslley: "um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada etc., pra
 facilitar tanto pro consultor, comprador e autorizador")**: camada 2.0, uma barra "Filtrar peças" logo acima da lista de peças em
 ✏️ Pedido (itens da seguradora e do particular), 💰 Cotação, Autorizar, 🛒 Compra, 📦 Recebimento e ✋ Retirada (aparece com 3 peças
-ou mais). Botões com a contagem, em grupos: **Situação** — Sem cotação · Esperando autorizar (tem cotação) · Falta comprar
-(autorizada) · Falta chegar (comprada: travada COMPRADA, item em PAGAS ou recebível PAGAS sem ✔) · Chegou (recebível com ✔) · Da
+ou mais). Botões com a contagem, em grupos: **Situação** — Sem cotação · Cotada (tem cotação) · Autorizada
+(falta comprar) · Comprada (falta chegar: travada COMPRADA, item em PAGAS ou recebível PAGAS sem ✔) · Chegou (recebível com ✔) · Da
 seguradora (FO, recebível FORNECIMENTO pendente) · 🚫 Não comprar · Nova (peça ainda não enviada, no pedido); **Tipo** — Genuíno,
 Original, Paralelo, Usado, Pneu, Sem tipo (peça com dois tipos entra nos dois); **Quem paga** — Seguradora, Particular, Complemento;
 e **busca** por código ou nome (sem acento; no pedido lê também o que está digitado). Dentro do grupo vale qualquer botão marcado;
-entre grupos, todos. Grupo com um valor só não aparece. Mostra "Mostrando X de Y peças · Limpar filtro"; título de grupo sem peça
+entre grupos, todos. Situação e Tipo aparecem sempre, mesmo com um valor só (16/12, Weslley não achava "comprada" nem
+"genuína/paralelo"); Tipo só com "Sem tipo" e Quem paga com um valor só não aparecem. Mostra "Mostrando X de Y peças · Limpar filtro"; título de grupo sem peça
 à vista some junto. Computador: faixa compacta; celular/tablet: botão "Filtrar peças" (44 px) que abre um painel de baixo para cima
 com "Ver N peças". Cada aba tem o seu filtro; card novo começa sem filtro.
 **Só aparência — o envio é o mesmo.** A peça filtrada fica escondida na tela mas continua na página (a coluna "o que falta" e as

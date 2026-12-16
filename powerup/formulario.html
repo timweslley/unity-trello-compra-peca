@@ -12124,7 +12124,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     { k: 'ret', antes: 'retItens', listas: ['retItens', 'retJa'] }
   ];
   var GRUPOS = [
-    { k: 'sit', t: 'Situação', v: [['semcot', 'Sem cotação'], ['cotada', 'Esperando autorizar'], ['autorizada', 'Falta comprar'], ['comprada', 'Falta chegar'],
+    { k: 'sit', t: 'Situação', v: [['semcot', 'Sem cotação'], ['cotada', 'Cotada'], ['autorizada', 'Autorizada'], ['comprada', 'Comprada'],
       ['chegou', 'Chegou'], ['fo', 'Da seguradora (FO)'], ['nao', '🚫 Não comprar'], ['nova', 'Nova (não enviada)']] },
     { k: 'tipo', t: 'Tipo', v: [['GENUÍNO', 'Genuíno'], ['ORIGINAL', 'Original'], ['PARALELO', 'Paralelo'], ['USADO', 'Usado'], ['PNEU', 'Pneu'], ['SEM', 'Sem tipo']] },
     { k: 'paga', t: 'Quem paga', v: [['seg', 'Seguradora'], ['part', 'Particular'], ['comp', 'Complemento']] }
@@ -12307,7 +12307,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     GRUPOS.forEach(function (gr) {
       var vals = gr.v.filter(function (v) { return cont[gr.k][v[0]] || SEL[gr.k][v[0]]; });
       var temSel = vals.some(function (v) { return SEL[gr.k][v[0]]; });
-      if (vals.length < 2 && !temSel) return;
+      /* 16/12 (Weslley): Situação e Tipo aparecem sempre (mesmo com um valor só), para ver que existem; Quem paga só quando há escolha */
+      if (!temSel && (vals.length === 0 || (gr.k === 'paga' && vals.length < 2) || (gr.k === 'tipo' && vals.length === 1 && vals[0][0] === 'SEM'))) return;
       var cs = vals.map(function (v) {
         var on = !!SEL[gr.k][v[0]], n = cont[gr.k][v[0]] || 0;
         return '<button type="button" class="v2fp-c" data-g="' + gr.k + '" data-v="' + e8(v[0]) + '" aria-pressed="' + on + '" aria-label="' + e8(gr.t + ': ' + v[1] + ', ' + n + ' peça' + (n === 1 ? '' : 's')) + '">'
