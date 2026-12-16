@@ -26,7 +26,7 @@ diário: `docs/SESSOES.md`.
 - **Confirmações e perguntas em balão** (`balaoComp`/`abrirBalao`): `role=alertdialog`, foco no botão seguro, Esc e clique fora fecham e devolvem o foco, Tab preso dentro, botões só valem 400 ms depois de abrir; campo obrigatório dentro do balão fica vermelho e segura o envio. **Nunca `alert`/`confirm`/`prompt` do navegador.**
 - **Resultado de envio em cartão** (TELAS_FINAIS): título, card, coluna atual, próximo passo, avisos, botões — nunca texto solto.
 - **Só aparência na camada 2.0**: os envios são os mesmos da tela clássica (`?v2=0` serve para comparar); nada de duplicar regra de negócio no JS da tela.
-- **Antes de publicar**: conferir no TESTE nos dois aparelhos (print), e em mudança grande rodar as avaliações independentes (design, acessibilidade, QA) como em 14–15/10.
+- **Antes de mostrar ao Weslley qualquer mudança de tela** (sem ele precisar pedir — regra dele em 16/12/2026: "eu não preciso ficar te lembrando"): 1) ler estas diretrizes antes de desenhar; 2) conferir no TESTE nos dois aparelhos (print); 3) rodar avaliação **independente** (outro agente, sem o seu raciocínio) de **design** e de **acessibilidade** (WCAG 2.1 AA), e de **QA** quando mexe em envio, como em 14–15/10; 4) corrigir o que apontarem e só então levar a ele, com as notas e os prints. Ligar no quadro principal só com o OK dele.
 
 ## Como trabalhar
 1. Mudou `apps-script/Formulario.html` → `python3 tools/gerar_formulario_estatico.py` (e `--conferir`).
