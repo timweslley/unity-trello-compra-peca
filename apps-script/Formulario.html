@@ -12535,6 +12535,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     C + ':not(.v2c-pneu){grid-template-columns:minmax(110px, 220px) minmax(110px, 170px) minmax(90px, 170px) 104px 84px !important;justify-content:start !important}',
     C + '.v2c-pneu{grid-template-columns:minmax(110px, 220px) minmax(110px, 200px) 104px 84px !important;justify-content:start !important}',
     C + ' > div:has(> button.perigo){align-self:end !important;justify-self:start !important}',
+    C + ' > div.v2cp-cancela{grid-row:1 !important;grid-column:-2 / -1 !important}',
     C + ' > .q-link-caixa{grid-column:1 / 3 !important;order:1}',
     C + ' > .q-nota-caixa{grid-column:3 / -1 !important;order:1}',
     C + ' > .v2a-row{grid-column:1 / -1 !important;order:2}',
@@ -12542,7 +12543,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     '}',
     /* tela estreita: Cancelar desce para a linha do Link/Obs., e o fornecedor ganha largura para ler o nome */
     '@container peca (min-width:560px) and (max-width:779px){',
-    C + ':not(.v2c-pneu){grid-template-columns:minmax(150px, 220px) minmax(106px, 170px) minmax(86px, 170px) 104px !important}',
+    C + ':not(.v2c-pneu){grid-template-columns:minmax(150px, 220px) minmax(110px, 170px) minmax(140px, 170px) 104px !important}',
     C + ':not(.v2c-pneu) > div:has(> button.perigo){grid-row:3 !important;grid-column:4 !important;align-self:end !important}',
     C + ':not(.v2c-pneu) > .q-custo-caixa{grid-row:2 !important}',
     C + ':not(.v2c-pneu) > .q-link-caixa{grid-row:3 !important;grid-column:1 !important}',
@@ -12558,6 +12559,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     P + ' > .grade > :is(div:has(> .f-codigo), div:has(.f-medida)){grid-row:1 !important;grid-column:2 !important}',
     P + '[data-tipo="pneu"] > .grade > div:has(.f-medida){grid-column:2 / 4 !important}',
     P + ' > .grade > .inteiro:has(.f-desc){grid-row:1 !important;grid-column:3 !important}',
+    P + ' > .grade > div:has(> .f-codigo) > label{white-space:normal !important;overflow:visible !important;text-overflow:clip !important}',
     P + ' > .grade > div:has(.f-qtd){grid-row:1 !important;grid-column:4 !important;align-self:end}',
     P + ' > .grade > div:has(.f-qtd) :is(.v2-qtd input, input.f-qtd){width:72px !important}',
     P + ' > .grade > div:has(> .f-valor-orc){grid-row:1 !important;grid-column:5 !important;max-width:none !important;align-self:end}',
@@ -12602,7 +12604,6 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     T + ' > .item-topo > button.perigo{order:2}',
     T + ' > .item-topo > .chip-nao{order:3}',
     T + ' > .item-topo > select{order:4}',
-    T + ' > .grade > div > label:not(.chip){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     T + ' .v2cp-fpdica{position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap}'
   ].join('\n');
   document.head.appendChild(st);
@@ -12668,6 +12669,19 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     /* foto sem pendência (só o botão): vai para o fim da 1ª linha no computador; a lista ganha a coluna da foto */
     Array.prototype.forEach.call(document.querySelectorAll('.v2-fotopeca'), function (l) { var n = !l.querySelector('.fp-falta, .fp-ok, .fp-foto'); if (l.classList.contains('v2cp-fpneutro') !== n) l.classList.toggle('v2cp-fpneutro', n); });
     Array.prototype.forEach.call(document.querySelectorAll('#itens, #itensPart'), function (l) { var t = !!l.querySelector(':scope > .item > .v2-fotopeca.v2cp-fpneutro'); if (l.classList.contains('v2cp-temfoto') !== t) l.classList.toggle('v2cp-temfoto', t); });
+    /* ordem do Tab na cotação nova (computador): Link → Obs. → Print, e o Cancelar por último (antes vinha logo depois do Prazo) */
+    if (html.classList.contains('v2pc')) Array.prototype.forEach.call(document.querySelectorAll('#comprador.v2c .cot.v2c-nova'), function (row) {
+      if (row.contains(document.activeElement)) return;
+      var lk = row.querySelector(':scope > .q-link-caixa'), nt = row.querySelector(':scope > .q-nota-caixa');
+      if (lk && nt && lk.nextElementSibling !== nt) row.insertBefore(nt, lk.nextSibling);
+      var bt = row.querySelector(':scope > div > button.perigo'), cx = bt && bt.parentNode;
+      if (cx && cx.parentNode === row) { if (!cx.classList.contains('v2cp-cancela')) cx.classList.add('v2cp-cancela'); if (row.lastElementChild !== cx) row.appendChild(cx); }
+    });
+    /* botão da foto diz de qual peça é (os outros botões já dizem) */
+    Array.prototype.forEach.call(document.querySelectorAll(':is(#itens, #itensPart) > .item > .v2-fotopeca > .fp-bt'), function (b) {
+      var it = b.closest('.item'), m = ((it && it.querySelector('.item-topo .num')) || {}).textContent; m = m && m.match(/\d+/);
+      var nm = m ? 'Anexar foto da peça ' + m[0] : ''; if (nm && b.getAttribute('aria-label') !== nm) b.setAttribute('aria-label', nm);
+    });
   }
   var pend = false;
   function agendar() { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; try { ligar(); } catch (e) {} }); }
