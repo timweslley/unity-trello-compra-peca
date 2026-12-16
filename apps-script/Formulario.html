@@ -4500,6 +4500,8 @@ iniciar();
   html.v2toque #cotItens .cot-lida > button.mini { flex:1 1 0; margin:0 !important; }
   html.v2toque #recItens > .item:not(:has(.r-ok:checked)) > .grade { margin-top:2px !important; }
   html.v2toque #recItens > .item:not(:has(.r-ok:checked)):has(> .item-topo .vc-prev) > .grade { display:none !important; }   /* 16/12: sobrava uma faixa vazia */
+  html.v2toque #recItens > .item:not(:has(.r-ok:checked)):has(> .item-topo .vc-prev) { padding-bottom:0 !important; }
+  html.v2toque #recItens > .item:not(:has(.r-ok:checked)):has(> .item-topo .vc-prev) > .item-topo { margin-bottom:0 !important; }
   /* autorizar: primeiro as cotações; "Complemento" e "Não comprar" depois */
   html.v2toque #autItens > .item { display:flex; flex-direction:column; }
   html.v2toque #autItens > .item > .chips { order:2; }
@@ -12507,7 +12509,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     bal.setAttribute('role', 'alertdialog'); bal.setAttribute('aria-modal', 'true'); bal.setAttribute('aria-labelledby', 'v2fpBal-t'); bal.setAttribute('aria-describedby', 'v2fpBal-d');
     var rot = (btn.textContent || 'Enviar').replace(/\s+/g, ' ').trim();
     bal.innerHTML = '<p class="v2-bt" id="v2fpBal-t">' + n + ' peça' + (n === 1 ? ' está escondida' : 's estão escondidas') + ' pelo filtro</p>'
-      + '<div class="dica" id="v2fpBal-d">Elas vão junto do jeito que estão. Confira todas antes de enviar.</div>'
+      + '<div class="dica" id="v2fpBal-d">' + (n === 1 ? 'Ela vai junto do jeito que está.' : 'Elas vão junto do jeito que estão.') + ' Confira todas antes de enviar.</div>'
       + '<div class="bts"><button type="button" class="principal" id="v2fpVerT">Ver todas as peças</button><button type="button" class="secundario" id="v2fpSegue">' + e8(rot.length > 30 ? 'Enviar assim mesmo' : rot + ' assim mesmo') + '</button></div>';
     bal._gatilho = fundo; bal._devolver = null; bal._t0 = performance.now();
     document.body.appendChild(fundo); document.body.appendChild(bal);
