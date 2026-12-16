@@ -11976,7 +11976,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var e = EST[k]; if (!e) { var pf = PREF[k] || {}; e = EST[k] = { sel: { sit: {}, tipo: {}, paga: {} }, busca: '', modo: pf.modo === 'organizar' ? 'organizar' : 'filtrar', ord: pf.ord || '' }; }
     SEL = e.sel; BUSCA = e.busca; MODO = e.modo; ORD = e.ord; return e;
   }
-  function buscar(k, v) { usar(k).busca = v; BUSCA = v; }
+  function buscar(k, v) { if (!/\S/.test(v || '')) v = ''; usar(k).busca = v; BUSCA = v; }   // só espaço não é busca
   function ativoE(e) { return !!e.busca || (e.modo !== 'organizar' && GRUPOS.some(function (gr) { return Object.keys(e.sel[gr.k]).length > 0; })); }
   function ativo() { return ativoE({ sel: SEL, busca: BUSCA, modo: MODO }); }
   function organizando() { return MODO === 'organizar' && !!ORD; }
@@ -12020,6 +12020,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     + '.v2fp-org{display:flex !important;flex-direction:column}'
     + '.v2fp-gh{margin:10px 0 6px;font-size:12px;font-weight:700;color:#44546f;text-transform:uppercase;letter-spacing:.3px}'
     + '.v2fp-gh:first-child{margin-top:0}'
+    + '.v2fp-vz{order:0;margin:4px 0 8px;font-size:14px;line-height:20px;color:#626f86}'
     + '.v2toque .v2fp > .v2fp-mx{display:none}'
     + '#v2fpPainel .v2fp-modo{display:flex;margin:0 0 14px}'
     + '.v2 #v2fpPainel button.v2fp-m{flex:1 1 0;min-height:44px;padding:6px 10px;margin:0;border:1px solid #c1c7d0;background:#fff;color:#44546f;font-size:16px;font-weight:600;width:auto;box-shadow:none;border-radius:0}'
@@ -12128,8 +12129,9 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (Object.keys(SEL.paga).length && !SEL.paga[inf.paga]) return false;
     }
     if (BUSCA) {
-      var q = sa(BUSCA).trim(), qo = so(BUSCA), t = sa(inf.txt);
-      if (!(t.indexOf(q) >= 0 || (qo.length >= 3 && so(inf.txt).indexOf(qo) >= 0))) return false;
+      var q = sa(BUSCA).trim(), qo = so(BUSCA), t = sa(inf.txt), ps = q.split(/\s+/);
+      // 16/12: as palavras valem em qualquer ordem ("rell arrefecimento" = "arrefecimento rell")
+      if (!(t.indexOf(q) >= 0 || ps.every(function (w) { return t.indexOf(w) >= 0; }) || (qo.length >= 3 && so(inf.txt).indexOf(qo) >= 0))) return false;
     }
     return true;
   }
@@ -12171,7 +12173,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (modo === 'organizar' && !e.ord) e.ord = 'sit';
     guardarPref(k, e); usar(k);
   }
-  function mudarOrdem(k, o) { var e = usar(k); e.ord = e.ord === o ? '' : o; guardarPref(k, e); usar(k); }
+  function mudarOrdem(k, o) { var e = usar(k); e.ord = o; guardarPref(k, e); usar(k); }   // 16/12: no Organizar sempre há uma opção escolhida
   function gruposVisiveis(cont) {
     return GRUPOS.filter(function (gr) {
       var vals = gr.v.filter(function (v) { return cont[gr.k][v[0]]; });
@@ -12266,6 +12268,12 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
         else if (ch.classList.contains('item') && !ch.classList.contains('v2fp-esc')) tem = true;
       });
       fecha();
+      // 16/12 (teste independente): parte da lista que o filtro esvaziou ganha um aviso em vez de ficar em branco
+      $$(':scope > .v2fp-vz', l).forEach(function (x) { l.removeChild(x); });
+      var doL = its.filter(function (x) { return x.lista === l; });
+      if (ativo() && doL.length && !doL.some(function (x) { return !x.el.classList.contains('v2fp-esc'); })) {
+        var vz = document.createElement('div'); vz.className = 'v2fp-vz'; vz.textContent = 'Nenhuma peça desta parte no filtro.'; l.appendChild(vz);
+      }
     });
     var mostra = its.length >= 3 || ativo() || organizando();
     b.hidden = !mostra; b.classList.toggle('v2fp-on', ativo() || organizando());
@@ -12393,11 +12401,15 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   var PASSAR = false;
   document.addEventListener('click', function (e) {
     if (!algumAtivo() || PASSAR) return;
-    if (e.target && e.target.closest && e.target.closest('#v2cLado, #v2lado')) { limpar(); return; }   // coluna "o que falta" / ações do lado: tudo à vista
-    var t = e.target && e.target.closest ? e.target.closest('button, label, a') : null; if (!t) return;
-    if (t.closest('.v2fp, #v2fpPainel, #v2fpBal')) return;
-    if (TODAS.test(t.textContent || '')) { limpar(); anunciar('Filtro limpo: a ação vale para todas as peças.'); return; }
-    var k = ENVIO[t.id]; if (!k) return;
+    var t = e.target && e.target.closest ? e.target.closest('button, label, a') : null;
+    var k = t ? ENVIO[t.id] : null;
+    /* 16/12 (teste independente): no computador o Enviar pedido mora na coluna do lado; o aviso das peças escondidas vem antes da regra da coluna */
+    if (!k) {
+      if (e.target && e.target.closest && e.target.closest('#v2cLado, #v2lado')) { limpar(); return; }   // coluna "o que falta" / ações do lado: tudo à vista
+      if (!t || t.closest('.v2fp, #v2fpPainel, #v2fpBal')) return;
+      if (TODAS.test(t.textContent || '')) { limpar(); anunciar('Filtro limpo: a ação vale para todas as peças.'); }
+      return;
+    }
     var pn = PAINEIS.filter(function (x) { return x.k === k; })[0], esc = pn ? itensDe(pn).filter(function (x) { return x.el.classList.contains('v2fp-esc'); }).length : 0;
     if (!esc) return;
     e.preventDefault(); e.stopImmediatePropagation();
