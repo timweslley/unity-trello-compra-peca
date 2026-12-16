@@ -12452,5 +12452,146 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   setInterval(function () { if (document.visibilityState === 'visible') aplicarTudo(); }, 4000);
 })();
 </script>
+<script>
+/* ================= CAMADA 2.0 — CAMPOS DA PEÇA (16/12/2026, Weslley) =================
+ * "O nome do fornecedor tem um campo muito grande. A marca de peça tbm deve ter uma lista suspensa sugerível como no
+ * fornecedor, o nome da peça tbm quando digitado." e "Reorganizar a linha da peça está ocupando um espaço vertical muito longo."
+ *  1) Cotação nova (computador): Fornecedor com largura limitada (antes 1,4–1,6 da linha); Fornecedor · Tipo · Marca · Prazo ·
+ *     Cancelar numa linha; Link e Obs. lado a lado; a explicação do custo total aparece só na primeira cotação nova da tela.
+ *  2) Marca (cotação, cotação indisponível, marca do pneu no pedido): lista suspensa que sugere ao digitar, como a do fornecedor.
+ *     Descrição da peça no pedido: idem. Fontes: marcas e nomes já usados neste aparelho, os deste card e uma lista básica.
+ *     Só sugere — o campo continua livre.
+ *  3) Linha da peça no pedido mais baixa: computador com a lista de 541 a 700 px — [código | descrição | qtd | valor],
+ *     [tipo], [botões | foto]; celular (peça aberta) — [código | quantidade], [descrição], [valor].
+ * Só aparência e sugestão: o envio e o servidor não mudam.
+ * Chave PU_CFG.CAMPOS_PECA: 'teste' (só no TESTE, srv=1) | 'todos' (principal, com OK do Weslley) | outro valor desliga. */
+(function () {
+  if (/[?&]v2=0(&|$)/.test(location.search)) return;
+  var html = document.documentElement; if (!html.classList.contains('v2')) return;
+  var cfg = window.PU_CFG && PU_CFG.CAMPOS_PECA, ehTeste = typeof URL_CHAMADA !== 'undefined' && window.PU_CFG && URL_CHAMADA === PU_CFG.URL_SERVIDOR;
+  if (!(cfg === 'todos' || (cfg === 'teste' && ehTeste))) return;
+  html.classList.add('v2cp');
+
+  var P = 'html.v2cp.v2pc #form :is(#itens, #itensPart) > .item:is([data-origem], [data-tipo], .item)';
+  var T = 'html.v2cp.v2toque :is(#itens, #itensPart) > .item:is([data-origem], [data-tipo], .item)';
+  var C = 'html.v2cp.v2pc #comprador.v2c :is(#cotItens, #autItens) > .item .cot.v2c-nova';
+  var st = document.createElement('style');
+  st.textContent = [
+    /* ---- 1) cotação nova no computador ---- */
+    '@container peca (min-width:540px){',
+    C + ':not(.v2c-pneu){grid-template-columns:minmax(120px, 220px) minmax(104px, 170px) minmax(96px, 170px) 96px auto !important;justify-content:start !important}',
+    C + '.v2c-pneu{grid-template-columns:minmax(120px, 220px) minmax(110px, 200px) 96px auto !important;justify-content:start !important}',
+    C + ' > div:has(> button.perigo){align-self:end !important;justify-self:start !important}',
+    C + ' > .q-link-caixa{grid-column:1 / 3 !important;order:1}',
+    C + ' > .q-nota-caixa{grid-column:3 / -1 !important;order:1}',
+    C + ' > .v2a-row{grid-column:1 / -1 !important;order:2}',
+    C + ' > :is(.q-link-caixa, .q-nota-caixa) > label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '}',
+    /* explicação do custo total: só na primeira cotação nova da tela (a de várias peças, com "São N peças", fica sempre) */
+    'html.v2cp #cotItens > .item:has(.cot.v2c-nova) ~ .item .cot.v2c-nova .q-custo-dica:not(:has(b)),',
+    'html.v2cp #cotItens .cot.v2c-nova ~ .cot.v2c-nova .q-custo-dica:not(:has(b)){display:none !important}',
+    /* ---- 3) peça do pedido no computador, lista de 541 a 700 px ---- */
+    '@container pecas (min-width:541px) and (max-width:700px){',
+    P + '{grid-template-columns:28px 136px minmax(0, 1fr) 72px 116px !important}',
+    P + ' > .grade > :is(div:has(> .f-codigo), div:has(.f-medida)){grid-row:1 !important;grid-column:2 !important}',
+    P + '[data-tipo="pneu"] > .grade > div:has(.f-medida){grid-column:2 / 4 !important}',
+    P + ' > .grade > .inteiro:has(.f-desc){grid-row:1 !important;grid-column:3 !important}',
+    P + ' > .grade > div:has(.f-qtd){grid-row:1 !important;grid-column:4 !important;align-self:end}',
+    P + ' > .grade > div:has(.f-qtd) :is(.v2-qtd input, input.f-qtd){width:72px !important}',
+    P + ' > .grade > div:has(> .f-valor-orc){grid-row:1 !important;grid-column:5 !important;max-width:none !important;align-self:end}',
+    P + ' > .grade > div:has(> .f-valor-orc) > input{width:100% !important;box-sizing:border-box}',
+    P + ' > .grade > :is(.inteiro:has(.f-tipo), .inteiro:has(.f-marca)){grid-row:2 !important;grid-column:2 / -1 !important;display:flex !important;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:none !important}',
+    P + ' > .grade > :is(.inteiro:has(.f-tipo), .inteiro:has(.f-marca)) > label:not(.chip){display:inline-block !important;margin:0 !important;width:auto !important}',
+    P + ' > .grade > .inteiro:has(.f-tipo) > label:not(.chip) > span:not(.obr){position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important}',
+    P + ' > .grade > :is(.inteiro:has(.f-tipo), .inteiro:has(.f-marca)) > :is(.dica, .f-marca){flex-basis:100%}',
+    P + '[data-tipo="pneu"] > .grade > .inteiro:has(.f-marca) > .f-marca{flex:0 1 220px;margin-top:0 !important}',
+    P + ' > .item-topo{grid-row:3 !important;grid-column:2 / 4 !important;justify-content:flex-start !important;flex-wrap:wrap !important}',
+    P + ' > .v2-fotopeca{grid-row:3 !important;grid-column:4 / -1 !important;order:0 !important;margin-top:0 !important;align-self:center}',
+    P + ' > .v2-fotopeca > .v2cp-fpdica{position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important}',
+    '}',
+    /* ---- 3) peça aberta no celular/tablet: código e quantidade lado a lado ---- */
+    T + ' > .grade{grid-template-columns:minmax(0, 1fr) 156px !important;gap:12px 10px !important;align-items:end}',
+    T + ' > .grade > :is(div:has(> .f-codigo), div:has(.f-medida)){grid-column:1 !important;grid-row:1 !important}',
+    T + ' > .grade > div:has(.f-qtd){grid-column:2 !important;grid-row:1 !important}',
+    T + ' > .grade > div:has(.f-qtd) .v2-qtd input{min-width:0 !important;width:100% !important;margin:0 4px !important}',
+    T + ' > .grade > div:has(.f-qtd) .v2-qtd button{width:44px !important;flex:0 0 44px}',
+    T + ' > .grade > .inteiro:has(.f-desc){grid-column:1 / -1 !important;grid-row:2 !important}',
+    T + ' > .grade > div:has(> .f-valor-orc){grid-column:1 !important;grid-row:3 !important}',
+    T + ' > .grade > :is(.inteiro:has(.f-tipo), .inteiro:has(.f-marca)){grid-column:1 / -1 !important;grid-row:4 !important}',
+    T + '[data-tipo="pneu"] > .grade > div:has(> .f-valor-orc){grid-row:2 !important}',
+    T + '[data-tipo="pneu"] > .grade > .inteiro:has(.f-marca){grid-row:3 !important}'
+  ].join('\n');
+  document.head.appendChild(st);
+
+  /* ---- 2) listas de sugestão ---- */
+  var SEMENTE_MARCAS = ['GM', 'VW', 'FIAT', 'FORD', 'TOYOTA', 'HONDA', 'HYUNDAI', 'RENAULT', 'NISSAN', 'JEEP', 'PEUGEOT', 'CITROEN',
+    'MITSUBISHI', 'KIA', 'CAOA CHERY', 'BYD', 'BMW', 'MERCEDES-BENZ', 'AUDI', 'VOLVO', 'SUZUKI', 'RAM', 'MOPAR', 'MOTORCRAFT', 'ACDELCO',
+    'DTS', 'ARTEB', 'ORGUS', 'FITAM', 'TYC', 'DEPO', 'VALEO', 'HELLA', 'MAGNETI MARELLI', 'BOSCH', 'COFAP', 'MONROE', 'NAKATA',
+    'KAYABA', 'TRW', 'FRAS-LE', 'SABO', 'MAHLE', 'METAL LEVE', 'NGK', 'DAYCO', 'GATES', 'CONTITECH', 'SKF', 'SCHADEK', 'VIEMAR',
+    'FREMAX', 'HIPPER FREIOS', 'JURID', 'COBREQ', 'SYL', 'VETOR', 'GAUSS', 'MTE-THOMSON', 'URBA', 'AXIOS', 'SAMPEL', 'MOURA',
+    'HELIAR', 'TECFIL', 'WEGA', 'FRAM', 'MANN', 'PIRELLI', 'MICHELIN', 'GOODYEAR', 'BRIDGESTONE', 'CONTINENTAL', 'DUNLOP',
+    'FIRESTONE', 'BFGOODRICH', 'HANKOOK', 'KUMHO', 'XBRI'];
+  var SEMENTE_NOMES = ['FAROL ESQUERDO', 'FAROL DIREITO', 'FAROL DE NEBLINA ESQUERDO', 'FAROL DE NEBLINA DIREITO',
+    'LANTERNA TRASEIRA ESQUERDA', 'LANTERNA TRASEIRA DIREITA', 'PARACHOQUE DIANTEIRO', 'PARACHOQUE TRASEIRO',
+    'ALMA DO PARACHOQUE DIANTEIRO', 'ALMA DO PARACHOQUE TRASEIRO', 'SUPORTE DO PARACHOQUE DIANTEIRO', 'GRADE DO PARACHOQUE',
+    'GRADE DO RADIADOR', 'CAPO', 'PARALAMA DIANTEIRO ESQUERDO', 'PARALAMA DIANTEIRO DIREITO', 'PARABARRO DIANTEIRO ESQUERDO',
+    'PARABARRO DIANTEIRO DIREITO', 'PORTA DIANTEIRA ESQUERDA', 'PORTA DIANTEIRA DIREITA', 'PORTA TRASEIRA ESQUERDA',
+    'PORTA TRASEIRA DIREITA', 'RETROVISOR ESQUERDO', 'RETROVISOR DIREITO', 'CAPA DO RETROVISOR', 'LENTE DO RETROVISOR',
+    'PARABRISA', 'VIDRO DA PORTA', 'TAMPA TRASEIRA', 'TAMPA DO PORTA-MALAS', 'PAINEL FRONTAL', 'RADIADOR', 'CONDENSADOR',
+    'ELETROVENTILADOR', 'RESERVATORIO DE AGUA', 'LIQUIDO DE ARREFECIMENTO', 'EMBLEMA', 'FRISO', 'SPOILER', 'DEFLETOR',
+    'MOLDURA DO FAROL DE NEBLINA', 'MACANETA EXTERNA', 'FECHADURA', 'DOBRADICA', 'AMORTECEDOR DIANTEIRO', 'AMORTECEDOR TRASEIRO',
+    'BANDEJA', 'PIVO', 'TERMINAL DE DIRECAO', 'PASTILHA DE FREIO', 'DISCO DE FREIO', 'AIRBAG', 'CINTO DE SEGURANCA',
+    'SENSOR DE ESTACIONAMENTO', 'GUARNICAO', 'CAIXA DE RODA', 'SAIA LATERAL', 'COLUNA', 'LONGARINA', 'SOLEIRA'];
+  var LS = { marca: 'v2cpMarcas', nome: 'v2cpNomes' };
+  var SEL_MARCA = 'input:is(.q-marca, .i-marca, .f-marca)', SEL_NOME = 'input.f-desc';
+  function sa(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  function limpo(s) { return String(s == null ? '' : s).toUpperCase().replace(/\s+/g, ' ').trim(); }
+  function e8(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ler(k) { try { var a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : []; } catch (e) { return []; } }
+  function aprender(k, v) {
+    v = limpo(v); if (v.length < 2 || v.length > 60 || /^\d+$/.test(v)) return;
+    var a = ler(k).filter(function (x) { return sa(x) !== sa(v); }); a.unshift(v);
+    try { localStorage.setItem(k, JSON.stringify(a.slice(0, 300))); } catch (e) {}
+    ASS = '';
+  }
+  function juntar(listas) {
+    var vistos = {}, out = [];
+    listas.forEach(function (l) { (l || []).forEach(function (v) { v = limpo(v); var n = sa(v); if (v && !vistos[n]) { vistos[n] = 1; out.push(v); } }); });
+    return out.slice(0, 500);
+  }
+  function doCard() {
+    var c = window.CARD || {}, m = [], n = [];
+    ((c.cotacoes && c.cotacoes.cotacoes) || []).forEach(function (q) { if (q && q.marca) m.push(q.marca); });
+    (c.pecas || []).forEach(function (p) { if (!p) return; if (p.marca) m.push(p.marca); if (p.descricao && !p.pneu) n.push(p.descricao); });
+    return { m: m, n: n };
+  }
+  var ASS = '';
+  function datalist(id) { var d = document.getElementById(id); if (!d) { d = document.createElement('datalist'); d.id = id; document.body.appendChild(d); } return d; }
+  function montar() {
+    var dc = doCard(), lm = ler(LS.marca), ln = ler(LS.nome);
+    var ass = lm.join('|') + '#' + ln.join('|') + '#' + dc.m.join('|') + '#' + dc.n.join('|');
+    if (ass === ASS && document.getElementById('dlMarcaPeca')) return;
+    ASS = ass;
+    datalist('dlMarcaPeca').innerHTML = juntar([lm, dc.m, SEMENTE_MARCAS.slice().sort()]).map(function (v) { return '<option value="' + e8(v) + '">'; }).join('');
+    datalist('dlNomePeca').innerHTML = juntar([ln, dc.n, SEMENTE_NOMES.slice().sort()]).map(function (v) { return '<option value="' + e8(v) + '">'; }).join('');
+  }
+  function ligar() {
+    montar();
+    Array.prototype.forEach.call(document.querySelectorAll(SEL_MARCA + ':not([list])'), function (el) { el.setAttribute('list', 'dlMarcaPeca'); el.setAttribute('autocomplete', 'off'); });
+    Array.prototype.forEach.call(document.querySelectorAll(SEL_NOME + ':not([list])'), function (el) { el.setAttribute('list', 'dlNomePeca'); el.setAttribute('autocomplete', 'off'); });
+    /* dica neutra da foto ("… foto opcional") fica só para o leitor de tela na linha compacta; "Sem código: anexe…" continua à vista */
+    Array.prototype.forEach.call(document.querySelectorAll('.v2-fotopeca > span:not([class])'), function (s) { if (/opcional/i.test(s.textContent)) s.classList.add('v2cp-fpdica'); });
+  }
+  var pend = false;
+  function agendar() { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; try { ligar(); } catch (e) {} }); }
+  new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!t || !t.matches) return;
+    if (t.matches(SEL_MARCA)) aprender(LS.marca, t.value);
+    else if (t.matches(SEL_NOME)) aprender(LS.nome, t.value);
+  }, true);
+  agendar();
+})();
+</script>
 </body>
 </html>
