@@ -12517,8 +12517,11 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     P + ' > .grade > .inteiro:has(.f-tipo) > label:not(.chip) > span:not(.obr){position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important}',
     P + ' > .grade > :is(.inteiro:has(.f-tipo), .inteiro:has(.f-marca)) > :is(.dica, .f-marca){flex-basis:100%}',
     P + '[data-tipo="pneu"] > .grade > .inteiro:has(.f-marca) > .f-marca{flex:0 1 220px;margin-top:0 !important}',
-    P + ' > .item-topo{grid-row:3 !important;grid-column:2 / 4 !important;justify-content:flex-start !important;flex-wrap:wrap !important}',
-    P + ' > .v2-fotopeca{grid-row:3 !important;grid-column:4 / -1 !important;order:0 !important;margin-top:0 !important;align-self:center}',
+    P + ' > .item-topo{grid-row:3 !important;grid-column:2 / 5 !important;justify-content:flex-start !important;flex-wrap:wrap !important}',
+    P + ' > .v2-fotopeca{grid-row:3 !important;grid-column:5 / -1 !important;order:0 !important;margin-top:0 !important;align-self:center}',
+    /* botão da foto curto ("📷 Foto"; o nome inteiro continua no aria-label) para caber ao lado dos botões */
+    P + ' > .v2-fotopeca > .fp-bt{font-size:0 !important;gap:0 !important;padding:4px 10px !important}',
+    P + ' > .v2-fotopeca > .fp-bt::before{content:"\\1F4F7  Foto";font-size:13px;font-weight:600}',
     P + ' > .v2-fotopeca > .v2cp-fpdica{position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important}',
     '}',
     /* ---- 3) peça aberta no celular/tablet: código e quantidade lado a lado ---- */
