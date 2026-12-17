@@ -1598,22 +1598,32 @@ function vd_restaurarDescricao(shortLink) {
 /* 10/10/2026 (revisão): o "criador" vinha só da ação createCard — card aberto pela Rotina (token da diretoria) ou recriado pelo
  * robô mencionava a diretoria em vez do consultor. Agora a fonte é o campo personalizado "Consultor" quando preenchido (a
  * diretoria pode corrigir direto no card: "@usuario"); sem ele, a ação de criação; se quem criou é da diretoria/robô e a
- * descrição diz "_Pedido enviado por Fulano_", procura esse nome entre os membros do quadro. */
-function vd_criador_(cardId) {
+ * descrição diz "_Pedido enviado por Fulano_", procura esse nome entre os membros do quadro.
+ * 17/12/2026 (Weslley: "Ajusta rotina pra colocar o @ certo"; plano de 03/12, TBE7F64): o Sid digitava "SIDI" no campo e o
+ * robô só punha o @ na frente — "@sidi" não é usuário do Trello, não notificava ninguém e travava a autorização do particular.
+ * Agora o campo só vale se for usuário MEMBRO do quadro; senão, nome/apelido que bata com um membro só (ex.: "sidi" → Sidclei
+ * → @sidcleimalmann1); senão quem criou o card. O cf_sincronizar_ regrava o campo com o @ certo. O cache leva junto o texto
+ * do campo: mudou o campo, recalcula na hora (antes esperava 6 h). Desligar: VD_CONSULTOR_MEMBRO = NAO (volta à regra antiga). */
+function vd_criador_(cardId, itensCampos) {
   // quem criou o card não muda: cache de 6 h (06/10/2026 — era 1 chamada a cada abertura do formulário e a cada comentário do robô)
-  var cache = null, k = 'vd_criador_' + cardId;
-  try { cache = CacheService.getScriptCache(); var c = cache.get(k); if (c !== null) return c; } catch (e) {}
-  var quem = '';
+  var cache = null, k = 'vd_criador2_' + cardId, salvo = null;
+  try { cache = CacheService.getScriptCache(); salvo = JSON.parse(cache.get(k) || 'null'); } catch (e) {}
+  var defC = null; try { defC = (typeof cf_defs_ === 'function') ? cf_defs_()['Consultor'] : null; } catch (e) {}
+  var textoDe = function (itens) {
+    var itC = defC ? (itens || []).filter(function (i) { return i.idCustomField === defC.id; })[0] : null;
+    return itC && itC.value && itC.value.text ? String(itC.value.text) : '';
+  };
+  // quem chamou já tem os campos do card (cf_sincronizar_): confere se o campo mudou desde o cache
+  if (salvo && salvo.q && (!itensCampos || textoDe(itensCampos) === salvo.t)) return salvo.q;
+  var quem = '', campo = '';
   try {
     // 1) campo "Consultor" do card
     try {
-      var defC = (typeof cf_defs_ === 'function') ? cf_defs_()['Consultor'] : null;
       if (defC) {
-        var itensC = vd_api_('/cards/' + cardId + '/customFieldItems', { cru: true }) || [];
-        var itC = itensC.filter(function (i) { return i.idCustomField === defC.id; })[0];
-        var tC = itC && itC.value && itC.value.text ? String(itC.value.text).replace(/^@/, '').trim().toLowerCase() : '';
-        // valor gravado antes (pelo próprio robô) com a diretoria/robô não vale como fonte: segue para a criação / "Pedido enviado por"
-        if (/^[\w.\-]{3,}$/.test(tC) && tC !== 'timweslley' && !vdf_ehAutorizador_({ username: tC })) quem = tC;
+        var itensC = itensCampos || vd_api_('/cards/' + cardId + '/customFieldItems', { cru: true }) || [];
+        campo = textoDe(itensC);
+        var tC = vd_consultorDoCampo_(campo);
+        if (tC && tC !== 'timweslley' && !vdf_ehAutorizador_({ username: tC })) quem = tC;
       }
     } catch (e0) {}
     // 2) ação de criação
@@ -1635,22 +1645,58 @@ function vd_criador_(cardId) {
         }
       } catch (e1) {}
     }
-    try { if (cache && quem) cache.put(k, quem, 21600); } catch (e2) {}
+    try { if (cache && quem) cache.put(k, JSON.stringify({ q: quem, t: campo }), 21600); } catch (e2) {}
   } catch (e) {}
   return quem;
 }
-/** username do membro do quadro com este nome completo (cache 6 h); '' se não achar. */
-function vd_membroPorNome_(nome) {
-  var alvo = vd_semAcento_(nome).replace(/\s+/g, ' ').trim();
-  if (!alvo) return '';
+/** Membros do quadro [[nome completo sem acento, username], …] (cache 6 h). */
+function vd_membrosQuadro_() {
   var cache = CacheService.getScriptCache(), k = 'vd_membros_' + vd_board_(), lista = null;
   try { lista = JSON.parse(cache.get(k) || 'null'); } catch (e) {}
   if (!lista) {
     lista = (vd_api_('/boards/' + vd_board_() + '/members', { cru: true, query: { fields: 'username,fullName' } }) || []).map(function (m) { return [vd_semAcento_(m.fullName || '').replace(/\s+/g, ' ').trim(), String(m.username || '').toLowerCase()]; });
     try { cache.put(k, JSON.stringify(lista), 21600); } catch (e) {}
   }
-  var m = lista.filter(function (x) { return x[0] === alvo; })[0];
+  return lista;
+}
+/** username do membro do quadro com este nome completo (cache 6 h); '' se não achar. */
+function vd_membroPorNome_(nome) {
+  var alvo = vd_semAcento_(nome).replace(/\s+/g, ' ').trim();
+  if (!alvo) return '';
+  var m = vd_membrosQuadro_().filter(function (x) { return x[0] === alvo; })[0];
   return m ? m[1] : '';
+}
+/** 17/12/2026: username de membro do quadro a partir do texto do campo "Consultor" ('' se não der para saber com certeza).
+ *  "@sidcleimalmann1" (membro) → ele mesmo · "SIDI"/"SID"/"Sidclei" → o único membro cujo nome ou usuário começa assim ·
+ *  "@conferente85" (não é membro) / apelido que bate com dois membros → ''. Regra antiga (só o formato): VD_CONSULTOR_MEMBRO = NAO. */
+function vd_consultorDoCampo_(texto) {
+  var t = String(texto || '').replace(/^@/, '').trim().toLowerCase();
+  if (!/^[\w.\-]{3,}$/.test(t) && !/^[a-zà-ú][a-zà-ú\s]{2,}$/i.test(t)) return '';
+  if (vd_prop_('VD_CONSULTOR_MEMBRO', 'SIM') === 'NAO') return /^[\w.\-]{3,}$/.test(t) ? t : '';
+  var lista = []; try { lista = vd_membrosQuadro_() || []; } catch (e) { return ''; }
+  if (!lista.length) return '';
+  if (lista.some(function (x) { return x[1] === t; })) return t;
+  return vd_consultorPorApelido_(t, lista);
+}
+/** Apelido → username: compara só letras, com o 1º nome e o usuário de cada membro, nos dois sentidos ("sid" ⊂ "sidclei";
+ *  apelido de até 5 letras, como "sidi", pelas 3 primeiras). Só devolve quando um membro só bate; empate ou nada → ''. */
+function vd_consultorPorApelido_(t, lista) {
+  var so = function (s) { return vd_semAcento_(s).toLowerCase().replace(/[^a-z]/g, ''); };
+  var a = so(t); if (a.length < 3) return '';
+  var nivel = function (x) {
+    var nome = so(String(x[0]).split(' ')[0]), user = so(x[1]);
+    if (nome === a || user === a) return 3;
+    if ((nome && (nome.indexOf(a) === 0 || a.indexOf(nome) === 0)) || (user && user.indexOf(a) === 0)) return 2;
+    // só apelido curto (até 5 letras, como "sidi"): "conferente" não pode virar "contas" pelas 3 primeiras letras
+    if (a.length <= 5 && (nome.slice(0, 3) === a.slice(0, 3) || user.slice(0, 3) === a.slice(0, 3))) return 1;
+    return 0;
+  };
+  for (var n = 3; n >= 1; n--) {
+    var achou = lista.filter(function (x) { return nivel(x) === n; });
+    if (achou.length === 1) return achou[0][1];
+    if (achou.length > 1) return '';
+  }
+  return '';
 }
 
 /* ============================ NÚCLEO ============================ */

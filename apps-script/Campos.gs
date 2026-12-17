@@ -160,7 +160,7 @@ function cf_valores_(c) {
   var T = null; try { T = vd_totais_(c); } catch (e) { console.log('totais: ' + e); }
   var num = function (v) { return T && v ? v : ''; };
   var consultor = '';
-  try { consultor = vd_criador_(c.id); } catch (e) {}
+  try { consultor = vd_criador_(c.id, c.customFieldItems); } catch (e) {}   // 17/12/2026: passa os campos — campo mudou, recalcula na hora
   return {
     'Unidade': cf_unidadeDoCard_(c) ? undefined : (ev_unidadeEtiqueta_(c) || undefined),   // o campo é a fonte; só preenche de etiqueta (card antigo) quando está vazio
     'Seguradora': seg,

@@ -531,7 +531,7 @@ do endereço (sem recarregar) — a biblioteca guarda o contexto lido na abertur
 ### 4.6 Campos personalizados
 
 `Unidade` (lista), `Seguradora` (lista, aprende), `Tipo` (SEGURADORA/PARTICULAR/RETORNO/MISTO), `Placa`, `Consultor`
-(@criador), `Total seguradora`, `Total particular`, `Total retorno`, `Total seg+part` (soma dos três; por peça: valor comprado, senão autorizado),
+(@criador — sempre um membro do quadro desde 17/12/2026; regra no "criador" do card, abaixo), `Total seguradora`, `Total particular`, `Total retorno`, `Total seg+part` (soma dos três; por peça: valor comprado, senão autorizado),
 `Nº Ordem` (só pelo formulário, dígitos).
 
 ### 4.7 Planilha (hoje) → tabelas (futuro)
@@ -584,7 +584,11 @@ com aviso (o Trello recusa > 16.384); "Enviar cotação" é recusado em card em 
 pede o prazo na hora); card com toda peça "sem cotação" em PENDENTE AUTORIZAR explica a saída (🚫 não comprar por peça ou
 devolver); diretoria que tira do pedido peça já comprada tira também o item PAGAS (comentário 🗑️ + evento COMPRA
 CANCELADA); data de chegada no futuro é erro; o "criador" do card vem do campo personalizado **Consultor** quando
-preenchido (`@usuario` — a diretoria pode corrigir no card), senão da criação, e se quem criou é da diretoria usa
+preenchido com um **membro do quadro** (`@usuario` — a diretoria pode corrigir no card; desde 17/12/2026 o texto que não
+é usuário do quadro não vale: apelido que bate com um membro só vira o @ dele — "sidi"/"SID" → @sidcleimalmann1 —, e o
+resto, como "@conferente85" ou "Bruno" com dois Brunos no quadro, é ignorado; `vd_consultorDoCampo_`; o robô regrava o
+campo com o @ certo na passada seguinte; `VD_CONSULTOR_MEMBRO = NAO` volta à regra antiga, que aceitava qualquer texto
+com cara de usuário), senão da criação, e se quem criou é da diretoria usa
 "_Pedido enviado por Fulano_" procurando o nome entre os membros do quadro (`vd_membroPorNome_`); trava do formulário é
 **por card** (cache, até 2 min, solta no fim da chamada — `sg_travarCard_`), só card novo usa a trava geral; id do quadro
 em cache (menos 1 chamada por gravação); a trava de descrição só lê todas as propriedades quando há card a conferir;
