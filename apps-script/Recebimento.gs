@@ -1128,10 +1128,17 @@ function rc_registrarDevolucao_(card, it, motivo, fo, token, quando, opt) {
   if (!rc_devLigado_()) return null;
   var k = rc_checklistDev_(card, token);
   var partes = rc_semMarcas_(it.nome).split(/\s+-\s+/), hoje = quando || new Date();
+  var ddmm = Utilities.formatDate(hoje, 'America/Sao_Paulo', 'dd/MM');
+  // 21/12/2026 (Weslley, TCL9H02 S10 · forro do teto devolvido ao WEV ESTOQUE: "pq fica pendente a nf de dev da wev? sendo que ela
+  // foi desobrigada?"): devolução ao estoque próprio (WEV / WEV ESTOQUE) não tem NF de devolução (regra de 19/11) — o item já
+  // nasce ✔ e "sem NF de devolução", em vez de ficar "aguardando NF" no card para sempre (o botão de dispensar recusava: "já resolvida").
+  var estoque = !fo && rc_devEstoque_(partes[1]);
   var nome = '↩️ ' + partes[0] + ' - ' + (fo ? 'SEGURADORA (FO)' : (partes[1] || '?')) + (partes[2] && !fo ? ' - ' + partes[2] : '') +
-    ' · ' + ((opt && opt.verbo) || 'devolvida') + ' ' + Utilities.formatDate(hoje, 'America/Sao_Paulo', 'dd/MM') + (motivo ? ' (' + String(motivo).replace(/\s*·\s*/g, ' ').slice(0, 60) + ')' : '') + ' · ' + RC_DEV.AGUARDA;
+    ' · ' + ((opt && opt.verbo) || 'devolvida') + ' ' + ddmm + (motivo ? ' (' + String(motivo).replace(/\s*·\s*/g, ' ').slice(0, 60) + ')' : '') +
+    (estoque ? ' · sem NF de devolução ' + ddmm + ' (estoque próprio)' : ' · ' + RC_DEV.AGUARDA);
   var due = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), 15).toISOString();
-  var novo = vd_api_('/checklists/' + k.id + '/checkItems', { method: 'post', payload: { name: nome.slice(0, 16000), due: due, pos: 'bottom' } }, token);
+  var pl = { name: nome.slice(0, 16000), due: due, pos: 'bottom' }; if (estoque) pl.checked = 'true';
+  var novo = vd_api_('/checklists/' + k.id + '/checkItems', { method: 'post', payload: pl }, token);
   k.checkItems.push(novo);
   return novo;
 }
@@ -1144,14 +1151,18 @@ function rc_devolucoes_(card) {
       var m = String(i.name || '').match(/\s*·\s*NF\s+(\S+)\s+(\d{1,2}\/\d{1,2})\s*$/i);
       // 19/11/2026 (Weslley, ATP5105 Gol · O.S. 2045: "wev e wev estoque não exige nota de devolução"): peça que volta para o
       // estoque próprio não tem NF de devolução — a devolução já conta como resolvida (não segura o card).
-      var fornDev = vd_semAcento_(String(String(i.name || '').replace(/^↩️\s*/, '').split(/\s+-\s+/)[1] || '').split(/\s*·\s*/)[0]).toUpperCase().replace(/\s+/g, ' ').trim();
-      var estoqueDev = RC_NF_ESTOQUE.test(fornDev);
-      out.push({ id: i.id, nome: i.name, peca: String(i.name || '').replace(/^↩️\s*/, '').split(/\s+-\s+/)[0], ok: i.state === 'complete' || estoqueDev, estoque: estoqueDev, due: i.due || '',
+      var estoqueDev = rc_devEstoque_(String(String(i.name || '').replace(/^↩️\s*/, '').split(/\s+-\s+/)[1] || ''));
+      out.push({ id: i.id, nome: i.name, completo: i.state === 'complete', peca: String(i.name || '').replace(/^↩️\s*/, '').split(/\s+-\s+/)[0], ok: i.state === 'complete' || estoqueDev, estoque: estoqueDev, due: i.due || '',
         dueIso: i.due ? Utilities.formatDate(new Date(i.due), 'America/Sao_Paulo', 'yyyy-MM-dd') : '', nf: m ? m[1] : '', nfData: m ? m[2] : '',
         cancelada: RC_DEV.RX_CANC.test(String(i.name || '')), semNf: RC_DEV.RX_SEMNF.test(String(i.name || '')) || (estoqueDev && i.state !== 'complete') });
     });
   });
   return out;
+}
+/** Fornecedor da devolução é o estoque próprio (WEV / WEV ESTOQUE / ESTOQUE): não há NF de devolução (19/11/2026). */
+function rc_devEstoque_(forn) {
+  var f = vd_semAcento_(String(forn || '').split(/\s*·\s*/)[0]).toUpperCase().replace(/\s+/g, ' ').trim();
+  return RC_NF_ESTOQUE.test(f);
 }
 function rc_devolucoesPendentes_(card) { return rc_devolucoes_(card).filter(function (d) { return !d.ok; }); }
 
@@ -1282,7 +1293,9 @@ function vdf_dispensarNfDevolucao(token, p) {
   if (!vdf_podeReceber_(me, card)) return { ok: false, faltas: ['Só quem registra recebimento neste card (comprador / diretoria) fecha uma devolução sem nota.'] };
   var d = rc_devolucoes_(card).filter(function (x) { return x.id === String(p.id || ''); })[0];
   if (!d) return { ok: false, faltas: ['Não achei esta devolução no card. Atualize a página e tente de novo.'] };
-  if (d.ok) return { ok: false, faltas: ['Esta devolução já está resolvida.'] };
+  // 21/12/2026: devolução ao estoque próprio já conta como resolvida (d.ok), mas o item ficava "aguardando NF" sem ✔ no card —
+  // aqui ela pode ser fechada para o card mostrar o certo (TCL9H02).
+  if (d.ok && !(d.estoque && !d.completo)) return { ok: false, faltas: ['Esta devolução já está resolvida.'] };
   var motivo = String(p.motivo || '').replace(/\s+/g, ' ').replace(/\s*·\s*/g, ' ').trim();
   if (motivo.length < 5) return { ok: false, faltas: ['Escreva por que não vai ter nota de devolução.'] };
   var ddmm = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM');

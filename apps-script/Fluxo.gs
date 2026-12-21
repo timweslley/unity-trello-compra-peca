@@ -348,6 +348,8 @@ function sla_executar_(forcar) {
         if (!/^DEVOLU[ÇC][ÕO]ES/i.test(String(k.name || '').trim())) return;
         (k.checkItems || []).forEach(function (it) {
           if (it.state === 'complete' || !it.due || hoje <= sla_mais_(it.due, folgaDev)) return;
+          // 21/12/2026 (TCL9H02): devolução ao estoque próprio (WEV) não tem NF de devolução — não cobrar
+          try { if (rc_devEstoque_(String(it.name || '').replace(/^↩️\s*/, '').split(/\s+-\s+/)[1] || '')) return; } catch (eE) {}
           var chD = 'SLA_DEV_' + it.id; if (!sla_podeAvisar_(props, chD, hoje)) return;
           devAtr.push(String(it.name || '').replace(/^↩️\s*/, '').split(/\s+-\s+/)[0] + ' (devolvida ' + vd_dataCurta_(it.due) + ')'); chDev.push(chD);
         });
