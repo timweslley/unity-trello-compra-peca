@@ -566,6 +566,13 @@ cache de anexo nunca derruba a leitura (erro engolido).
 fechado (antes ficavam para sempre), `PZ_DIA_` de outro dia e os relatórios de execução manual `MG_REL`/`TST_PRINCIPAL_REL`;
 o registro de/para da madrugada (`AX_MAD_REN`) guarda até ~3 KB e o consumo diário (`QT_DIA_`) 3 dias.
 
+**Estado por card na aba ESTADO (21/12/2026, Weslley — `Estado.gs`)**: `PZ_COL_`, `PZ_AT_`, `SLA_<card>_…`, `SLA_I_` e `SLA_DEV_`
+(~150 KB das Propriedades) saem das Propriedades e ficam na aba **ESTADO** da planilha de controle (chave · valor com `~` · quando).
+`sla_executar_` e `pz_executar_` usam `est_props_()` (mesma cara das Propriedades; só essas chaves vão para a aba); chave que ainda
+está nas Propriedades é levada para a aba ao ser lida, e `est_migrar_` leva até 400 por execução. A limpeza diária aplica à aba as
+mesmas regras (card/item fechado sai; card antigo aberto fica só com `SLA_`/`PZ_COL_`). Sempre no quadro TESTE; no principal só com
+a propriedade `EST_ABA = SIM` (OK do Weslley); `EST_ABA = NAO` volta (pode repetir 1 lembrete por card).
+
 **Prazo do ciclo** (10/10/2026): o acionador de 1 min abre um prazo único de 5 min (`VD.CICLO_MS`, `vd_cicloIniciar_`); o núcleo
 tem até 3 min deixando 90 s de reserva, e complemento (60 s), prazos (40 s) e SLA (40 s) recebem o menor entre o seu limite e o
 que resta (`vd_prazo_`); parte com menos de 30 s restantes é pulada ("pulado (ciclo cheio)" no log de tempos). O Google mata a

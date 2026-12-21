@@ -196,6 +196,8 @@ function sd_limparPropriedades_() {
     var mi = k.match(SD_PREF_ITEM);
     if (mi && !itens[mi[1]]) { p.deleteProperty(k); n++; }
   });
+  // aba ESTADO (21/12/2026, Estado.gs): mesmas regras por card/item; só se a aba já existe (EST_ABA ligado em algum momento)
+  try { if (vd_planilhaBackup_().getParent().getSheetByName(EST.ABA)) n += est_limpar_(abertos, itens); } catch (e) { console.log('estado/limpeza: ' + e); }
   // aba ANEXOS (cache de leitura, 16/10/2026): sai a leitura de anexo que não está mais em card aberto (e não é recente)
   try {
     var shA = vd_anxAba_(), nA = shA.getLastRow();

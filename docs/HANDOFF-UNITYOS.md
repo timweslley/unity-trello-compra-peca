@@ -101,7 +101,7 @@ Esquema em `servidor/migrations/` (uma migração por fase; nomes em português)
 | `planilha_trava` | descrição oficial completa por card (fonte de verdade das peças, formato em §4.2 da especificação) | sim (ou derive de `pedido_retrato`) |
 | `anexo_leitura` | leitura de cada anexo (placa, chassi, orçamento, peças oficina/FO, documento de fornecimento) | sim — evita reler PDFs |
 | `gas_linha` (abas FORNECEDORES, EVENTOS, CHECKLISTS, BACKUP, ANEXOS) | a planilha do robô, linha a linha | FORNECEDORES sim; o resto é histórico |
-| `gas_propriedade` | estado interno do robô (bases de peça por card, marcas, parâmetros `VD_*`, `SLA_*`, `FAT_*`) — §4.8 e §10 da especificação | só os parâmetros |
+| `gas_propriedade` | estado interno do robô (bases de peça por card, marcas, parâmetros `VD_*`, `SLA_*`, `FAT_*`; desde 21/12/2026 o estado de prazo/lembrete por card fica na aba ESTADO → `gas_linha`) — §4.8 e §10 da especificação | só os parâmetros |
 | `config`, `usuario` | parâmetros e pessoas (papéis: consultor, comprador, diretoria, financeiro, admin; unidade) | sim |
 | `trello_quadro`, `sincronizacao`, `execucao`, `guardado`, `ocr_texto`, `gas_arquivo` | infraestrutura do servidor | não |
 

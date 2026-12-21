@@ -195,6 +195,12 @@ var ES = {
          'removeChecklistFromCard,updateChecklist,createCheckItem,deleteCheckItem,updateCheckItem,updateCheckItemStateOnCard'
 };
 
+// Estado.gs:23
+var EST = { ABA: 'ESTADO', SH: null, MAP: null, MIGRADO: false };
+
+// Estado.gs:24
+var EST_CHAVE = /^(?:PZ_COL_|PZ_AT_)[0-9a-f]{24}$|^SLA_[0-9a-f]{24}_|^SLA_I_[0-9a-f]{24}_|^SLA_DEV_[0-9a-f]{24}$/;
+
 // Eventos.gs:8
 var EV = {
   ABA: 'EVENTOS',
@@ -3518,6 +3524,132 @@ function es_checklist_(a, idT) {
   return false;
 }
 
+// Estado.gs:26
+function est_ligado_() {
+  try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('EST_ABA', 'NAO') === 'SIM'; } catch (e) { return false; }
+}
+
+// Estado.gs:29
+function est_usa_(k) { return EST_CHAVE.test(String(k || '')); }
+
+// Estado.gs:31
+function est_aba_() {
+  if (EST.SH) return EST.SH;
+  var ss = vd_planilhaBackup_().getParent(), sh = ss.getSheetByName(EST.ABA);
+  if (!sh) { sh = ss.insertSheet(EST.ABA); sh.appendRow(['Chave', 'Valor', 'Quando']); sh.setFrozenRows(1); }
+  return (EST.SH = sh);
+}
+
+// Estado.gs:38
+function est_mapa_() {
+  if (EST.MAP) return EST.MAP;
+  var m = {}, sh = est_aba_(), n = sh.getLastRow();
+  if (n > 1) sh.getRange(2, 1, n - 1, 2).getValues().forEach(function (r, i) {
+    var k = String(r[0] || ''); if (!k) return;
+    var e = m[k] || (m[k] = { v: '', l: [] });
+    e.v = est_valor_(r[1]); e.l.push(i + 2);
+  });
+  return (EST.MAP = m);
+}
+
+// Estado.gs:48
+function est_valor_(x) { var s = x instanceof Date ? x.toISOString() : String(x === null || x === undefined ? '' : x); return s.charAt(0) === '~' ? s.slice(1) : s; }
+
+// Estado.gs:50
+function est_ler_(props, k) {
+  var e = est_mapa_()[k];
+  if (e) return e.v;
+  var pv = props.getProperty(k);
+  if (pv !== null && pv !== undefined) { try { est_gravar_(props, k, pv); } catch (er) { console.log('estado/migrar ' + k + ': ' + er); } }
+  return pv === undefined ? null : pv;
+}
+
+// Estado.gs:57
+function est_gravar_(props, k, v) {
+  var sh = est_aba_(), m = est_mapa_(), e = m[k], agora = new Date(), val = '~' + String(v);
+  var ok = false;
+  if (e && e.l.length) {
+    // confere se as linhas ainda são desta chave (a limpeza diária reescreve a aba)
+    var lins = e.l.filter(function (l) { try { return String(sh.getRange(l, 1).getValue()) === k; } catch (er) { return false; } });
+    lins.forEach(function (l) { sh.getRange(l, 2, 1, 2).setValues([[val, agora]]); });
+    ok = lins.length > 0;
+    if (!ok) EST.MAP = null;   // índice velho: relê na próxima consulta
+  }
+  if (!ok) { sh.appendRow([k, val, agora]); m = est_mapa_(); m[k] = { v: String(v), l: [sh.getLastRow()] }; }
+  else e.v = String(v);
+  try { if (props.getProperty(k) !== null) props.deleteProperty(k); } catch (er) {}
+}
+
+// Estado.gs:71
+function est_apagar_(props, k) {
+  var sh = est_aba_(), e = est_mapa_()[k];
+  if (e) {
+    e.l.forEach(function (l) { try { if (String(sh.getRange(l, 1).getValue()) === k) sh.getRange(l, 1, 1, 3).clearContent(); } catch (er) {} });
+    delete EST.MAP[k];
+  }
+  try { props.deleteProperty(k); } catch (er) {}
+}
+
+// Estado.gs:81
+function est_props_(props) {
+  props = props || PropertiesService.getScriptProperties();
+  if (!est_ligado_()) return props;
+  try { est_migrar_(props, 400); } catch (e) { console.log('estado/migrar: ' + e); }
+  return {
+    getProperty: function (k) { return est_usa_(k) ? est_ler_(props, k) : props.getProperty(k); },
+    setProperty: function (k, v) { if (est_usa_(k)) est_gravar_(props, k, v); else props.setProperty(k, v); return this; },
+    deleteProperty: function (k) { if (est_usa_(k)) est_apagar_(props, k); else props.deleteProperty(k); return this; },
+    getProperties: function () { return props.getProperties(); },
+    setProperties: function (o) { var self = this; Object.keys(o || {}).forEach(function (k) { self.setProperty(k, o[k]); }); return this; }
+  };
+}
+
+// Estado.gs:95
+function est_migrar_(props, max) {
+  if (EST.MIGRADO) return 0;
+  props = props || PropertiesService.getScriptProperties();
+  var all = props.getProperties(), ks = Object.keys(all).filter(est_usa_);
+  if (!ks.length) { EST.MIGRADO = true; return 0; }
+  var m = est_mapa_(), sh = est_aba_(), agora = new Date(), novas = [], vai = ks.slice(0, max || 400);
+  vai.forEach(function (k) { if (!m[k]) novas.push([k, '~' + String(all[k]), agora]); });
+  if (novas.length) {
+    var ini = sh.getLastRow() + 1;
+    sh.getRange(ini, 1, novas.length, 3).setValues(novas);
+    novas.forEach(function (r, i) { m[r[0]] = { v: String(r[1]).slice(1), l: [ini + i] }; });
+  }
+  // a aba já tem (gravada antes): vale a da aba; a cópia nas Propriedades sai
+  vai.forEach(function (k) { try { props.deleteProperty(k); } catch (e) {} });
+  if (ks.length <= vai.length) EST.MIGRADO = true;
+  console.log('estado: ' + vai.length + ' chave(s) levadas das Propriedades para a aba ' + EST.ABA);
+  return vai.length;
+}
+
+// Estado.gs:116
+function est_limpar_(abertos, itens) {
+  var sh = est_aba_(), n = sh.getLastRow();
+  if (n < 2) return 0;
+  var rows = sh.getRange(2, 1, n - 1, 3).getValues(), vistos = {}, ficam = [];
+  for (var i = rows.length - 1; i >= 0; i--) {   // de baixo para cima: fica a linha mais nova de cada chave
+    var k = String(rows[i][0] || '');
+    if (!k || vistos[k]) continue;
+    vistos[k] = 1;
+    var mc = k.match(/^(?:PZ_COL_|PZ_AT_|SLA_)([0-9a-f]{24})/), mi = k.match(/^SLA_(?:I|DEV)_([0-9a-f]{24})/);
+    if (mi) { if (!itens[mi[1]]) continue; }
+    else if (mc) {
+      var id = mc[1];
+      if (!abertos[id]) continue;
+      if (/^PZ_AT_/.test(k) && vd_legado_(id)) continue;   // card antigo aberto: só SLA_ e PZ_COL_ (como nas Propriedades)
+    }
+    ficam.unshift(rows[i]);
+  }
+  if (ficam.length === rows.length) return 0;
+  // grava primeiro o que fica e só depois limpa a sobra do fim (a aba nunca fica vazia no meio — mesma regra da aba ANEXOS)
+  if (ficam.length) sh.getRange(2, 1, ficam.length, 3).setValues(ficam);
+  if (rows.length > ficam.length) sh.getRange(2 + ficam.length, 1, rows.length - ficam.length, 3).clearContent();
+  EST.MAP = null;
+  return rows.length - ficam.length;
+}
+
 // Eventos.gs:20
 function ev_frase_(evento, usuario, it) {
   it = it || {};
@@ -3938,7 +4070,7 @@ function sla_resumoFaturamento_(props, itens, hoje, diasPrazo) {
 // Fluxo.gs:231
 function sla_executar_(forcar) {
   if (vd_prop_('SLA_LIGADO', 'SIM') === 'NAO' || !vd_ligado_() || vd_modo_() !== 'ATIVO') return 0;
-  var props = PropertiesService.getScriptProperties();
+  var props = est_props_(PropertiesService.getScriptProperties());   // 21/12/2026: SLA_/PZ_COL_ por card na aba ESTADO (Estado.gs)
   var agora = new Date(), hoje = sla_dia_(agora);
   var hora = +Utilities.formatDate(agora, 'America/Sao_Paulo', 'H');
   // zerar (uma vez por quadro, ou de novo apagando SLA_ZERADO_<quadro>): o que já está atrasado hoje fica
@@ -11060,6 +11192,8 @@ function sd_limparPropriedades_() {
     var mi = k.match(SD_PREF_ITEM);
     if (mi && !itens[mi[1]]) { p.deleteProperty(k); n++; }
   });
+  // aba ESTADO (21/12/2026, Estado.gs): mesmas regras por card/item; só se a aba já existe (EST_ABA ligado em algum momento)
+  try { if (vd_planilhaBackup_().getParent().getSheetByName(EST.ABA)) n += est_limpar_(abertos, itens); } catch (e) { console.log('estado/limpeza: ' + e); }
   // aba ANEXOS (cache de leitura, 16/10/2026): sai a leitura de anexo que não está mais em card aberto (e não é recente)
   try {
     var shA = vd_anxAba_(), nA = shA.getLastRow();
@@ -14149,7 +14283,7 @@ function pz_fmt_(iso) { return Utilities.formatDate(new Date(iso), 'America/Sao_
 function pz_executar_() {
   if (!vd_ligado_() || vd_modo_() !== 'ATIVO') return;
   var board = vd_board_();
-  var props = PropertiesService.getScriptProperties();
+  var props = est_props_(PropertiesService.getScriptProperties());   // 21/12/2026: PZ_AT_/PZ_COL_ por card na aba ESTADO (Estado.gs)
   var fim = vd_prazo_(PZ.LIMITE_MS);
   var listas = vd_listas_(board);
   var fora = PZ.LISTAS_FORA.map(function (n) { return listas[n]; }).filter(String);

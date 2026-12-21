@@ -230,7 +230,7 @@ function sla_resumoFaturamento_(props, itens, hoje, diasPrazo) {
 
 function sla_executar_(forcar) {
   if (vd_prop_('SLA_LIGADO', 'SIM') === 'NAO' || !vd_ligado_() || vd_modo_() !== 'ATIVO') return 0;
-  var props = PropertiesService.getScriptProperties();
+  var props = est_props_(PropertiesService.getScriptProperties());   // 21/12/2026: SLA_/PZ_COL_ por card na aba ESTADO (Estado.gs)
   var agora = new Date(), hoje = sla_dia_(agora);
   var hora = +Utilities.formatDate(agora, 'America/Sao_Paulo', 'H');
   // zerar (uma vez por quadro, ou de novo apagando SLA_ZERADO_<quadro>): o que já está atrasado hoje fica

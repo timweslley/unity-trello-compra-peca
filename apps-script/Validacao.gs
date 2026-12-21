@@ -2733,7 +2733,7 @@ function pz_fmt_(iso) { return Utilities.formatDate(new Date(iso), 'America/Sao_
 function pz_executar_() {
   if (!vd_ligado_() || vd_modo_() !== 'ATIVO') return;
   var board = vd_board_();
-  var props = PropertiesService.getScriptProperties();
+  var props = est_props_(PropertiesService.getScriptProperties());   // 21/12/2026: PZ_AT_/PZ_COL_ por card na aba ESTADO (Estado.gs)
   var fim = vd_prazo_(PZ.LIMITE_MS);
   var listas = vd_listas_(board);
   var fora = PZ.LISTAS_FORA.map(function (n) { return listas[n]; }).filter(String);
