@@ -71,7 +71,7 @@ function est_gravar_(props, k, v) {
 function est_apagar_(props, k) {
   var sh = est_aba_(), e = est_mapa_()[k];
   if (e) {
-    e.l.forEach(function (l) { try { if (String(sh.getRange(l, 1).getValue()) === k) sh.getRange(l, 1, 1, 3).clearContent(); } catch (er) {} });
+    e.l.forEach(function (l) { try { if (String(sh.getRange(l, 1).getValue()) === k) sh.getRange(l, 1, 1, 3).setValues([['', '', '']]); } catch (er) {} });
     delete EST.MAP[k];
   }
   try { props.deleteProperty(k); } catch (er) {}
@@ -81,6 +81,8 @@ function est_apagar_(props, k) {
 function est_props_(props) {
   props = props || PropertiesService.getScriptProperties();
   if (!est_ligado_()) return props;
+  // planilha fora do ar: segue com as Propriedades como antes, em vez de derrubar prazos e lembretes (revisão 21/12/2026)
+  try { est_mapa_(); } catch (e) { console.log('estado: aba ESTADO indisponível, usando as Propriedades: ' + e); return props; }
   try { est_migrar_(props, 400); } catch (e) { console.log('estado/migrar: ' + e); }
   return {
     getProperty: function (k) { return est_usa_(k) ? est_ler_(props, k) : props.getProperty(k); },
@@ -133,7 +135,10 @@ function est_limpar_(abertos, itens) {
   if (ficam.length === rows.length) return 0;
   // grava primeiro o que fica e só depois limpa a sobra do fim (a aba nunca fica vazia no meio — mesma regra da aba ANEXOS)
   if (ficam.length) sh.getRange(2, 1, ficam.length, 3).setValues(ficam);
-  if (rows.length > ficam.length) sh.getRange(2 + ficam.length, 1, rows.length - ficam.length, 3).clearContent();
+  // em branco com setValues (a imitação da planilha no servidor não tem clearContent — revisão 21/12/2026)
+  var sobra = rows.length - ficam.length, vazias = [];
+  for (var j = 0; j < sobra; j++) vazias.push(['', '', '']);
+  if (sobra) sh.getRange(2 + ficam.length, 1, sobra, 3).setValues(vazias);
   EST.MAP = null;
   return rows.length - ficam.length;
 }
