@@ -352,12 +352,12 @@ function vdf_removerRepetidos(token, shortLink) {
  * fica com o nome que tem — e, como a leitura fica guardada, não é lido de novo nas noites seguintes. */
 var AX_MAD_MAX_LEITURAS = 150;   // OCR por noite (cota do Google); o resto fica para a noite seguinte
 
-/** Registro de/para de cada renomeação da madrugada (desfazer se precisar): AX_MAD_REN = [[cardId, anexoId, de, para], …] (últimas 400). */
+/** Registro de/para de cada renomeação da madrugada (desfazer se precisar): AX_MAD_REN = [[cardId, anexoId, de, para], …] (as mais recentes, até ~3 KB — 21/12/2026: eram 8,5 KB, por causa do limite das Propriedades). */
 function ax_madRegistrar_(cardId, anexoId, de, para) {
   try {
     var props = PropertiesService.getScriptProperties(), l = JSON.parse(props.getProperty('AX_MAD_REN') || '[]');
     l.push([cardId, anexoId, String(de || '').slice(0, 60), String(para || '').slice(0, 70)]);
-    while (JSON.stringify(l).length > 8500) l.shift();
+    while (JSON.stringify(l).length > 3000) l.shift();
     props.setProperty('AX_MAD_REN', JSON.stringify(l));
   } catch (e) {}
 }

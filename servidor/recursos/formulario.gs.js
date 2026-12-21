@@ -169,7 +169,7 @@ var CR = {
 };
 
 // Cota.gs:14
-var QT = { LIMITE: 100000, ALERTA: 60000, PAUSA_MS: 10 * 60000, AVISO_MS: 12 * 3600 * 1000, GUARDAR_DIAS: 7 };
+var QT = { LIMITE: 100000, ALERTA: 60000, PAUSA_MS: 10 * 60000, AVISO_MS: 12 * 3600 * 1000, GUARDAR_DIAS: 3 }
 
 // Cota.gs:15
 var QT_N = 0;
@@ -486,6 +486,15 @@ var SD_PREF_ANEXO = /^VD_ANX3_([0-9a-f]{24})$/, SD_PREF_ITEM = /^SLA_I_([0-9a-f]
 
 // Saude.gs:166
 var SD_PREF_LEGADO_USA = /^(?:SLA_|PZ_COL_)/;
+
+// Saude.gs:170
+var SD_PREF_CARD_FECHADO = /^(?:VD_DESC_|VD_DUP_|VDF_AUT_ENV_)([0-9a-f]{24})$/;
+
+// Saude.gs:172
+var SD_PREF_DIA = /^PZ_DIA_[0-9a-f]{24}$/;
+
+// Saude.gs:174
+var SD_SOBRAS = ['MG_REL', 'TST_PRINCIPAL_REL'];
 
 // Seguranca.gs:9
 var SG = { LOCK_MS: 25000 };
@@ -959,7 +968,7 @@ function ax_madRegistrar_(cardId, anexoId, de, para) {
   try {
     var props = PropertiesService.getScriptProperties(), l = JSON.parse(props.getProperty('AX_MAD_REN') || '[]');
     l.push([cardId, anexoId, String(de || '').slice(0, 60), String(para || '').slice(0, 70)]);
-    while (JSON.stringify(l).length > 8500) l.shift();
+    while (JSON.stringify(l).length > 3000) l.shift();
     props.setProperty('AX_MAD_REN', JSON.stringify(l));
   } catch (e) {}
 }
@@ -11026,7 +11035,7 @@ function sd_propriedades() {
   return tot;
 }
 
-// Saude.gs:167
+// Saude.gs:175
 function sd_limparPropriedades_() {
   var p = PropertiesService.getScriptProperties(), all = p.getProperties(), abertos = {}, anexos = {}, itens = {};
   vd_api_('/boards/' + vd_board_() + '/cards', { cru: true, query: { fields: 'id', attachments: 'true', attachment_fields: 'id', checklists: 'all', checkItem_fields: 'id' } }).forEach(function (c) {
@@ -11036,10 +11045,15 @@ function sd_limparPropriedades_() {
   });
   if (Object.keys(abertos).length < 5) return 0;   // leitura estranha: não apaga nada
   var n = 0;
+  var hojeSd = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
   var recente = Date.now() / 1000 - 2 * 86400;   // anexo subido nas últimas 48 h fica (card pode ainda não estar na lista)
   Object.keys(all).forEach(function (k) {
     var m = k.match(SD_PREF_CARD), id = m && (m[1] || m[2]);
     if (id) { if (!abertos[id] || (vd_legado_(id) && !SD_PREF_LEGADO_USA.test(k))) { p.deleteProperty(k); n++; } return; }
+    var mf = k.match(SD_PREF_CARD_FECHADO);
+    if (mf) { if (!abertos[mf[1]]) { p.deleteProperty(k); n++; } return; }
+    if (SD_PREF_DIA.test(k)) { if (all[k] !== hojeSd) { p.deleteProperty(k); n++; } return; }
+    if (SD_SOBRAS.indexOf(k) >= 0) { p.deleteProperty(k); n++; return; }
     var ma = k.match(SD_PREF_ANEXO);
     if (ma) { if (!anexos[ma[1]] && parseInt(ma[1].slice(0, 8), 16) < recente) { p.deleteProperty(k); n++; } return; }
     // aviso por item de checklist: sai quando o item não existe mais em card aberto (a chave traz a previsão, não a data do aviso)

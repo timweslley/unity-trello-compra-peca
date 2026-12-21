@@ -164,6 +164,14 @@ var SD_PREF_CARD = /^(?:VD_PK2_|VD_AT_|VD_SIG_|VD_NOVAS_|VD_DESC_AV_|VD_FDT_|PZ_
 var SD_PREF_ANEXO = /^VD_ANX3_([0-9a-f]{24})$/, SD_PREF_ITEM = /^SLA_I_([0-9a-f]{24})_\d{4}-\d{2}-\d{2}/;
 // em card LEGADO aberto o robô ainda usa SLA_ (faturamento) e PZ_COL_ (entrada na coluna): esses só saem com o card fechado
 var SD_PREF_LEGADO_USA = /^(?:SLA_|PZ_COL_)/;
+// 21/12/2026 (Weslley, aviso "Propriedades em 403 KB"): chaves por card que a limpeza não conhecia e ficavam para sempre —
+// assinatura da trava (VD_DESC_), duplicidade conferida (VD_DUP_) e autorização enviada (VDF_AUT_ENV_). Saem só com o card
+// fechado (card desarquivado volta a ganhar a assinatura pela descrição atual, como card visto pela 1ª vez).
+var SD_PREF_CARD_FECHADO = /^(?:VD_DESC_|VD_DUP_|VDF_AUT_ENV_)([0-9a-f]{24})$/;
+// aviso ⏰ "um por card por dia" (PZ_DIA_<card> = dia do último aviso): de outro dia já não serve para nada
+var SD_PREF_DIA = /^PZ_DIA_[0-9a-f]{24}$/;
+// relatórios de funções rodadas à mão (migração de out/2026, conferência do principal): ocupavam ~7 KB sem uso
+var SD_SOBRAS = ['MG_REL', 'TST_PRINCIPAL_REL'];
 function sd_limparPropriedades_() {
   var p = PropertiesService.getScriptProperties(), all = p.getProperties(), abertos = {}, anexos = {}, itens = {};
   vd_api_('/boards/' + vd_board_() + '/cards', { cru: true, query: { fields: 'id', attachments: 'true', attachment_fields: 'id', checklists: 'all', checkItem_fields: 'id' } }).forEach(function (c) {
@@ -173,10 +181,15 @@ function sd_limparPropriedades_() {
   });
   if (Object.keys(abertos).length < 5) return 0;   // leitura estranha: não apaga nada
   var n = 0;
+  var hojeSd = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
   var recente = Date.now() / 1000 - 2 * 86400;   // anexo subido nas últimas 48 h fica (card pode ainda não estar na lista)
   Object.keys(all).forEach(function (k) {
     var m = k.match(SD_PREF_CARD), id = m && (m[1] || m[2]);
     if (id) { if (!abertos[id] || (vd_legado_(id) && !SD_PREF_LEGADO_USA.test(k))) { p.deleteProperty(k); n++; } return; }
+    var mf = k.match(SD_PREF_CARD_FECHADO);
+    if (mf) { if (!abertos[mf[1]]) { p.deleteProperty(k); n++; } return; }
+    if (SD_PREF_DIA.test(k)) { if (all[k] !== hojeSd) { p.deleteProperty(k); n++; } return; }
+    if (SD_SOBRAS.indexOf(k) >= 0) { p.deleteProperty(k); n++; return; }
     var ma = k.match(SD_PREF_ANEXO);
     if (ma) { if (!anexos[ma[1]] && parseInt(ma[1].slice(0, 8), 16) < recente) { p.deleteProperty(k); n++; } return; }
     // aviso por item de checklist: sai quando o item não existe mais em card aberto (a chave traz a previsão, não a data do aviso)

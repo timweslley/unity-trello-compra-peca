@@ -562,6 +562,9 @@ aberto** ficam `SLA_` e `PZ_COL_`, que o SLA de faturamento usa), o cache de ane
 aberto (e com mais de 48 h) e os avisos por item (`SLA_I_<item>_…`) cujo item não existe mais em card aberto (10/10/2026 —
 antes o cache de anexos e os avisos por item nunca saíam; o limite de 500 KB das propriedades derrubava o núcleo). Gravar o
 cache de anexo nunca derruba a leitura (erro engolido).
+21/12/2026 (aviso "Propriedades em 403 KB"): a limpeza também apaga `VD_DESC_`, `VD_DUP_` e `VDF_AUT_ENV_` de card
+fechado (antes ficavam para sempre), `PZ_DIA_` de outro dia e os relatórios de execução manual `MG_REL`/`TST_PRINCIPAL_REL`;
+o registro de/para da madrugada (`AX_MAD_REN`) guarda até ~3 KB e o consumo diário (`QT_DIA_`) 3 dias.
 
 **Prazo do ciclo** (10/10/2026): o acionador de 1 min abre um prazo único de 5 min (`VD.CICLO_MS`, `vd_cicloIniciar_`); o núcleo
 tem até 3 min deixando 90 s de reserva, e complemento (60 s), prazos (40 s) e SLA (40 s) recebem o menor entre o seu limite e o
