@@ -2611,7 +2611,15 @@ function quemPaga(id, q) {
 function moverPart(id, paraPart) {
   var div = $(id); if (!div) return;
   if (paraPart === undefined) paraPart = div.parentNode.id !== 'itensPart';
-  if (div.dataset.travada === 'COMPRADA') { avisoMov('🔒 Esta peça já foi comprada — para mudar quem paga, cancele a compra primeiro (aba Compra).'); return; }
+  // 21/12/2026 (Weslley, LMR7G19): a diretoria passa para particular (ou volta) peça JÁ COMPRADA — a compra registrada (PAGAS) continua
+  // no card; só muda quem paga. Chave PU_CFG.PART_COMPRADA: 'teste' (só no TESTE) | 'todos' (principal, com OK do Weslley).
+  var comprada = div.dataset.travada === 'COMPRADA';
+  if (comprada) {
+    var cfgPc = window.PU_CFG && PU_CFG.PART_COMPRADA;
+    var ehTestePc = typeof URL_CHAMADA !== 'undefined' && window.PU_CFG && URL_CHAMADA === PU_CFG.URL_SERVIDOR;
+    var liberaPc = !!(CARD && CARD.diretoria) && (cfgPc === 'todos' || (cfgPc === 'teste' && ehTestePc));
+    if (!liberaPc) { avisoMov('🔒 Esta peça já foi comprada — para mudar quem paga, cancele a compra primeiro (aba Compra).'); return; }
+  }
   if (paraPart) {
     marcarComp(id, false); var c = div.querySelector('.f-comp'); if (c) c.checked = false;
     // quem autoriza a particular: o consultor do pedido (diretoria movendo) ou quem lançou (consultor respondendo)
@@ -2622,8 +2630,9 @@ function moverPart(id, paraPart) {
   (paraPart ? $('itensPart') : $('itens')).appendChild(div);
   numerar();
   var d = (div.querySelector('.f-desc') || div.querySelector('.f-medida') || {}).value || 'peça';
-  avisoMov(paraPart ? '👤 «' + d + '» passou para as peças <b>particulares</b> (cliente paga). Use "Ver peças particulares" acima. Clique em Enviar para gravar.'
-                    : '🛡️ «' + d + '» voltou para as peças da <b>seguradora</b>. Clique em Enviar para gravar.');
+  avisoMov((paraPart ? '👤 «' + d + '» passou para as peças <b>particulares</b> (cliente paga). Use "Ver peças particulares" acima.'
+                     : '🛡️ «' + d + '» voltou para as peças da <b>seguradora</b>.')
+    + (comprada ? ' A compra já feita continua registrada no card.' : '') + ' Clique em Enviar para gravar.');
 }
 function avisoMov(html) {
   var a = $('avisoMov');

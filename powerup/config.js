@@ -51,6 +51,10 @@ window.PU_CFG = {
   /* 27/10/2026 (Weslley): cotação de KIT — um preço para várias peças, valor dividido entre elas; na autorização, kit × avulsas.
    * 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley); outro valor desliga (o selo 🧩 das linhas já gravadas continua). */
   COT_KIT: 'todos',   // 27/10/2026 13h50 — Weslley: "aplica a melhora no principal do kit" (voltar: 'teste')
+  /* 21/12/2026 (Weslley, LMR7G19 GLE 63): a diretoria passa peça JÁ COMPRADA para particular (ou volta para a seguradora) no
+   * "Editar/Incluir peça" — antes travava com "cancele a compra primeiro". A compra (PAGAS) continua no card; só muda quem paga.
+   * 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley); outro valor desliga. */
+  PART_COMPRADA: 'todos',   // 21/12/2026 — Weslley: "altere a configuração para eu poder fazer isso" (voltar: 'teste')
   /* 12/11/2026 (Weslley, RHZ4D88): aba Recebimento — "Chegou peça da seguradora que não está no card?" (peça a mais, aguarda
    * coleta; vira pendência no checklist DEVOLUÇÕES). 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley). */
   COLETA_FO: 'todos',   // 12/11/2026 11h41 — Weslley: "pode fazer as correções" (conferido no TESTE no computador e no celular, card ZZT9H01; voltar: 'teste')
