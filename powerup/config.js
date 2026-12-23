@@ -119,6 +119,7 @@ window.PU_CFG = {
   NT_AVISO: 'todos',   // 27/11/2026 12h35 — Weslley: "pode fazer" (conferido no TESTE no computador e no celular, card ZZT9C01 e DEM2A02; voltar: 'teste')
   COMPRA_ANTES_AUT: 'todos',   // 25/11/2026 16h31 — Weslley: "pode" (conferido no TESTE no computador, card ZZT9C01; voltar: 'teste' + VD_COMPRA_ANTES_AUT=NAO)
   ENVIAR_DIRETORIA: 'todos',   // 24/11/2026 09h29 — Weslley: "1 ligar" (conferido no TESTE no computador e no celular, card AAZ0E84)
+  COMPRA_SEM_NOTA: 'todos',   // 23/12/2026 (Weslley): diretoria autoriza compra sem nota, peça por peça (vdf_compraSemNota). Ligado no principal em 23/12/2026 com OK dele
   DEV_SEM_NF: 'todos',   // 19/11/2026 11h19 — Weslley: "ok habilitar" (conferido no TESTE no computador e no celular, card ZZT9H01; voltar: 'teste')
   CANCELAR_DEVOLUCAO: 'todos',   // 17/11/2026 22h23 — Weslley: "pode aplicar direto no principal" (voltar: 'teste')
   LIBERADO_POR: 'todos',   // 12/11/2026 12h19 — Weslley: "pode ligar já" (voltar: 'teste' + VD_LIBERADO_POR=NAO)
