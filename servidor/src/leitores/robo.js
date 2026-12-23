@@ -162,13 +162,13 @@ function cp_similar_(descA, descB) {
   return n >= 0.5 ? n : 0;
 }
 
-// FormularioServidor.gs:1025
+// FormularioServidor.gs:1060
 function vd_dataCurta_(s) {
   var iso = vd_dataBR_(s);
   return iso ? Utilities.formatDate(new Date(iso), 'America/Sao_Paulo', 'dd/MM') : String(s || '');
 }
 
-// FormularioServidor.gs:1031
+// FormularioServidor.gs:1066
 function vd_dataBR_(s) {
   var iso = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (iso) return new Date(+iso[1], +iso[2] - 1, +iso[3], 12, 0, 0).toISOString();
@@ -180,7 +180,7 @@ function vd_dataBR_(s) {
   return isNaN(d.getTime()) ? '' : d.toISOString();
 }
 
-// FormularioServidor.gs:1043
+// FormularioServidor.gs:1078
 function vd_valorNum_(s) {
   s = String(s == null ? '' : s).replace(/R\$/i, '').replace(/\s/g, '');
   if (!s) return NaN;
@@ -189,7 +189,7 @@ function vd_valorNum_(s) {
   return parseFloat(s);
 }
 
-// FormularioServidor.gs:1052
+// FormularioServidor.gs:1087
 function vd_valorBR_(v) {
   var n = typeof v === 'number' ? v : vd_valorNum_(v);
   if (isNaN(n)) return '';
@@ -238,13 +238,14 @@ function vd_ehServico_(desc) {
 // Orcamento.gs:59
 function vd_tipoOrcamento_(t) {
   t = String(t || '').toUpperCase();
-  if (/^GENU|^GE$/.test(t)) return 'GENUÍNA';   // Cilia abrevia: GE = genuína, OR = original (AYI7869, 08/10/2026)
+  if (/^GENU|^GE$|^PG$/.test(t)) return 'GENUÍNA';   // 23/12/2026: PG = peça genuína, PO = peça original (legenda do próprio PDF do Cilia, BDQ4E27)
+  // Cilia abrevia: GE = genuína, OR = original (AYI7869, 08/10/2026)
   if (/^REPOSI/.test(t)) return 'REPOSIÇÃO';
-  if (t === 'OR') return 'ORIGINAL';
+  if (t === 'OR' || t === 'PO') return 'ORIGINAL';
   return t;
 }
 
-// Orcamento.gs:68
+// Orcamento.gs:69
 function vd_pneuDaDescricao_(desc) {
   var d = String(desc || '');
   if (!/\bPNEU/.test(d)) return null;
@@ -273,7 +274,7 @@ function vd_pneuDaDescricao_(desc) {
   return { pneu: true, medida: medida, marca: marca, categoria: categoria };
 }
 
-// Orcamento.gs:96
+// Orcamento.gs:97
 function vd_limparDescricao_(d) {
   return String(d || '')
     .replace(/^\(A\)\s*/, '')
@@ -296,7 +297,7 @@ function vd_limparDescricao_(d) {
     .slice(0, 70);
 }
 
-// Orcamento.gs:120
+// Orcamento.gs:121
 function vd_tirarRepeticao_(d) {
   var ws = String(d).split(' ');
   for (var i = Math.ceil(ws.length / 2); i < ws.length; i++) {
@@ -306,17 +307,17 @@ function vd_tirarRepeticao_(d) {
   return d;
 }
 
-// Orcamento.gs:130
+// Orcamento.gs:131
 function vd_numOrc_(s) { var n = parseFloat(String(s || '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? NaN : n; }
 
-// Orcamento.gs:132
+// Orcamento.gs:133
 function vd_liquidoOrc_(unit, descPct) {
   var u = vd_numOrc_(unit), d = vd_numOrc_(descPct);
   if (isNaN(u)) return NaN;
   return isNaN(d) || d === 0 || d >= 100 || d <= -100 ? u : u * (1 - d / 100);   // desconto negativo = acréscimo (16/10/2026, JDC7H45)
 }
 
-// Orcamento.gs:143
+// Orcamento.gs:144
 function vd_websomaDetalhado_(corpo, lista, add) {
   var txt = vd_compactarCodigos_(corpo, '\u0001');
   // 08/10/2026 (treino 2025, "Orcamento_Detalhado.pdf" da Porto): mesmo relatório impresso com número no formato inglês
@@ -376,7 +377,7 @@ function vd_websomaDetalhado_(corpo, lista, add) {
   }
 }
 
-// Orcamento.gs:203
+// Orcamento.gs:204
 function vd_compactarCodigos_(txt, marca) {
   return String(txt || '').replace(/\b([A-Z0-9]{2,4})\/ ?([A-Z0-9]{3,8})\/ ?([A-Z0-9]{0,3}) ?\/ ?([A-Z0-9]{0,4})(?=\s|$)/g, function (_, a, b, c, d) {
     var cod = [a, b, c, d].filter(String).join('/');
@@ -384,7 +385,7 @@ function vd_compactarCodigos_(txt, marca) {
   });
 }
 
-// Orcamento.gs:211
+// Orcamento.gs:212
 function vd_secao_(U, inicio, finais) {
   var i = U.search(inicio);
   if (i < 0) return '';
@@ -397,7 +398,7 @@ function vd_secao_(U, inicio, finais) {
   return resto.slice(0, fim);
 }
 
-// Orcamento.gs:228
+// Orcamento.gs:229
 function vd_segundoCodigoCilia_(a, b) {
   a = String(a || '').toUpperCase(); b = String(b || '').toUpperCase();
   b = b.replace(/(GENUINA|ORIGINAL)$/, '');   // tipo colado no 2º código ("5U1941008DGENUINA FAROL", AUP2482) — a varredura de 27/10 pegou
@@ -406,7 +407,7 @@ function vd_segundoCodigoCilia_(a, b) {
   return /^(GENUINA|ORIGINAL|PPOI|PRO|PPO|PPG|PPC|PAR|OR|GE|PG|PO|OUTRAS|VERDE|USADA|RECONDICIONADA)$/.test(b) ? '' : b;
 }
 
-// Orcamento.gs:235
+// Orcamento.gs:236
 function vd_lerOrcamento_(texto) {
   var U = vd_normTexto_(texto);
   // 17/10/2026 (Weslley: "sem cobertura não entra pra compra"): no Cilia, os itens do bloco "ITENS DO TIPO SEM COBERTURA" (até
@@ -427,8 +428,10 @@ function vd_lerOrcamento_(texto) {
     if (new RegExp('\\b' + VD_SEGURADORAS[s][0] + ' SEGUR(ADORA|OS)\\b').test(U)) { if (fortesSeg.indexOf(VD_SEGURADORAS[s][0]) < 0) fortesSeg.push(VD_SEGURADORAS[s][0]); }
   }
   if (!r.seguradora && fortesSeg.length) { r.seguradora = fortesSeg[0]; if (fortesSeg.length === 1) r.seguradoraForte = true; }
+  // 23/12/2026 (RWE9J76, BMW azul da Youse): "Seguradora / Cor / azul" no cabeçalho do Cilia virava seguradora AZUL — a cor do carro não conta
+  var USeg = U.replace(/\b(COR|IMPREGNACAO|FABRICACAO):? AZUL\b/g, '$1 ');
   for (var s2 = 0; s2 < VD_SEGURADORAS.length && !r.seguradora; s2++) {
-    if (VD_SEGURADORAS[s2][1].test(U)) r.seguradora = VD_SEGURADORAS[s2][0];
+    if (VD_SEGURADORAS[s2][1].test(USeg)) r.seguradora = VD_SEGURADORAS[s2][0];
   }
   // cor
   // 07/10/2026 (TAJ0E65): orçamento com cabeçalho em tabela ("Placa  Cor  Chassi  Quilometragem") dava cor = CHASSI —
@@ -461,7 +464,13 @@ function vd_lerOrcamento_(texto) {
     // que apaga esses dígitos (08/10/2026)
     var mg = String(desc || '').trim().match(/^(\d{6,}) ?([A-Z(].*)$/);
     if (mg && (!codigo || vd_codigoInterno_(codigo.replace(/\s/g, '')))) { codigo = mg[1]; desc = mg[2]; }
+    // 23/12/2026 (BDQ4E27): sigla do tipo colada na descrição ("PGLANTERNA TRASEIRA") também diz o tipo autorizado
+    var mt = !tipo && String(desc || '').trim().match(new RegExp('^(PPG|PPC|PPO|PRO|PG|PO|GE)(?=(?:' + VD_PALAVRAS_PECA + ')\\b)'));
+    if (mt) tipo = mt[1];
     desc = vd_limparDescricao_(desc);
+    // 23/12/2026 (UBF2C91): código Renault terminado em letra colado na descrição ("727127804RPARABRISA") perdia o R
+    var ml = codigo.match(new RegExp('^(\\d{6,}[A-Z]{1,2})((?:' + VD_PALAVRAS_PECA + '))$'));
+    if (ml && !new RegExp('^\\d{6,}(?:' + VD_PALAVRAS_PECA + ')$').test(codigo)) { codigo = ml[1]; desc = vd_limparDescricao_(ml[2] + ' ' + desc); }
     var mc = codigo.match(/^(\d{6,})([A-Z][A-Z\-]{2,})$/);   // "52181025PARACHOQUE" veio como código (08/10/2026)
     if (mc) { codigo = mc[1]; desc = vd_limparDescricao_(mc[2] + ' ' + desc); }
     // 16/10/2026 (STG3I57): código alfanumérico colado na 1ª palavra ("5Q0919275CGRUSENSOR", "5U7807421T9B9PARACHOQUE")
@@ -578,6 +587,10 @@ function vd_lerOrcamento_(texto) {
     var filaCi = [];
     while ((m = reCi.exec(U))) {
       // 27/10 (noite): o 2º código é o NOVO, de qualquer família (BCB8218: "663111S000 1632439" = Hyundai → paralela PPC; VW troca o sufixo)
+      // 23/12/2026 (BAC4C86): "921021S000 11FAROL DIREITO" — o 11 é resto da coluna, não código novo. O farol entrou como "11FAROL",
+      // foi recebido assim, e o complemento (código certo) cobrou o mesmo farol outra vez
+      var gl = m[3] && m[3].match(new RegExp('^\\d{1,3}((?:' + VD_PALAVRAS_PECA + ')[A-Z]*)$'));
+      if (gl) { m[6] = gl[1] + ' ' + m[6]; m[3] = ''; }
       var cod2 = m[3] ? vd_segundoCodigoCilia_(m[2], m[3]) : '', tipoCol = (cod2 && /(GENUINA|ORIGINAL)$/.test(m[3])) ? m[3].slice(cod2.length) : '';
       if (m[2]) { filaCi.push({ qtd: m[1], codigo: cod2 || m[2], codigoAntigo: cod2 ? m[2] : '', tipo: m[4] || m[5] || tipoCol || '', desc: m[6] }); continue; }
       var it = filaCi.shift();
@@ -1204,57 +1217,57 @@ function pv_enriquecerFo_(texto, fo) {
   return n;
 }
 
-// Validacao.gs:258
+// Validacao.gs:281
 function vd_semAcento_(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 }
 
-// Validacao.gs:289
+// Validacao.gs:312
 function vd_normPlaca_(p) {
   return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-// Validacao.gs:293
+// Validacao.gs:316
 function vd_placaMercosul_(p) {
   p = vd_normPlaca_(p);
   if (/^[A-Z]{3}\d{4}$/.test(p)) return p.slice(0, 4) + 'ABCDEFGHIJ'.charAt(+p.charAt(4)) + p.slice(5);
   return p;
 }
 
-// Validacao.gs:298
+// Validacao.gs:321
 function vd_mesmaPlaca_(a, b) {
   return !!a && !!b && vd_placaMercosul_(a) === vd_placaMercosul_(b);
 }
 
-// Validacao.gs:312
+// Validacao.gs:335
 function vd_placaDoTexto_(s) {
   var m = String(s || '').toUpperCase().match(/\b([A-Z]{3})[\s\-]?(\d[A-Z0-9]\d{2})\b/);
   return m ? m[1] + m[2] : '';
 }
 
-// Validacao.gs:317
+// Validacao.gs:340
 function vd_normChassi_(c) {
   return String(c || '').toUpperCase().replace(/[\s.\-]/g, '');
 }
 
-// Validacao.gs:323
+// Validacao.gs:346
 function vd_anoAntigo_(ano) { var m = String(ano || '').match(/\b(19[5-7]\d|1980)\b/); return !!m && !/\b(198[1-9]|199\d|20[0-4]\d)\b/.test(String(ano || '')); }
 
-// Validacao.gs:324
+// Validacao.gs:347
 function vd_chassiValido_(c, ano) {
   c = vd_normChassi_(c);
   if (ano && vd_anoAntigo_(ano)) return /^[A-Z0-9]{5,17}$/.test(c) && /\d/.test(c);
   return /^[A-HJ-NPR-Z0-9]{17}$/.test(c) && /[A-Z]/.test(c) && /\d{4}$/.test(c);
 }
 
-// Validacao.gs:731
+// Validacao.gs:754
 function vd_valorOrcTxt_(v) {
   if (v == null || v === '') return '';
   var n = typeof v === 'number' ? v : vd_valorNum_(v);
   return isNaN(n) || n <= 0 ? '' : vd_valorBR_(n);
 }
 
-// Validacao.gs:842
+// Validacao.gs:865
 function vd_motorDoModelo_(m) {
   var s = String(m || '');
   var d = s.match(/\b\d\.\d\b/);
@@ -1264,7 +1277,7 @@ function vd_motorDoModelo_(m) {
   return [d[0]].concat(tk.filter(function (t, i) { return tk.indexOf(t) === i; })).join(' ');
 }
 
-// Validacao.gs:850
+// Validacao.gs:873
 function vd_extrair_(texto) {
   var T = String(texto || '').replace(/\r/g, '');
   var U = vd_semAcento_(T).replace(/[\s\u00a0]+/g, ' ');
@@ -1326,7 +1339,7 @@ function vd_extrair_(texto) {
   return r;
 }
 
-// Validacao.gs:1195
+// Validacao.gs:1218
 function vd_dicaNorm_(t) {
   var s = vd_semAcento_(t);
   if (/^GENU/.test(s)) return 'GENUÍNO';
@@ -1337,14 +1350,14 @@ function vd_dicaNorm_(t) {
   return '';
 }
 
-// Validacao.gs:1231
+// Validacao.gs:1254
 function vd_orcCompacto_(lista) {
   return (lista || []).map(function (p) {
     return p.pneu ? ['P', p.medida || '', p.marca || '', p.qtd || '1'] : [p.codigo || '', String(p.descricao || '').slice(0, 60), p.qtd || '1', vd_dicaNorm_(p.dica), vd_valorOrcTxt_(p.valorOrc), p.codigoAntigo || '', p.naoComprar ? (p.naoMotivo || 'cliente fornece (orçamento)') : ''];   // [6] = 🚫 (05/11/2026)   // [4] = valor líquido no orçamento (06/10/2026) · [5] = código antigo riscado (27/10/2026)
   });
 }
 
-// Validacao.gs:1258
+// Validacao.gs:1281
 function vd_orcExpandir_(lista) {
   return (lista || []).map(function (x) {
     return x[0] === 'P' && x.length === 4
