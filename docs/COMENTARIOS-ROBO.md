@@ -56,6 +56,7 @@ Legenda da coluna "Proposta": **M** manter como está · **S** silenciar · **J*
 | `🆕 PEÇA SEM COTAÇÃO (estava em X) → EM COTAÇÃO` | card devolvido com peça sem cotação | não | **M** |
 | `✔ Card em X (movido por @user) — peça(s) aguardando cotação` | alguém arrastou o card à mão | @quem moveu | **M** (correção de ação manual) |
 | `📄 ORÇAMENTO COMPLEMENTAR (CILIA) — robô · N já estavam · ➕ Oficina: … · 🔄 Atualizada: …` | anexo de orçamento lido pelo robô | @criador se houver peça de oficina | **F**: sem @ quando só atualizou valores; @ só quando entrou peça nova que exige tipo |
+| `⚠️ Já comprada em outro card da placa: PEÇA = ITEM — FORNECEDOR R$ x, recebida · [card]. Conferir…` (linha do mesmo comentário) | peça nova do complemento parecida com compra de outro card aberto da placa (23/12/2026, AVP1C05) | — | a peça entra do mesmo jeito; a linha dela ganha `OBS: CONFERIR: já comprada no card …` |
 | `📄 «arquivo» é o laudo da HDI…` / `não reconheci um orçamento` / `é da placa X, não deste card` / `é o orçamento do Cilia; neste sinistro HDI…` / `Card de RETORNO: não importei` | anexo lido e não importado | não | **M** (1 vez por anexo) |
 | `🔁 Passou para a oficina — …saiu do checklist FORNECIMENTO` | peça FO virou peça da oficina | não | **M** |
 | `⚠️ SEGURADORA PASSOU A FORNECER PEÇA JÁ COMPRADA PELA OFICINA — robô · PLACA … ↩️ verificar devolução do item X ao fornecedor Y` | laudo novo trouxe como FO uma peça que a oficina já comprou (28/10); devolução aberta no DEVOLUÇÕES, card → FALTA CHEGAR | não | **M** |
