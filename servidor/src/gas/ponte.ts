@@ -17,6 +17,7 @@ import { tokenGoogle, lerAbaPlanilha, listarAbasPlanilha, gravarLinhasPlanilha, 
 import { trello } from '../trello/api.js';
 import { Adiantador } from './adiantar.js';
 import { MemoriaBanco } from './memoria.js';
+import { Pedidos, type Estado } from './pedidos.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARQUIVO_ROBO = process.env.GAS_ARQUIVO || path.resolve(AQUI, '..', '..', 'recursos', 'formulario.gs.js');
@@ -1237,7 +1238,13 @@ export function executarPost(corpo: string): Promise<string> { return TESTE.envi
 /** Leitura de navegação do quadro principal (só as funções de LEITURAS_PRINCIPAL; quem chama confere). */
 export function executarLeituraPrincipal(corpo: string, usarGuardado = false): Promise<string> { return PRINCIPAL.enviar({ tipo: 'post', corpo }, { usarGuardado }) as Promise<string>; }
 /** Gravação (e leitura) do quadro principal pelo servidor, com propriedades e planilha do robô do Google (17/10/2026). */
-export function executarGravacaoPrincipal(corpo: string): Promise<string> { return PRINCIPAL_GRAVA.enviar({ tipo: 'post', corpo }) as Promise<string>; }
+export function executarGravacaoPrincipal(corpo: string): Promise<string> {
+  let rid: unknown; try { rid = JSON.parse(corpo).rid; } catch { /* o robô responde o erro */ }
+  return PEDIDOS.executar(rid, () => PRINCIPAL_GRAVA.enviar({ tipo: 'post', corpo }) as Promise<string>);
+}
+/** 23/12/2026: cada gravação do formulário roda uma vez só; a tela pergunta por ela quando a conexão cai (pedidos.ts). */
+const PEDIDOS = new Pedidos((sql, params) => consulta(sql, params));
+export function estadoPedido(rid: unknown): Promise<Estado> { return PEDIDOS.estado(rid); }
 export function executarTesteRemoto(corpo: string): Promise<string> { return TESTE_REMOTO.enviar({ tipo: 'post', corpo }) as Promise<string>; }
 /** Chama uma função do robô direto (gatilhos, diagnóstico) — quadro do servidor. */
 export function chamar(fn: string, args: unknown[]): Promise<unknown> { return TESTE.chamar(fn, args); }
