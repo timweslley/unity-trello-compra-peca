@@ -344,7 +344,7 @@ function cp_inserirNoBloco_(bloco, novas, nFo) {
   var data = cp_hoje_();
   var novasTxt = novas.map(function (p) {
     var q = { pneu: !!p.pneu, codigo: String(p.codigo || '').replace(/\s+/g, '').toUpperCase(), descricao: String(p.descricao || '').toUpperCase(), tipos: p.tipos || [],
-      medida: p.medida || '', categoria: p.categoria || '', marca: p.marca || '', qtd: p.qtd || '', complemento: true, compData: p.compData || data, valorOrc: p.valorOrc || '' };
+      medida: p.medida || '', categoria: p.categoria || '', marca: p.marca || '', qtd: p.qtd || '', complemento: true, compData: p.compData || data, valorOrc: p.valorOrc || '', obs: p.obs || '' };
     return vd_linhaPeca_(q, 0).replace(/^\d+\.\s*/, '');
   });
   var idxPecas = [], semOf = -1, fim = -1;
@@ -399,6 +399,60 @@ function cp_inserirNoBloco_(bloco, novas, nFo) {
   return linhas.join('\n');
 }
 
+/* 23/12/2026 (AVP1C05, Weslley: "pode") — o laudo HDI 6.0 trouxe o KIT HOMOCINETICA como peça nova, mas a homocinética já tinha sido
+ * comprada e recebida no card de RETORNO da mesma placa: quase foi comprada duas vezes. A peça nova do complemento é comparada com
+ * as COMPRAS dos outros cards abertos da placa. É só aviso (comentário + "OBS" na linha da peça, que o comprador e quem autoriza
+ * veem): a peça entra do mesmo jeito, quem decide é a equipe. */
+function cp_itemCompra_(nome) {
+  var m = rc_marcas_(nome), partes = String(m.base || nome || '').split(/\s+-\s+/).map(function (x) { return x.trim(); }).filter(String), valor = '';
+  if (partes.length > 1 && /^R\$/i.test(partes[partes.length - 1])) valor = partes.pop();
+  var forn = '';
+  if (partes.length > 1) forn = mg_ehFornecedor_(partes[0]) && !mg_ehFornecedor_(partes[partes.length - 1]) ? partes.shift() : partes.pop();
+  var txt = partes.join(' - ').replace(/[\[\]]/g, ' ').replace(/\s+/g, ' ').trim(), mc = txt.match(/^(\S*\d\S*)\s+(.+)$/);
+  var cod = mc && mc[1].length >= 4 ? mc[1] : '';
+  return { codigo: cod, descricao: cod ? mc[2] : txt, nome: txt, fornecedor: forn, valor: valor };
+}
+/** Parecida o bastante para AVISAR (mais solta que cp_similar_, que decide sozinha): também vale a descrição curta contida na outra,
+ *  com a mesma peça-base e o mesmo lado escrito nas duas — "HOMOCINETICA DIREITA" x "KIT HOMOCINETICA LADO RODA DIREITA COM REFAT". */
+function cp_talvezMesma_(a, b) {
+  if (cp_similar_(a, b) > 0) return true;
+  var pa = cp_palavras_(a), pb = cp_palavras_(b), xa = cp_posicoes_(pa), xb = cp_posicoes_(pb);
+  var lado = function (w) { return w !== 'LADO'; }, fa = cp_fortes_(pa).filter(lado), fb = cp_fortes_(pb).filter(lado);
+  if (!fa.length || !fb.length || fa[0] !== fb[0] || cp_farolAux_(pa) !== cp_farolAux_(pb)) return false;
+  if (!xa[1] || xa[1] !== xb[1] || [2, 3].some(function (e) { return xa[e] && xb[e] && xa[e] !== xb[e]; })) return false;
+  var menor = fa.length <= fb.length ? fa : fb, maior = menor === fa ? fb : fa;
+  return menor.every(function (w) { return maior.indexOf(w) >= 0; });
+}
+/** Marca em cada peça nova (`jaEm`, `obs`) a compra parecida achada em outro card aberto da placa. Falha de leitura não segura o complemento. */
+function cp_compradasEmOutroCard_(card, pecas, board) {
+  try {
+    var novas = (pecas || []).filter(function (p) { return p && !p.pneu && !p.naoComprar; });
+    var placa = vd_placaDoTexto_(card.name || '');
+    if (!novas.length || !placa || !board) return;
+    var outros = (vd_api_('/boards/' + board + '/cards', { cru: true, query: { fields: 'name,shortLink,shortUrl' } }) || []).filter(function (c) {
+      return c.id !== card.id && c.shortLink !== card.shortLink && !vdf_cardProtegido_(c.name) && vd_mesmaPlaca_(vd_placaDoTexto_(c.name || '') || '', placa);
+    });
+    outros.slice(0, 5).forEach(function (c) {
+      (vd_api_('/cards/' + c.id + '/checklists', { query: { checkItem_fields: 'name,state' } }) || []).forEach(function (k) {
+        if (!/^(PAGAS|COMPLEMENTO|COMPRAD)/.test(vd_semAcento_(String(k.name || '').trim()))) return;
+        (k.checkItems || []).forEach(function (i) {
+          if (/↩/.test(i.name)) return;   // devolvida: não conta como compra
+          var it = cp_itemCompra_(i.name), ki = cp_norm_(it.codigo);
+          novas.forEach(function (p) {
+            if (p.jaEm) return;
+            var kp = cp_norm_(p.codigo || p.codigoOrc);
+            var mesmoCod = kp.length >= 6 && !/^0+\d?$/.test(kp) && kp === ki;   // código curto (KIT1, 2525) é inventado: só vale a descrição
+            if (!mesmoCod && !cp_talvezMesma_(p.descricao || p.descricaoOrc || '', it.descricao)) return;
+            p.jaEm = { card: c.name, url: c.shortUrl, item: it.nome, fornecedor: it.fornecedor, valor: it.valor, recebida: i.state === 'complete' };
+            var aviso = 'CONFERIR: já comprada no card ' + String(c.name).slice(0, 50) + (it.fornecedor ? ' (' + it.fornecedor + (it.valor ? ' ' + it.valor : '') + ')' : '');
+            p.obs = p.obs ? p.obs + ' · ' + aviso : aviso;
+          });
+        });
+      });
+    });
+  } catch (e) { console.log('compra em outro card: ' + e); }
+}
+
 /** Nome curto da peça para comentário. */
 function cp_nome_(p) {
   return p.pneu ? 'PNEU ' + String(p.medida || '').replace(/\s+/g, '') + (p.marca ? ' ' + p.marca : '')
@@ -410,6 +464,10 @@ function cp_textoComentario_(quem, origem, anexo, novas, foNovas, jaTinha, urlTi
   var semTipo = novas.some(function (p) { return !(p.tipos || []).length; });
   var t = '📄 **ORÇAMENTO COMPLEMENTAR**' + (origem ? ' (' + origem + ')' : '') + (quem ? ' — ' + quem : ' — robô') + (jaTinha ? ' · ' + jaTinha + ' já estavam no card' : '');
   if (novas.length) t += '\n➕ **Oficina:** ' + novas.map(cp_nome_).join('; ') + (semTipo ? ' — _marcar o tipo_' : '');
+  novas.forEach(function (p) {   // 23/12/2026 (AVP1C05)
+    if (p.jaEm) t += '\n⚠️ **Já comprada em outro card da placa:** ' + cp_nome_(p) + ' = ' + p.jaEm.item + (p.jaEm.fornecedor ? ' — ' + p.jaEm.fornecedor : '') + (p.jaEm.valor ? ' ' + p.jaEm.valor : '') +
+      (p.jaEm.recebida ? ', recebida' : '') + ' · [' + p.jaEm.card + '](' + p.jaEm.url + '). Conferir: se for a mesma peça, marcar 🚫 não comprar no ✏️ EDITAR/INCLUIR PEÇA';
+  });
   if (foNovas.length) t += '\n📦 **FO (' + CP.FO + '):** ' + foNovas.map(cp_nome_).join('; ');
   // peça pedida antes (marcada ➕ COMPLEMENTO à mão) que o PDF confirmou: não entra de novo
   (pareadas || []).forEach(function (x) {
@@ -493,6 +551,7 @@ function vdf_compararComplemento(token, shortLink, o, idAnexo) {
       paraFo: cp_paraFoSaida_(paraFoRe.filter(function (x) { return foFalta.indexOf(x.orc) >= 0; })), jaProcessado: true };
   }
   var r = cp_comparar_(card, { oficina: (o && o.oficina) || [], fo: (o && o.fo) || [] }, excluir);
+  cp_compradasEmOutroCard_(card, r.oficina, card.idBoard);
   return { oficina: r.oficina, fo: r.fo, jaTinha: r.jaTinha, pareadas: r.pareadas, atualizar: r.atualizar || [], casadas: r.casadas || [], paraOficina: (r.paraOficina || []).map(function (x) { return { itemId: x.item.id, nome: x.item.name, lista: x.item.lista || '', peca: cp_nome_(x.peca) }; }),
     paraFo: cp_paraFoSaida_(r.paraFo) };
 }
@@ -634,6 +693,7 @@ function cp_doAnexo_(c, a, ctx) {
   orc = vd_orcCss_(orc, card.name);   // CSS (Zacarias): tudo é FO (08/10/2026)
   var cmp = cp_comparar_(card, orc, a.id);
   if (!cmp.oficina.length && !cmp.fo.length && !(cmp.atualizar || []).length) return false;
+  cp_compradasEmOutroCard_(card, cmp.oficina, ctx && ctx.board);
   cp_aplicar_(card, cmp, { origem: r.orcamento, anexo: a.name, quem: 'robô', token: null, ctx: ctx });
   return true;
 }
