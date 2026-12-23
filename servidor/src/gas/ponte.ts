@@ -17,6 +17,7 @@ import { tokenGoogle, lerAbaPlanilha, listarAbasPlanilha, gravarLinhasPlanilha, 
 import { trello } from '../trello/api.js';
 import { Adiantador } from './adiantar.js';
 import { MemoriaBanco } from './memoria.js';
+import { propsDaLeitura } from './leituraProps.js';
 import { Pedidos, type Estado } from './pedidos.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -808,7 +809,7 @@ class Contexto {
       try {
         if (!this.trabalhador) ex.frio = true;
         await this.iniciar();
-        let extra: Record<string, unknown> = this.nome === 'principal' ? { props: await propsDoPrincipal() } : {};
+        let extra: Record<string, unknown> = this.nome === 'principal' ? { props: URL_APP ? await propsDaLeitura(ex.fn, propsParaGravacao, propsDoPrincipal) : {} } : {};
         if (this.remoto) {
           this.pend = { set: {}, del: new Set() }; this.tam = {}; this.bufAbas = {}; this.licencas = {}; this.emails = [];
           this.pre = new Map(); this.abasLidas = new Set();
@@ -1230,7 +1231,7 @@ const PRINCIPAL_GRAVA = new Contexto('principalGrava', false, QUADRO_PRINCIPAL_S
 /** O mesmo modo no TESTE, para conferir antes de ligar no principal (?quadro=testeremoto). */
 const TESTE_REMOTO = new Contexto('testeRemoto', false, CFG.trello.quadro, true, true);
 /** Liga os trabalhadores do TESTE e do principal assim que o servidor sobe. */
-export function aquecerTrabalhadores(): Promise<unknown> { void propsDoPrincipal(); return Promise.all([TESTE.aquecer(), PRINCIPAL.aquecer()]); }
+export function aquecerTrabalhadores(): Promise<unknown> { void propsDoPrincipal(); if (URL_APP) void propsParaGravacao().catch(() => null); return Promise.all([TESTE.aquecer(), PRINCIPAL.aquecer()]); }
 export function retratoDoCard(shortLink: string): Promise<unknown> { return RETRATO.chamar('vdf_carregarCard', [CFG.trello.token, shortLink]); }
 
 /** O doPost do robô: recebe o corpo `{fn, args, rid}` do formulário e devolve o texto JSON da resposta. */
