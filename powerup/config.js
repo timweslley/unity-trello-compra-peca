@@ -101,7 +101,7 @@ window.PU_CFG = {
    * de retorno — peça paga (orçamento da seguradora, complemento autorizado ou já comprada) é COPIADA; peça manual (complemento
    * não autorizado, seguradora sem orçamento, particular) é TRANSFERIDA (sai do card de origem depois que o retorno é criado).
    * 'teste' = só no TESTE; 'todos' = principal (com OK do Weslley). */
-  RETORNO_PECAS: 'teste',
+  RETORNO_PECAS: 'todos',   // 23/12/2026: ligado no principal com o OK do Weslley
   // 15/12/2026 (Weslley): filtro de peças acima da lista em Pedido, Cotação, Autorizar, Compra, Recebimento e Retirada
   // (situação, tipo, quem paga, busca; no celular abre um painel de baixo). 'teste' = só no TESTE; 'todos' = principal (com OK dele).
   // 16/12/2026 06h42: Weslley deu OK ("Ligar no principal") depois das 3 rodadas de avaliação.
