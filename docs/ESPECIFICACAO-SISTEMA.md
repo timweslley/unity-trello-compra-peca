@@ -41,14 +41,17 @@ marca o pedido como RETORNO.
 (computador, camada 2.0) abre a lista das peças do card; as escolhidas vão para um **card novo de RETORNO** (dados do carro
 copiados, nº da ordem nova a informar). **Peça paga é COPIADA** (fica no card de origem): do orçamento da seguradora (não
 complemento, card com orçamento), complemento já AUTORIZADO pela seguradora ou peça já COMPRADA. **Peça manual é TRANSFERIDA**
-(sai do card de origem): complemento ainda não autorizado, peça de card da seguradora sem orçamento, peça particular. A saída do
-card de origem só é gravada **depois** que o retorno é criado (mesmo `vdf_salvar`, mesmas travas: peça autorizada só a diretoria
-tira); se falhar, a tela final avisa quais peças excluir à mão. Card que ficaria vazio: copiar ou mudar o card todo para Retorno.
+(sai do card de origem): complemento ainda não autorizado, peça de card da seguradora sem orçamento, peça particular. Desde 23/12/2026
+quem faz a transferência é o **servidor** (`Retorno.gs`), no mesmo `vdf_salvar` que cria o retorno (`p.levar`), com o card de origem
+lido e travado na hora: se a peça mudou, foi autorizada (só a diretoria tira), já saiu ou a placa é outra, **recusa antes de criar**.
+Sai só a linha escolhida (quantidade menor no retorno: a diferença fica na origem); peça comprada no meio do caminho fica na origem;
+peça excluída, 🚫 ou trocada por outra no retorno fica na origem. Se a retirada falhar, a tela final e um comentário no retorno avisam. Card que ficaria vazio: copiar ou mudar o card todo para Retorno.
 **Cotações vão junto** (Weslley, 10/12: "levar as cotações e manter em cotação"): as cotações e obs. do comprador das peças
 escolhidas são gravadas no card de retorno como "💾 salvar parcial" (`vdf_salvarCotacao` parcial) — o card fica em EM COTAÇÃO
 e o comprador confere e envia; peça achada no card novo pelo código/descrição/medida; custo detalhado (peça/frete/impostos)
 vai aberto. Só compras/diretoria lança cotação: para os demais a tela avisa que o comprador cota de novo.
-Sem regra nova no servidor. Chave `PU_CFG.RETORNO_PECAS` (`'teste'` → `'todos'` com OK).
+No **celular**, marcar Retorno num card aberto mostra a mesma lista (ou, com a chave desligada, o aviso de que o retorno vai num card
+próprio; até 23/12 não avisava e o envio atualizava o card aberto). Testes: `retornoPecas.test.ts`. Chave `PU_CFG.RETORNO_PECAS` (`'teste'` → `'todos'` com OK).
 
 **Filtro de peças (15/12/2026, Weslley: "um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada etc., pra
 facilitar tanto pro consultor, comprador e autorizador")**: camada 2.0, uma barra "Filtrar peças" logo acima da lista de peças em

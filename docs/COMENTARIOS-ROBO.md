@@ -163,6 +163,8 @@ Legenda da coluna "Proposta": **M** manter como está · **S** silenciar · **J*
 | `🔒 motivo — O card voltou para COLUNA` | card arrastado para coluna proibida | @quem moveu | **M** |
 | `🗑️ Anexo repetido removido: «a» é o mesmo arquivo que «b»` | anexo idêntico | @quem anexou | **M** |
 | `📦↩️ PEÇA DA SEGURADORA FORA DO ORÇAMENTO — nome · PLACA` | formulário: peça da seguradora que chegou sem estar no card e aguarda coleta (12/11) | ninguém | **M** |
+| `➡️ PEÇAS TRANSFERIDAS PARA O RETORNO — Nome: peças · [card]` | formulário: peças saíram deste card para um card de retorno (23/12, só com `RETORNO_PECAS`) | ninguém | **M** |
+| `⚠️ PEÇAS NOS DOIS CARDS — …` | no card de retorno, quando a peça não pôde sair do card de origem (23/12) | ninguém | **M** |
 | `♻️ Card recuperado: ele foi excluído em …` | card excluído recriado (card vazio não é recriado nem comentado — 12/11) | @quem excluiu | **M** |
 | `🛠️ CORREÇÃO DO ROBÔ (data) — …` | correções pontuais (11/10, 12/10) | @criador | **M** (histórico; não sai mais) |
 | `🔄 Card antigo voltou para cotação (veio de X): …` | card legado devolvido à cotação | não | **M** |

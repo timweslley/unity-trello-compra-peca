@@ -12,6 +12,9 @@ da outra, deixar um recado aqui e no commit.
 | Leitura do principal pelo servidor | combinada | `tools/estatico_chamar.js` (cliente) × `servidor/src/index.ts` `/api?quadro=principal` | ver `docs/LEITURA-PELO-SERVIDOR.md` |
 
 ## Em andamento
+- 23/12 — **sessão "principal"** (Weslley: "ja resolve tudo agora no almoço"): peças para o retorno — a transferência passou da tela para o
+  servidor (`apps-script/Retorno.gs`), depois que a avaliação independente achou perda de peça e de dado; e, no celular, marcar Retorno num card
+  aberto agora avisa. `RETORNO_PECAS` continua `'teste'`. Testes em `servidor/test/retornoPecas.test.ts`.
 - 23/12 — **sessão "principal"** (Weslley: "Pode"): formulário, 5º grupo — comentário recusado pelo Trello é tentado de novo e avisado na tela final
   (num ponto só: `vd_api_` + `doPost`), e peça que outra pessoa já tirou do card não deixa registro em dobro nem manda repetir. Testes em
   `servidor/test/revisaoFormulario5.test.ts`.
