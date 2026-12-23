@@ -12,6 +12,9 @@ da outra, deixar um recado aqui e no commit.
 | Leitura do principal pelo servidor | combinada | `tools/estatico_chamar.js` (cliente) × `servidor/src/index.ts` `/api?quadro=principal` | ver `docs/LEITURA-PELO-SERVIDOR.md` |
 
 ## Em andamento
+- 23/12 — **sessão "principal"**: compra sem nota (EDSON sempre; demais pela diretoria), ligação nota ↔ peça que acompanha a troca do anexo
+  e aba ESTADO com conferência antes de apagar as Propriedades (OK do Weslley em 23/12 para ligar os botões, `COMPRA_SEM_NOTA: 'todos'`, e a aba no principal: aba criada na planilha e `est_ligado_` com padrão SIM; `EST_ABA = NAO` desliga). Testes: `compraSemNota.test.ts`,
+  `estadoAba.test.ts`.
 - 23/12 — **sessão "principal"** (Weslley: "retorno é sempre a oficina que paga"): RETORNO de carro de concessionária deixa de virar
   FORNECIMENTO (`vd_nomeCss_`, `vdf_salvar`, `ehCss`). `RETORNO_PECAS` ligado no principal (`'todos'`), com o OK dele. Testes em `servidor/test/retornoConcessionaria.test.ts`.
 - 23/12 — **sessão "principal"** (Weslley: "ja resolve tudo agora no almoço"): peças para o retorno — a transferência passou da tela para o

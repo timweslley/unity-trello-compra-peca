@@ -301,6 +301,15 @@ peça do WEV ESTOQUE segue dispensada; (3) nota nova (PDF/XML) na aba Recebiment
 a regra nova só vale para card em que todas as compras foram lançadas depois de `VD_NF_PECA_DESDE`; card com compra anterior
 segue a regra de antes (por fornecedor) — nada volta de ENTREGUES em massa.
 
+**Compra sem nota (23/12/2026, Weslley):** compra do **EDSON** / **EDSON HONDA** nunca tem nota e não entra na régua (`rc_fornSemNota_`,
+inclusive item antigo escrito junto, "… usado edson/500,00"). Outro fornecedor: só peça por peça, autorizada pela **diretoria** no quadro
+"Notas deste card" (`vdf_compraSemNota`; grava quem e quando em `RC_NFP_<card>` e comenta `🧾 COMPRA AUTORIZADA SEM NOTA`; dá para voltar
+a exigir; indicar uma nota desfaz a dispensa). Botões: `PU_CFG.COMPRA_SEM_NOTA` (`'todos'` desde 23/12/2026, com OK do Weslley).
+**A ligação acompanha a nota, não o arquivo (23/12/2026):** se o anexo ligado saiu do card e há uma nota de compra com o mesmo número **e do mesmo
+emitente** (guardado na ligação, campo `e`; ligação antiga: todas as palavras do fornecedor da peça; NFS-e não vale), a
+ligação vale para ela (`rc_nfPecasCard_`); cópia repetida que o robô apaga passa a ligação para a que fica (`rc_nfTrocarAnexo_`). Duas
+notas diferentes com o mesmo número: não adivinha, a compra fica sem nota indicada.
+
 **Nota de refaturamento (16/11/2026 no TESTE; **ligada no principal em 19/11/2026 01h03**, OK do Weslley — desligar: `VD_REFAT=NAO` + `PU_CFG.REFATURAMENTO: 'teste'`).**
 No pedido novo e no ✏️ Editar, o consultor responde "🧾 Precisa de nota de refaturamento?" (Não / Sim + de qual empresa é o
 CNPJ, opcional — só o nome curto, nunca o número). Com Sim, a descrição oficial ganha `**REFATURAMENTO:** SIM — CNPJ <EMPRESA>`
@@ -576,8 +585,8 @@ o registro de/para da madrugada (`AX_MAD_REN`) guarda até ~3 KB e o consumo di�
 (~150 KB das Propriedades) saem das Propriedades e ficam na aba **ESTADO** da planilha de controle (chave · valor com `~` · quando).
 `sla_executar_` e `pz_executar_` usam `est_props_()` (mesma cara das Propriedades; só essas chaves vão para a aba); chave que ainda
 está nas Propriedades é levada para a aba ao ser lida, e `est_migrar_` leva até 400 por execução. A limpeza diária aplica à aba as
-mesmas regras (card/item fechado sai; card antigo aberto fica só com `SLA_`/`PZ_COL_`). Sempre no quadro TESTE; no principal só com
-a propriedade `EST_ABA = SIM` (OK do Weslley); `EST_ABA = NAO` volta (pode repetir 1 lembrete por card).
+mesmas regras (card/item fechado sai; card antigo aberto fica só com `SLA_`/`PZ_COL_`). Sempre no quadro TESTE; no principal,
+ligada por padrão desde 23/12/2026 (OK do Weslley), se a aba existir; `EST_ABA = NAO` volta (pode repetir 1 lembrete por card).
 
 **Prazo do ciclo** (10/10/2026): o acionador de 1 min abre um prazo único de 5 min (`VD.CICLO_MS`, `vd_cicloIniciar_`); o núcleo
 tem até 3 min deixando 90 s de reserva, e complemento (60 s), prazos (40 s) e SLA (40 s) recebem o menor entre o seu limite e o
