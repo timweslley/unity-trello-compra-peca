@@ -15,6 +15,7 @@ import { corrigirSincePorId, mesclarAcoesChecklist } from '../trello/acoesCheckl
 import { textoDoArquivo, URL_APP } from '../leitores/ocr.js';
 import { tokenGoogle, lerAbaPlanilha, listarAbasPlanilha, gravarLinhasPlanilha, anexarLinhasPlanilha } from '../google/planilha.js';
 import { trello } from '../trello/api.js';
+import { Adiantador } from './adiantar.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARQUIVO_ROBO = process.env.GAS_ARQUIVO || path.resolve(AQUI, '..', '..', 'recursos', 'formulario.gs.js');
@@ -320,7 +321,7 @@ async function buscarBase(p: Pedido, ctx: Contexto) {
   // POST/PUT/DELETE ao Trello esvazia a memória da chamada.
   const trelloApi = /^https:\/\/api\.trello\.com\//.test(p.url);
   if (trelloApi && ctx.atual) {
-    if (p.metodo !== 'GET') ctx.atual.memoGet = undefined;
+    if (p.metodo !== 'GET') { ctx.atual.memoGet = undefined; ctx.atual.adiantador?.gravacao(p.url, p.metodo); }
     else {
       const m = ctx.atual.memoGet?.get(p.url + '|' + (p.cabecalhos.Authorization || p.cabecalhos.authorization || ''));
       if (m) { ctx.atual.ops['memo.get'] = { n: (ctx.atual.ops['memo.get']?.n || 0) + 1, ms: 0 }; return m; }
@@ -334,7 +335,9 @@ async function buscarBase(p: Pedido, ctx: Contexto) {
   } else if (p.metodo !== 'GET' && /api\.trello\.com\/1\/(boards|lists|labels|customFields)/.test(p.url)) {
     memoria.clear();   // mudou a estrutura do quadro: esquece tudo
   }
-  const r = await buscarRede(p, ctx.quadro);
+  // 23/12/2026: leituras que a função costuma pedir em seguida saem em paralelo (adiantar.ts)
+  const adiantador = trelloApi && p.metodo === 'GET' && !ttl ? ctx.atual?.adiantador : undefined;
+  const r = adiantador ? await adiantador.get(p) : await buscarRede(p, ctx.quadro);
   if (ttl && r.status === 200) {
     if (memoria.size > 500) memoria.clear();
     memoria.set(chave, { ate: Date.now() + ttl, r });
@@ -618,12 +621,14 @@ export interface Execucao {
   trilha?: string[];
   /** 27/10/2026: GETs ao Trello já respondidos nesta chamada (esvaziado em qualquer gravação); não sai no JSON */
   memoGet?: Map<string, Resposta>;
+  /** 23/12/2026: leituras adiantadas em paralelo (só gravação do formulário e colunas do robô); não sai no JSON */
+  adiantador?: Adiantador;
 }
 const execucoes: Execucao[] = [];
 /** 27/10/2026: as chamadas do formulário à parte — o robô (ciclo por minuto) empurrava as gravações da equipe para fora da lista de 60 em poucos minutos */
 const execucoesForm: Execucao[] = [];
-export function ultimasExecucoes(): Execucao[] { return execucoes.slice().reverse().map((e) => ({ ...e, memoGet: undefined })); }
-export function ultimasExecucoesForm(): Execucao[] { return execucoesForm.slice().reverse().map((e) => ({ ...e, memoGet: undefined })); }
+export function ultimasExecucoes(): Execucao[] { return execucoes.slice().reverse().map((e) => ({ ...e, memoGet: undefined, adiantador: undefined })); }
+export function ultimasExecucoesForm(): Execucao[] { return execucoesForm.slice().reverse().map((e) => ({ ...e, memoGet: undefined, adiantador: undefined })); }
 
 function contar(atual: Execucao | null, m: { op: string; dados: unknown }, ms: number) {
   if (!atual) return;
@@ -789,6 +794,8 @@ class Contexto {
       execucoes.push(ex); if (execucoes.length > 60) execucoes.shift();
       if (this.nome !== 'robo' && this.nome !== 'retrato') { execucoesForm.push(ex); if (execucoesForm.length > 80) execucoesForm.shift(); }
       this.atual = ex;
+      // desligar: ADIANTAR_LEITURAS = NAO
+      if (this.remoto && process.env.ADIANTAR_LEITURAS !== 'NAO') ex.adiantador = new Adiantador(ex.fn, this.nome === 'robo' ? 'listas' : 'card', (g) => buscarRede({ ...g, corpo: { tipo: 'nada' } }, this.quadro));
       const t0 = Date.now();
       try {
         if (!this.trabalhador) ex.frio = true;
@@ -827,7 +834,10 @@ class Contexto {
       } catch (e) { ex.ok = false; ex.erro = (e as Error).message.slice(0, 200); throw e; }
       finally {
         this.ocupadas--;
-        ex.ms = Date.now() - t0; this.atual = null; ex.memoGet = undefined;   // a memória de GET é só da chamada (não fica retida na lista de execuções)
+        ex.ms = Date.now() - t0; this.atual = null;
+        if (ex.adiantador) { if (ex.adiantador.disparadas) ex.ops['adiantadas'] = { n: ex.adiantador.usadas, ms: ex.adiantador.disparadas - ex.adiantador.usadas };   // n = usadas; ms = disparadas à toa
+          ex.adiantador.fim(); ex.adiantador = undefined; }
+        ex.memoGet = undefined;   // a memória de GET é só da chamada (não fica retida na lista de execuções)
         consulta(`INSERT INTO execucao (quadro, fn, ms, fila_ms, ok, erro, frio, rede) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
           [ex.quadro, ex.fn, ex.ms, ex.filaMs, ex.ok ?? null, ex.erro ?? null, !!ex.frio, JSON.stringify(ex.rede)]).catch(() => null);
       }
