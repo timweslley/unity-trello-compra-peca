@@ -1851,6 +1851,10 @@ function vd_conferirCard_(card, ctx) {
     res.acao = 'ignorado (aviso / sem compra de peça)';
     return res;
   }
+  // 22/12/2026 (23h38, 13 cards — ICT9375, BBV4D31, RHR3E14…): a leitura da aba TRAVA falhou num ciclo e o robô ficou com a vitrine
+  // no lugar da descrição completa — cada linha da vitrine virou "PEÇA NOVA" e o card foi para FALTA DADOS. Sem a completa não julga.
+  // (só card que o robô já conferiu: cópia feita à mão no Trello nasce só com a vitrine e segue recebendo o FALTA DADOS)
+  if (vd_ehVitrineSemCompleta_(card.desc) && props.getProperty('VD_PK2_' + card.id) !== null) { res.acao = 'sem a descrição completa (falha de leitura) — fica para o próximo ciclo'; res.pular = true; vd_fdPendente_(card.id, true); return res; }
 
   // link "Editar peças" nos anexos do card (atalho para o formulário)
   if (ctx.modoAtivo && ctx.urlForm && card.attachments) {
@@ -2138,6 +2142,9 @@ function vd_conferirPosCotacao_(card, ctx) {
   var props = PropertiesService.getScriptProperties();
   var res = { card: card.name, url: card.shortUrl, acao: '', faltas: [], preenchido: [], avisos: [] };
   if (/^\s*AVISO\b/i.test(card.name || '') || /NOVO PEDIDO DE PE[ÇC]A/i.test(card.name || '')) { res.acao = 'ignorado'; return res; }
+  // 22/12/2026 (23h38, 13 cards — ICT9375, BBV4D31, RHR3E14…): a leitura da aba TRAVA falhou num ciclo e o robô ficou com a vitrine
+  // no lugar da descrição completa — cada linha da vitrine virou "PEÇA NOVA" e o card foi para FALTA DADOS. Sem a completa não julga.
+  if (vd_ehVitrineSemCompleta_(card.desc)) { res.acao = 'sem a descrição completa (falha de leitura) — fica para o próximo ciclo'; res.pular = true; vd_fdPendente_(card.id, true); return res; }
 
   var div = vd_dividir_(card.desc);
   var linhas = vd_linhasConsultor_(div.bloco);
@@ -2501,6 +2508,7 @@ function vd_executarNucleo_() {
     if (ctx.modoAtivo) ax_padronizarCard_(c, null);   // card que mexeu: anexos já lidos ganham o nome padronizado (05/10/2026)
     if (vd_legado_(c.id)) return;   // card antigo: segue o jeito antigo
     var r = vd_conferirPosCotacao_(c, ctx);
+    if (r.pular) { out.push(r); return; }   // não marca como visto: o próximo ciclo olha de novo
     if (r.acao !== 'base registrada' && r.acao !== 'sem peça nova' && r.acao !== 'ignorado') { out.push(r); vd_marcar_(c); }
     else props.setProperty('VD_AT_' + c.id, c.dateLastActivity + '|' + c.idList);
   });
@@ -3004,7 +3012,7 @@ function vd_completa_(cardId, vitrine) {
     if (m && (!hv || m[1] === hv)) return m[2];
     if (!m && !hv) return v.slice(1);   // formato antigo (sem hash)
   }
-  var txt = '', h = '';
+  var txt = '', h = '', falhou = false;
   try {
     var sh = tr_aba_();
     // 17/10/2026 (teste das cópias): card com duas linhas na TRAVA (robô e formulário gravando ao mesmo tempo) — vale a linha
@@ -3015,8 +3023,8 @@ function vd_completa_(cardId, vitrine) {
       if (hv && h1 === hv && t1) { h = h1; txt = t1; break; }
       if (!txt && t1) { h = h1; txt = t1; }
     }
-  } catch (e) { console.log('vitrine/ler: ' + e); }
-  try { if (txt.length < 90000) cache.put(k, '#' + h + '|' + txt, 21600); } catch (e) {}
+  } catch (e) { falhou = true; console.log('vitrine/ler: ' + e); }
+  try { if (!falhou && txt.length < 90000) cache.put(k, '#' + h + '|' + txt, 21600); } catch (e) {}
   return txt;
 }
 
