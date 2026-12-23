@@ -119,6 +119,7 @@ Legenda da coluna "Proposta": **M** manter como está · **S** silenciar · **J*
 | `↪️ Card → ENTREGUES (tudo recebido · N compra(s) da oficina com nota no card)` | nota da compra da oficina liberou o card de ENCERRADO (06/11/2026): varredura a cada 10 min ou reavaliação do robô | não | **M** (novo) |
 | `⏳ O card fica em ENCERRADO: falta anexar a nota fiscal de N compra(s) da oficina (fornecedor sem nota identificada: …) — aba 📦 Recebimento → Nota fiscal` (linha dentro do comentário do recebimento / retirada / NF de devolução) | ação pelo formulário com o card em ENCERRADO e compra sem nota (06/11/2026) | não | **M** (novo) |
 | `↪️ Card → COLUNA (motivo)` | robô reavaliou a coluna (tudo comprado / só FO / sem compra) | não | **F**: só quando NÃO veio de uma ação pelo formulário (o comentário da ação já traz `→ COLUNA`) |
+| `⚠️ Arquivo que não entrou no card (falha ao anexar): …` (linha dentro do comentário do recebimento / NF de devolução / fornecimento) | o Trello ou o Drive recusou o arquivo (23/12) | não | **M** (novo) |
 | `↩️ NF DE DEVOLUÇÃO — Nome` + linhas por peça (NF nº, anexo) | comprador informou a NF de devolução (21/10) | não | **M** (novo) |
 | `↩️ DEVOLUÇÃO CANCELADA — Nome` + peça, "a peça fica com a oficina", motivo | comprador/diretoria cancelou a devolução (17/11, RAM9I31) | não | **M** (novo) |
 | `↩️ DEVOLUÇÃO SEM NOTA — Nome` + peça, "a diretoria dispensou a NF de devolução", motivo | comprador/diretoria fechou a devolução sem NF (19/11, FMR7E11) | não | **M** (novo) |
