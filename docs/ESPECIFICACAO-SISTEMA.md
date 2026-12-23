@@ -51,7 +51,7 @@ escolhidas são gravadas no card de retorno como "💾 salvar parcial" (`vdf_sal
 e o comprador confere e envia; peça achada no card novo pelo código/descrição/medida; custo detalhado (peça/frete/impostos)
 vai aberto. Só compras/diretoria lança cotação: para os demais a tela avisa que o comprador cota de novo.
 No **celular**, marcar Retorno num card aberto mostra a mesma lista (ou, com a chave desligada, o aviso de que o retorno vai num card
-próprio; até 23/12 não avisava e o envio atualizava o card aberto). Testes: `retornoPecas.test.ts`. Chave `PU_CFG.RETORNO_PECAS` (`'teste'` → `'todos'` com OK).
+próprio; até 23/12 não avisava e o envio atualizava o card aberto). Testes: `retornoPecas.test.ts`. Chave `PU_CFG.RETORNO_PECAS`: `'todos'` desde 23/12/2026 (OK do Weslley).
 
 **Filtro de peças (15/12/2026, Weslley: "um filtro no formulário onde tem as peças, pra filtrar por tipo, comprada etc., pra
 facilitar tanto pro consultor, comprador e autorizador")**: camada 2.0, uma barra "Filtrar peças" logo acima da lista de peças em
@@ -506,6 +506,9 @@ carro do pedido (`VD_CSS`, `vd_cardCss_`). Efeito: toda peça de orçamento (lid
 formulário — `vdf_salvar`, inclusive complemento) vai para o checklist `FORNECIMENTO` com fornecedor `ZACARIAS`
 (`vd_orcCss_`, `vd_pecaParaFo_`); nada entra na lista da oficina, exceto peça **particular** ou 🚫 não comprar. No formulário,
 peça de card CSS não exige código/tipo nem orçamento anexado (vira FO). Caso-base: SEZ6D14 (Youse).
+**Exceção — RETORNO (23/12/2026, Weslley: "retorno é sempre a oficina que paga, erro operacional"):** pedido ou card de RETORNO
+nunca segue a regra CSS, mesmo de concessionária: as peças ficam na lista da oficina, o card abre em `EM COTAÇÃO` e as exigências da
+tela são as do retorno comum. Caso-base: AWN1H12.
 
 ### 4.5 Anexos
 

@@ -12,6 +12,8 @@ da outra, deixar um recado aqui e no commit.
 | Leitura do principal pelo servidor | combinada | `tools/estatico_chamar.js` (cliente) × `servidor/src/index.ts` `/api?quadro=principal` | ver `docs/LEITURA-PELO-SERVIDOR.md` |
 
 ## Em andamento
+- 23/12 — **sessão "principal"** (Weslley: "retorno é sempre a oficina que paga"): RETORNO de carro de concessionária deixa de virar
+  FORNECIMENTO (`vd_nomeCss_`, `vdf_salvar`, `ehCss`). `RETORNO_PECAS` ligado no principal (`'todos'`), com o OK dele. Testes em `servidor/test/retornoConcessionaria.test.ts`.
 - 23/12 — **sessão "principal"** (Weslley: "ja resolve tudo agora no almoço"): peças para o retorno — a transferência passou da tela para o
   servidor (`apps-script/Retorno.gs`), depois que a avaliação independente achou perda de peça e de dado; e, no celular, marcar Retorno num card
   aberto agora avisa. `RETORNO_PECAS` continua `'teste'`. Testes em `servidor/test/retornoPecas.test.ts`.
