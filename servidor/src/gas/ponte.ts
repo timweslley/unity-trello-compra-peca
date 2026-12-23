@@ -16,6 +16,7 @@ import { textoDoArquivo, URL_APP } from '../leitores/ocr.js';
 import { tokenGoogle, lerAbaPlanilha, listarAbasPlanilha, gravarLinhasPlanilha, anexarLinhasPlanilha } from '../google/planilha.js';
 import { trello } from '../trello/api.js';
 import { Adiantador } from './adiantar.js';
+import { MemoriaBanco } from './memoria.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARQUIVO_ROBO = process.env.GAS_ARQUIVO || path.resolve(AQUI, '..', '..', 'recursos', 'formulario.gs.js');
@@ -437,7 +438,12 @@ let espelhoProps: { v: Record<string, string>; em: number } | null = null;
 let renovandoProps: Promise<void> | null = null;
 /** 17/10/2026: o que o servidor gravou nos últimos 3 min vale sobre a leitura do Apps Script (a devolução pode não ter chegado). */
 const escritasRecentes = new Map<string, { v: string | null; em: number }>();
+/** 23/12/2026: cópia conferida da memória do robô no banco (memoria.ts, etapa 1) — o Google continua valendo. */
+const MEMORIA = new MemoriaBanco((sql, params) => consulta(sql, params));
+const memoriaLigada = (): boolean => !!CFG.bancoUrl && !!URL_APP && process.env.MEMORIA_BANCO !== 'NAO';
+export async function resumoMemoria(): Promise<unknown> { return memoriaLigada() ? MEMORIA.resumo() : { ok: true, desligada: true }; }
 function lembrarEscritas(set: Record<string, string>, del: string[]): void {
+  if (memoriaLigada()) MEMORIA.anotar(set, del);
   const agora = Date.now();
   for (const [k, v] of Object.entries(set)) escritasRecentes.set(k, { v, em: agora });
   for (const k of del) escritasRecentes.set(k, { v: null, em: agora });
@@ -445,6 +451,7 @@ function lembrarEscritas(set: Record<string, string>, del: string[]): void {
 function renovarProps(): Promise<void> {
   const inicio = Date.now();
   if (!renovandoProps) renovandoProps = propsAoVivo().then((v) => {
+    if (memoriaLigada() && MEMORIA.naHora()) void MEMORIA.conferir({ ...v }, [...escritasRecentes.keys()]);
     for (const [k, x] of escritasRecentes) {
       if (Date.now() - x.em > 180_000) { escritasRecentes.delete(k); continue; }
       if (x.em >= inicio - 60_000) { if (x.v === null) delete v[k]; else v[k] = x.v; }
