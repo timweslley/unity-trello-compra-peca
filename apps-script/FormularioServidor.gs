@@ -26,6 +26,50 @@ function doGet(e) {
 var VDF_API = ['vdf_servidorProps', 'vdf_limparCardRotina', 'vdf_rotinaPecasBase', 'vdf_abrir', 'vdf_iniciar', 'vdf_buscarPlaca', 'vdf_carregarCard', 'vdf_lerDocumento',
   'vdf_salvarCotacao', 'vdf_salvarCompra', 'vdf_salvar', 'vdf_subirArquivo', 'vdf_lerAnexoCard', 'vdf_autorizar', 'vdf_devolverCotacao', 'vdf_salvarRecebimento', 'vdf_indicarNota', 'vdf_compraSemNota', 'vdf_cotacaoIndisponivel', 'vdf_compararComplemento', 'vdf_alterarPrevisao', 'vdf_atualizarFornecimento', 'vdf_lerFornecimento', 'vdf_lerFornecimentoAnexo', 'vdf_avisarSolicitante', 'vdf_marcarOrdemAutorizada', 'vdf_padronizarAnexos', 'vdf_padronizarQuadro', 'vdf_padronizarQuadroStatus', 'vdf_textoAnexo', 'vdf_removerRepetidos', 'vdf_consumo', 'vdf_valoresOrcamento', 'vdf_treinoLeitor', 'vdf_treinoResumo', 'vdf_treinoAmostrar', 'vdf_treinoAvaliar', 'vdf_treinoAssinatura', 'vdf_cancelarCompra', 'vdf_salvarRetirada', 'vdf_testeMarcar', 'vdf_propsServidor', 'vdf_anexosAntigosCard', 'vdf_previaFornecimento', 'vdf_foRevertidas', 'vdf_foRevertidaDevolvida', 'vdf_incluirColetaFo', 'vdf_corrigirPeca', 'vdf_fotosCard', 'vdf_fotoCard', 'vdf_definirCapa', 'vdf_ocrServidor', 'vdf_renomearPagas', 'vdf_encerrarSemPecas', 'vdf_salvarDevolucao', 'vdf_cancelarDevolucao', 'vdf_dispensarNfDevolucao', 'vdf_enviarDiretoria', 'vdf_incluirDevolucao', 'vdf_reavaliarColuna', 'vdf_varrerTrocasCodigo'];
 
+/* ---------- repasse ao servidor (23/12/2026, Weslley: "corrigir a causa") ----------
+   Rotina que gravava direto neste endereço mudava a memória do robô sem o servidor saber: a cópia dele (até 5 min) ficava velha,
+   a gravação seguinte no mesmo card podia apagar a ligação nota ↔ peça, e o banco ficava diferente do Google. Agora, com o robô
+   no servidor, a gravação que chega aqui é repassada a ele. Grava aqui só quando é CERTO que o servidor não gravou: não
+   respondeu à sonda (nada foi enviado), disse "nada gravado", recusou o tamanho ou nunca recebeu o pedido (rid descartado).
+   Na dúvida pergunta pelo rid e, sem resposta, manda conferir o card — nunca grava duas vezes. Desligar: VD_REPASSE = NAO. */
+var VDF_SERVIDOR = 'https://compra-peca-858550421734.southamerica-east1.run.app/api?quadro=principal&grava=1';
+var VDF_REPASSE = { passo: 3000, mudo: 40000, total: 200000 };
+/** Ficam no Google: leituras, o que o próprio servidor chama aqui (repassar daria volta sem fim) e o que cria acionador. */
+var VDF_SO_GOOGLE = ['vdf_servidorProps', 'vdf_propsServidor', 'vdf_ocrServidor', 'vdf_iniciar', 'vdf_abrir', 'vdf_buscarPlaca', 'vdf_carregarCard',
+  'vdf_lerDocumento', 'vdf_lerAnexoCard', 'vdf_lerFornecimento', 'vdf_lerFornecimentoAnexo', 'vdf_textoAnexo', 'vdf_valoresOrcamento', 'vdf_previaFornecimento',
+  'vdf_compararComplemento', 'vdf_fotosCard', 'vdf_fotoCard', 'vdf_foRevertidas', 'vdf_consumo', 'vdf_padronizarQuadro', 'vdf_padronizarQuadroStatus',
+  'vdf_treinoLeitor', 'vdf_treinoResumo', 'vdf_treinoAmostrar', 'vdf_treinoAvaliar', 'vdf_treinoAssinatura'];
+function vdf_postServidor_(corpo) {
+  var r = qt_fetch_(VDF_SERVIDOR, { method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify(corpo), muteHttpExceptions: true });
+  var j = null; try { j = JSON.parse(r.getContentText()); } catch (e) {}
+  return { status: r.getResponseCode(), j: j && typeof j === 'object' && 'ok' in j ? j : null };
+}
+/** Resposta do servidor ({ok, r|erro}) ou null = não passou por lá, gravar aqui. */
+function vdf_repassar_(fn, args, rid) {
+  if (VDF_SO_GOOGLE.indexOf(fn) >= 0 || !vd_roboNoServidor_() || vd_prop_('VD_REPASSE', 'SIM') === 'NAO') return null;
+  try {   // sonda sem número de pedido: só vê se o servidor responde, não registra nada
+    var s = vdf_postServidor_({ fn: 'vdf_estadoPedido' });
+    if (s.status !== 200 || !s.j || !s.j.ok) return null;
+  } catch (e) { return null; }
+  rid = rid || Utilities.getUuid();
+  var nada = function (j) { return !j.ok && /nada gravado/i.test(j.erro || ''); };
+  try {
+    var x = vdf_postServidor_({ fn: fn, args: args, rid: rid });
+    if (x.status === 413) return null;
+    if (x.status < 500 && x.j && (x.j.ok || !/^Erro no servidor/.test(x.j.erro || ''))) return nada(x.j) ? null : x.j;
+  } catch (e) { console.log('repasse ' + fn + ': ' + e); }
+  var ini = Date.now(), ultima = ini;
+  while (Date.now() - ultima < VDF_REPASSE.mudo && Date.now() - ini < VDF_REPASSE.total) {
+    var est = null;
+    try { var q = vdf_postServidor_({ fn: 'vdf_estadoPedido', rid: rid }); est = q.j && q.j.ok && q.j.r; } catch (e) {}
+    if (est && est.estado === 'nada') return null;
+    if (est && est.estado === 'feito') { try { var f = JSON.parse(est.resposta); return nada(f) ? null : f; } catch (e) {} }
+    if (est && est.estado === 'rodando') ultima = Date.now();
+    Utilities.sleep(VDF_REPASSE.passo);
+  }
+  return { ok: false, erro: 'Não consegui confirmar se a gravação entrou (servidor sem resposta). Confira o card no Trello antes de enviar de novo.' };
+}
+
 function doPost(e) {
   var out, rid = '', cache = null;
   try {
@@ -47,9 +91,12 @@ function doPost(e) {
       cache.put(rid, 'RODANDO', 300);
     }
     VD_NO_FORM = true; VD_COMENT_FALHOU = []; VD_COMENT_DUVIDA = false;
-    var r = globalThis[fn].apply(null, req.args || []);
-    if (VD_COMENT_FALHOU.length && r && typeof r === 'object' && !Array.isArray(r) && r.ok !== false) { r.semComentario = VD_COMENT_FALHOU.join('\n\n').slice(0, 15000); if (VD_COMENT_DUVIDA) r.comentarioIncerto = true; }   // gravou, mas a equipe não foi avisada no card (23/12/2026)
-    out = { ok: true, r: r === undefined ? null : r };
+    out = vdf_repassar_(fn, req.args || [], rid ? String(req.rid) : '');   // 23/12/2026: quem grava é o servidor; null = grava aqui mesmo
+    if (!out) {
+      var r = globalThis[fn].apply(null, req.args || []);
+      if (VD_COMENT_FALHOU.length && r && typeof r === 'object' && !Array.isArray(r) && r.ok !== false) { r.semComentario = VD_COMENT_FALHOU.join('\n\n').slice(0, 15000); if (VD_COMENT_DUVIDA) r.comentarioIncerto = true; }   // gravou, mas a equipe não foi avisada no card (23/12/2026)
+      out = { ok: true, r: r === undefined ? null : r };
+    }
   } catch (err) {
     out = { ok: false, erro: String((err && err.message) || err) };
   } finally {
