@@ -14,7 +14,7 @@ import { importarPlanilha } from './google/planilha.js';
 import { conferirLeitores, lerAnexo, anexoLegivel, VERSAO_LEITOR, type AnexoCard } from './leitores/anexos.js';
 import { classificar } from './leitores/leitura.js';
 import { retratar, retratarTodos } from './retrato.js';
-import { aquecerTrabalhadores, idDoQuadro, executarPost, executarLeituraPrincipal, executarGravacaoPrincipal, executarTesteRemoto, LEITURAS_PRINCIPAL, ultimasExecucoes, ultimasExecucoesForm, usosDaMemoria, esquecerMemoria, estadoPropsPrincipal, resumoPendentes, refazerPropsPendentes, refazerPlanilhaPendentes, erroPlanilhaPendente, drenarPendencias, ehCardTesteDoPrincipal, rodarRobo, observacoesRobo, minutoRobo, testeDrive, compararRobo, tamanhoProps, resumoMemoria, pedirCicloRapido, estadoCicloRapido, batidaNoGoogle } from './gas/ponte.js';
+import { aquecerTrabalhadores, idDoQuadro, executarPost, executarLeituraPrincipal, executarGravacaoPrincipal, estadoPedido, executarTesteRemoto, LEITURAS_PRINCIPAL, ultimasExecucoes, ultimasExecucoesForm, usosDaMemoria, esquecerMemoria, estadoPropsPrincipal, resumoPendentes, refazerPropsPendentes, refazerPlanilhaPendentes, erroPlanilhaPendente, drenarPendencias, ehCardTesteDoPrincipal, rodarRobo, observacoesRobo, minutoRobo, testeDrive, compararRobo, tamanhoProps, resumoMemoria, pedirCicloRapido, estadoCicloRapido, batidaNoGoogle } from './gas/ponte.js';
 import { atualizarCard, sincronizarQuadro, importarHistorico, lerMetaQuadro, mudaMetaQuadro, resumoEspelho } from './trello/espelho.js';
 
 /* 21/10/2026 — últimas 24 h de ações do quadro principal recebidas pelo webhook, só o que o monitoramento precisa e nada
@@ -216,6 +216,8 @@ export function criarApp() {
       // 17/10/2026 — gravações pelo servidor com as propriedades e a planilha do robô do Google: ?quadro=testeremoto (conferência
       // no TESTE) e ?quadro=principal&grava=1 (principal; o formulário liga por usuário em PU_CFG.GRAVACAO_SERVIDOR)
       if (qy.quadro === 'testeremoto') return await executarTesteRemoto(corpo);
+      // 23/12/2026: a conexão caiu no meio de uma gravação — a tela pergunta se ela entrou (pedidos.ts); não chama o robô
+      if (qy.quadro === 'principal' && qy.grava === '1' && pedido.fn === 'vdf_estadoPedido') return JSON.stringify({ ok: true, r: await estadoPedido((pedido as { rid?: unknown }).rid) });
       if ((qy.quadro === 'principal' || pedido.quadro === 'principal') && qy.grava === '1' && !LEITURAS_PRINCIPAL.includes(String(pedido.fn))) {
         // 17/10/2026: interruptor de emergência — variável GRAVACAO_PRINCIPAL=NAO no Cloud Run desliga (religado 08h35, Weslley).
         // "nada gravado" faz o formulário refazer a chamada pelo Google na hora (navegador com o config.js antigo em cache).
