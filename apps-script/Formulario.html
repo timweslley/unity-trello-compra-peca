@@ -1524,7 +1524,9 @@ function recusaDoEnvio(r) {
   errosComprador(r.faltas);
   var cx = $('erroComprador'), tt = cx.querySelector('b'), nao = (r.naoGravou || []).length, incerto = nao && /não deu para confirmar/.test((r.faltas || []).join(' '));
   if (!tt || !(nao || (r.falhasAnexo || []).length)) return;
-  tt.textContent = incerto ? 'Gravação não confirmada:' : nao ? 'Nada foi gravado:' : 'O arquivo não foi enviado:';
+  var soSaiu = nao && r.naoGravou.every(function (x) { return /\(já saiu do card\)/.test(x); });
+  tt.textContent = incerto ? 'Gravação não confirmada:' : soSaiu ? 'Nada foi gravado: a peça já saiu do card' : nao ? 'Nada foi gravado:' : 'O arquivo não foi enviado:';
+  if (soSaiu) cx.insertAdjacentHTML('beforeend', '<p style="margin:8px 0">Atualize o formulário e confira. O que foi digitado aqui precisa ser feito de novo.</p><button type="button" style="' + BT_BALAO + '" onclick="location.reload()">Atualizar o formulário</button>');
   if (incerto && CARD && /^https:/.test(CARD.url || '')) cx.insertAdjacentHTML('beforeend', '<a href="' + esc(CARD.url) + '" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:44px;font-weight:600">Abrir o card no Trello</a>');
 }
 function enviarCotacao(parcial) {
@@ -2014,8 +2016,51 @@ function compraAnexar(inp) {
     }).catch(function (e) { linha.textContent = '❌ ' + f.name + ': ' + e.message; prox(); });
   })();
 }
+/** 23/12/2026: gravou, mas o Trello recusou o comentário (`semComentario`, posto pelo servidor em qualquer envio). Guardado na chamada e
+ *  mostrado na tela final, qualquer que seja ela. */
+var SEM_COMENT = 0, COMENT_TEXTO = '', COMENT_INCERTO = false;
+(function () {
+  var orig = window.chamar; if (typeof orig !== 'function') return;
+  window.chamar = function () {
+    var p = orig.apply(this, arguments);
+    return p && p.then ? p.then(function (r) {
+      if (r && r.semComentario) {
+        SEM_COMENT = Date.now(); COMENT_TEXTO = typeof r.semComentario === 'string' ? r.semComentario : ''; COMENT_INCERTO = !!r.comentarioIncerto;
+        setTimeout(balaoSemComentario, 1500);   // envio sem tela final (ordem autorizada, corrigir peça, indicar nota): o aviso sai num balão e não sobra para o próximo
+      }
+      return r;
+    }) : p;
+  };
+})();
+function textoSemComentario() {
+  return (COMENT_INCERTO ? '<b>Não deu para confirmar o comentário:</b> o envio foi gravado. Veja no card se o comentário está lá; se não estiver, cole.'
+    : '<b>Um comentário não entrou no card:</b> o envio foi gravado, mas a equipe pode não ter sido avisada.')
+    + (COMENT_TEXTO ? ' <button type="button" class="v2r-bt s" style="margin-top:8px;min-height:44px" onclick="copiarComentario(this)">Copiar o comentário</button>' : '');
+}
+function txtSemComentario() { var tem = SEM_COMENT; SEM_COMENT = 0; return tem ? '<br>⚠️ ' + textoSemComentario() : ''; }
+function balaoSemComentario() {
+  if (!SEM_COMENT) return; SEM_COMENT = 0;
+  var b = $('balaoComent'); if (b) b.remove();
+  b = document.createElement('div'); b.id = 'balaoComent'; b.setAttribute('role', 'status');
+  b.style.cssText = 'position:fixed;top:72px;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 24px));box-sizing:border-box;z-index:99999;background:#fff7d6;color:#533f04;border:1px solid #cf9f02;border-radius:8px;padding:12px 16px;font-size:14px;line-height:20px;box-shadow:0 8px 24px rgba(9,30,66,.25)';
+  document.body.appendChild(b);
+  b.innerHTML = '<div>⚠️ ' + textoSemComentario().replace(/class="v2r-bt s" style="[^"]*"/, 'style="' + BT_BALAO + '"') + ' <button type="button" style="' + BT_BALAO + '" onclick="this.closest(\'#balaoComent\').remove()">Fechar</button></div>';
+}
+var BT_BALAO = 'display:inline-block;min-height:44px;margin:8px 8px 0 0;padding:8px 16px;border:1px solid #758195;border-radius:8px;background:#fff;color:#172b4d;font:600 14px/20px inherit;font-family:inherit;cursor:pointer';
+function copiarComentario(bt) {
+  var pronto = function (certo) {
+    bt.textContent = certo ? 'Copiado: cole no card' : 'Copie o texto abaixo';
+    if (certo || bt.parentNode.querySelector('textarea')) return;
+    var t = document.createElement('textarea'); t.readOnly = true; t.value = COMENT_TEXTO; t.rows = 4; t.setAttribute('aria-label', 'Comentário para copiar'); t.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin-top:8px'; bt.insertAdjacentElement('afterend', t); t.focus(); t.select();
+  };
+  var reserva = function () {
+    var ta = document.createElement('textarea'), certo = false; ta.value = COMENT_TEXTO; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+    try { certo = document.execCommand('copy'); } catch (e) {} document.body.removeChild(ta); bt.focus(); pronto(certo);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(COMENT_TEXTO).then(function () { pronto(true); }, reserva); else reserva();
+}
 function sucesso(html, url, rotuloNovo) {
-  $('msgSucesso').innerHTML = html; $('linkCard').href = url;
+  $('msgSucesso').innerHTML = html + txtSemComentario(); $('linkCard').href = url;
   if (rotuloNovo && !PU) { $('linkNovo').textContent = rotuloNovo; $('linkNovo').href = CFG.urlApp + '?card=' + CARD_EDICAO + '&modo=compras'; $('linkNovo').onclick = null; }
   mostrar('form', false); mostrar('comprador', false); mostrar('telaSucesso', true); window.scrollTo(0, 0);
   if (PU) avisarPai({ vd: 'concluido', url: url });
@@ -2848,8 +2893,9 @@ function txtFalhas(r) {
   var h = '';
   if ((r.falhasFo || []).length) h += '<br>⚠️ <b>Não entrou no checklist FORNECIMENTO:</b> ' + esc(r.falhasFo.join('; ')) + '. Abra o pedido e importe o orçamento de novo: só entra o que falta.';
   if ((r.falhasCompra || []).length) h += '<br>⚠️ <b>Compra que não entrou no card:</b> ' + esc(r.falhasCompra.join('; ')) + '. Abra o card e envie de novo só essa(s) peça(s).';
-  var RE_CONF = /\s*\(confira no card[^)]*\)/, nao = (r.naoGravou || []).filter(function (x) { return !RE_CONF.test(x); }), conf = (r.naoGravou || []).filter(function (x) { return RE_CONF.test(x); });
+  var RE_CONF = /\s*\(confira no card[^)]*\)/, RE_SAIU = /\s*\(já saiu do card\)/, saiu = (r.naoGravou || []).filter(function (x) { return RE_SAIU.test(x); }), nao = (r.naoGravou || []).filter(function (x) { return !RE_CONF.test(x) && !RE_SAIU.test(x); }), conf = (r.naoGravou || []).filter(function (x) { return RE_CONF.test(x); });
   if (nao.length) h += '<br>⚠️ <b>Não foi gravado:</b> ' + esc(nao.join('; ')) + '. Volte ao formulário e registre de novo só isso.';
+  if (saiu.length) h += '<br>⚠️ <b>Já tinha saído do card:</b> ' + esc(saiu.map(function (x) { return x.replace(RE_SAIU, ''); }).join('; ')) + '. Outra pessoa pode ter devolvido ou cancelado agora; não registre de novo.';
   if (conf.length) h += '<br>⚠️ <b>Não deu para confirmar:</b> ' + esc(conf.map(function (x) { return x.replace(RE_CONF, ''); }).join('; ')) + '. Abra o card e veja se gravou; só registre de novo se não estiver lá.';
   if ((r.falhasAnexo || []).length) h += '<br>⚠️ <b>Arquivo que não entrou no card:</b> ' + esc(r.falhasAnexo.join('; ')) + '. Abra o card e anexe de novo.';
   return h;
@@ -2872,7 +2918,7 @@ function enviarPayload(payload) {
       + (r.repetidos && r.repetidos.length ? '<br>Não anexei de novo (já estava no card): ' + esc(r.repetidos.join(', ')) + '.' : '')
       + (r.forn ? '<br><span class="forn-feito">🚚 Fornecimento: ' + (r.forn.n ? r.forn.n + ' peça(s) da seguradora atualizada(s) (fornecedor/previsão).' : 'nada lançado — nenhuma peça do documento bateu com as da seguradora.')
         + (r.forn.erro ? ' ⚠️ ' + esc(r.forn.erro) : '') + ((r.forn.faltas || []).length ? ' ⚠️ ' + esc(r.forn.faltas.join('; ')) : '') + '</span>' : '')
-      + txtFalhas(r);
+      + txtFalhas(r) + txtSemComentario();
     $('linkCard').href = r.url;
     mostrar('form', false); mostrar('telaSucesso', true);
     window.scrollTo(0, 0);
@@ -8652,12 +8698,20 @@ document.addEventListener('input', function (e) {
     // 23/12/2026: com algo de fora, o próximo passo é só resolver isso, uma linha por tarefa ("todas as peças chegaram" logo acima
     // do aviso fazia a pessoa ir embora); e o título não diz que foi tudo
     var temAviso = function (re) { return avisos.some(function (x) { return re.test(texto(x)); }); };
-    var naoGr = temAviso(/^Não foi gravado:/), incerto = temAviso(/^Não deu para confirmar:/), passos = [];
+    var naoGr = temAviso(/^Não foi gravado:/), incerto = temAviso(/^Não deu para confirmar:/), jaSaiu = temAviso(/^Já tinha saído do card:/), passos = [];
     if (naoGr) passos.push('Volte ao formulário e registre de novo o que não foi gravado.');
     if (incerto) passos.push('Abra o card no Trello e veja se gravou o que não deu para confirmar.');
     if (temAviso(/^Arquivo que não entrou no card/)) passos.push('Abra o card no Trello e anexe o arquivo que não entrou.');
+    if (jaSaiu) passos.push('Confira no card quem devolveu ou cancelou o que já tinha saído.');
     if (passos.length) prox = passos.join('\n');
-    if ((naoGr || incerto) && /registrad[oa]$/.test(titulo)) { titulo += ' em parte'; tom = 'alerta'; selo = 'alert'; }
+    if (temAviso(/^(Um comentário não entrou no card|Não deu para confirmar o comentário):/)) {   // resolver a gravação vem antes; sem nada a refazer, comentar é o 1º passo
+      var pc = avisos.some(function (x) { return /copiarComentario/.test(x); }) ? 'Copie o comentário abaixo e cole no card do Trello, para a equipe saber.' : 'Abra o card no Trello e comente o que foi feito, para a equipe saber.';
+      if (temAviso(/^Não deu para confirmar o comentário:/)) pc = 'Abra o card no Trello e veja se o comentário entrou; se não, copie abaixo e cole.';
+      prox = passos.length ? prox + '\n' + pc : pc + (prox ? '\n' + prox : '');
+      dets = dets.map(function (d) { return d.replace(/\s*\(coment[áa]rio[^)]*registrado\)/i, ''); }).filter(function (d) { return !/\bfo(i|ram) avisad|^\(?coment[áa]rio .*registrado/i.test(texto(d)) && texto(d).replace(/[.\s]/g, ''); });   // "o setor de compras foi avisado" desmentia o aviso
+      if (tom !== 'erro') { tom = 'alerta'; selo = 'alert'; }
+    }
+    if ((naoGr || incerto || jaSaiu) && /registrad[oa]$/.test(titulo)) { titulo += ' em parte'; tom = 'alerta'; selo = 'alert'; }
     // detalhe que repete o próximo passo ("Todas as peças chegaram.") sai da lista
     dets = dets.filter(function (d) { var td = texto(d).replace(/\.$/, ''); return !(td.length > 8 && prox.indexOf(td) >= 0); });
     if (window.V2R_AJ && /^Cotação lançada$/.test(titulo)) dets = dets.map(function (d) { return d.replace(/^(\d+) cota[çc](ão|ões|ão\(ões\))\.$/, function (x, n) { return n + (n === '1' ? ' cotação lançada.' : ' cotações lançadas.'); }); });
@@ -8675,7 +8729,7 @@ document.addEventListener('input', function (e) {
     if (forn && /^Pedido criado$/.test(titulo) && !dets.some(function (d) { return /FORNECIMENTO/i.test(texto(d)); })) forn = null;
     if (forn && /não precisa fazer mais nada/.test(prox)) prox = prox.replace(/\s*Você não precisa fazer mais nada\.?/, '');   // a caixa do fornecimento logo abaixo fala do resto
     // topo: salvamento parcial não é "Enviado"
-    window.V2R_ETAPA = /parcial/i.test(titulo) ? 'Salvo (parcial)' : '';
+    window.V2R_ETAPA = /parcial/i.test(titulo) ? 'Salvo (parcial)' : / em parte$/.test(titulo) && (naoGr || incerto || jaSaiu) ? 'Enviado em parte' : '';
     var et = g('v2etapa'), etb = et && et.querySelector('b');
     if (etb && window.V2R_ETAPA && /^Enviado/.test(etb.textContent)) etb.firstChild.nodeValue = window.V2R_ETAPA;
     var h = '<div class="v2r-cx t-' + tom + '">'

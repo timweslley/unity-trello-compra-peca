@@ -46,11 +46,14 @@ function doPost(e) {
       if (prev) return ContentService.createTextOutput(prev).setMimeType(ContentService.MimeType.JSON);
       cache.put(rid, 'RODANDO', 300);
     }
+    VD_NO_FORM = true; VD_COMENT_FALHOU = []; VD_COMENT_DUVIDA = false;
     var r = globalThis[fn].apply(null, req.args || []);
+    if (VD_COMENT_FALHOU.length && r && typeof r === 'object' && !Array.isArray(r) && r.ok !== false) { r.semComentario = VD_COMENT_FALHOU.join('\n\n').slice(0, 15000); if (VD_COMENT_DUVIDA) r.comentarioIncerto = true; }   // gravou, mas a equipe não foi avisada no card (23/12/2026)
     out = { ok: true, r: r === undefined ? null : r };
   } catch (err) {
     out = { ok: false, erro: String((err && err.message) || err) };
   } finally {
+    VD_NO_FORM = false;
     try { sg_destravar_(); } catch (e3) {}   // trava por card (10/10/2026)
   }
   try { qt_registrar_('formulário'); } catch (e2) {}
@@ -232,6 +235,38 @@ function vdf_equipeDoCard_(card) {
   } catch (e) { console.log('equipe da unidade: ' + e); }
   VDF_EQUIPE_MEM[card.id] = eq;
   return eq;
+}
+/* ---------- quem é marcado nos avisos do card aberto pela Rotina (23/12/2026, Weslley: "usuário da casa para Cascavel e Mourão e
+ * Jeziel ou Edilson em Rondon") ---------- Só menção: NÃO dá permissão de autorizar peça particular (isso é VD_EQUIPES, acima).
+ * Toledo = Mariana e Sidclei (Weslley, 23/12: "os 2"). Mudar sem código: propriedade VD_EQUIPES_AVISO, mesmo formato. */
+var VDF_AVISO_PADRAO = 'TOLEDO: marimatos26, sidcleimalmann1; RONDON: jeziel, edilsontibes1; CASCAVEL: cascavelunity; MOURAO: campomouraounitycarservice';
+function vdf_casaChave_(nome) {
+  var n = vd_semAcento_(nome).trim();
+  return /MOUR/.test(n) ? 'MOURAO' : /RONDON|MARECHAL/.test(n) ? 'RONDON' : /CASCAVEL/.test(n) ? 'CASCAVEL' : /TOLEDO/.test(n) ? 'TOLEDO' : n;
+}
+/** Usernames a marcar. idOpcao = unidade escolhida no pedido (card recém-criado ainda não tem o campo gravado). */
+function vdf_avisarCasa_(card, idOpcao) {
+  try {
+    var nome = '';
+    if (idOpcao) { var d = cf_defs_()['Unidade']; if (d) Object.keys(d.opcoes).forEach(function (k) { if (d.opcoes[k] === idOpcao) nome = k; }); }
+    if (!nome && card) nome = cf_unidadeDoCard_(card);
+    if (!nome) return [];
+    var casa = vdf_casaChave_(nome), us = [];
+    vd_prop_('VD_EQUIPES_AVISO', VDF_AVISO_PADRAO).split(';').forEach(function (b) {
+      var m = b.match(/^\s*([^:]+):\s*(.*)$/); if (!m || vdf_casaChave_(m[1]) !== casa) return;
+      us = m[2].toLowerCase().split(/[,\s]+/).map(function (u) { return u.replace(/^@/, ''); }).filter(String);
+    });
+    return us;
+  } catch (e) { console.log('avisar a casa: ' + e); return []; }
+}
+/** Card aberto pela Rotina? Marca VD_ROTINA_; sem ela (execução que começou antes do card), o comentário de abertura — só se quem criou é da diretoria. */
+function vdf_cardDaRotina_(card, criador, props) {
+  try { if (props.getProperty('VD_ROTINA_' + card.id)) return true; } catch (e) {}
+  if (!criador || !vdf_ehAutorizador_({ username: criador })) return false;
+  try {
+    return (vd_api_('/cards/' + card.id + '/actions', { query: { filter: 'commentCard', limit: 1000, fields: 'data' } }) || [])
+      .some(function (a) { return /Card aberto pela Rotina Unity/.test(((a.data || {}).text) || ''); });
+  } catch (e) { return false; }
 }
 /** Quem autoriza / é avisado pela peça particular: a equipe da unidade; sem equipe, quem lançou a peça (ou criou o card). */
 function vdf_donosPart_(card, peca, criador) {
@@ -3382,7 +3417,7 @@ function vdf_salvar(token, p) {
       try {
         var avisoR = String(p.aviso || '').trim();
         // 06/11/2026 (RED2H92: Cascavel não viu o card da rotina e abriu outro à mão): menciona a equipe da unidade, se houver
-        var eqR = []; try { eqR = vdf_equipeDoCard_({ id: card.id }); } catch (e) {}
+        var eqR = vdf_avisarCasa_(card, n.unidade);   // 23/12/2026: o campo Unidade só é gravado mais abaixo — lido do card, vinha vazio e ninguém era marcado
         var mencR = eqR.length ? eqR.map(function (u) { return '@' + u; }).join(' ') + ' ' : '';
         vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: mencR + '🤖 **Card aberto pela Rotina Unity** a partir de ' + (extra.origemOrc || 'portal/Cilia') + ' — a equipe ainda não tinha feito o pedido.' +
           (pecas.length ? '\nPeças da oficina sem tipo/código: complete pelo ✏️ **EDITAR/INCLUIR PEÇA** — o card sai de FALTA DADOS sozinho.' : '\nSó fornecimento da seguradora: ver checklist FORNECIMENTO.') +

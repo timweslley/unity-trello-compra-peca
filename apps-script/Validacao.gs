@@ -114,8 +114,24 @@ function vd_apiLote_(itens, tokenUsuario) {
   return out;
 }
 
+/* 23/12/2026 (revisão do formulário, 5º grupo): comentário que o Trello recusa. Quase todo envio grava o card e depois comenta dentro de um
+ * try — a recusa sumia e a equipe não era avisada. Num só lugar, para todas as telas: tenta de novo uma vez (o texto igual de há pouco
+ * não repete) e, se não entrar, o doPost devolve `semComentario` e a tela final avisa. O ciclo do robô não passa por aqui. */
+var VD_NO_FORM = false, VD_COMENT_DUVIDA = false, VD_COMENT_FALHOU = [];   // textos que não entraram: a tela oferece para copiar
+function vd_comentarDeNovo_(caminho, opts, texto, token, e) {
+  if (!VD_NO_FORM || opts.deNovo) return null;
+  var c = e && e.codigo;
+  var talvez = !c || c >= 500;   // a resposta se perdeu: pode ter entrado
+  if ((talvez || c === 429) && !qt_ehErroDeCota_(e) && !VD_COMENT_FALHOU.length) {   // já falhou um neste envio: não segura a tela de novo
+    Utilities.sleep(1500);
+    try { return vd_api_(caminho, { method: 'post', payload: { text: texto }, deNovo: talvez ? 'talvez' : 'recusado' }, token); } catch (e2) { console.log('comentário, 2ª tentativa: ' + e2); if (e2 && (e2.duvida || !e2.codigo || e2.codigo >= 500)) VD_COMENT_DUVIDA = true; }
+  } else if (talvez && !qt_ehErroDeCota_(e)) VD_COMENT_DUVIDA = true;
+  VD_COMENT_FALHOU.push(String(texto));
+  return null;
+}
 function vd_api_(caminho, opts, tokenUsuario) {
   opts = opts || {};
+  var txtCm = '', deNovo = null;   // comentário como veio, antes de assinar
   var url = 'https://api.trello.com/1' + caminho;
   var q = opts.query || {};
   var qs = Object.keys(q).map(function (k) {
@@ -131,6 +147,7 @@ function vd_api_(caminho, opts, tokenUsuario) {
     params.payload = opts.multipart;
   } else if (opts.payload) {
     if (params.method === 'post' && /\/actions\/comments/.test(caminho) && opts.payload.text) {
+      txtCm = opts.payload.text;
       try { if (typeof vdf_assinarComentario_ === 'function') opts.payload.text = vdf_assinarComentario_(opts.payload.text, tokenUsuario); } catch (e) {}   // "@fulano registrou compra" (26/10/2026)
       try { opts.payload.text = es_filtrarMencoes_(opts.payload.text); } catch (e) {}
       try { opts.payload.text = tst_filtrarMencoes_(caminho, opts.payload.text); } catch (e) {}   // card do teste completo: ninguém é notificado
@@ -142,7 +159,7 @@ function vd_api_(caminho, opts, tokenUsuario) {
     // texto no mesmo card ao mesmo tempo. Antes de comentar, olha os últimos comentários do card: texto idêntico há menos de
     // 3 min = não comenta de novo (devolve o que já existe). Desligar: COMENT_DEDUPE = NAO.
     var mCm = params.method === 'post' && opts.payload.text && caminho.match(/^\/cards\/([^\/?]+)\/actions\/comments/);
-    if (mCm && !opts.semDedupe && vd_prop_('COMENT_DEDUPE', 'SIM') !== 'NAO') {
+    if (mCm && !opts.semDedupe && (opts.deNovo || vd_prop_('COMENT_DEDUPE', 'SIM') !== 'NAO')) {
       try {
         var ult = vd_api_('/cards/' + mCm[1] + '/actions', { cru: true, query: { filter: 'commentCard', limit: 5, fields: 'data,date' } }, tokenUsuario) || [];
         var txtNovo = String(opts.payload.text).trim(), igual = null;
@@ -151,17 +168,23 @@ function vd_api_(caminho, opts, tokenUsuario) {
           if (String(a.data.text || '').trim() === txtNovo && Date.now() - new Date(a.date).getTime() < 3 * 60 * 1000) igual = a;
         });
         if (igual) { console.log('comentário repetido evitado em ' + mCm[1]); return igual; }
-      } catch (eD) { console.log('dedupe comentário: ' + eD); }
+      } catch (eD) {
+        console.log('dedupe comentário: ' + eD);
+        if (opts.deNovo === 'talvez') { eD.duvida = true; throw eD; }   // sem poder conferir, repetir faria dois iguais
+      }
     }
   }
   // escrita em checklist: licença ANTES (o ciclo da trava pode ler entre a escrita e a resposta) e de novo depois
   var ehCk = params.method !== 'get' && !opts.semLicenca && /checkItem|checklists/i.test(caminho);
   if (ehCk) { try { ck_licenca_(caminho.split('?')[0], opts.payload); } catch (e) {} }
-  var r = qt_fetch_(url, params);
+  var r;
+  try { r = qt_fetch_(url, params); }
+  catch (eF) { if (txtCm && (deNovo = vd_comentarDeNovo_(caminho, opts, txtCm, tokenUsuario, eF))) return deNovo; throw eF; }
   var code = r.getResponseCode();
   if (code >= 300) {
     var e = new Error('Trello ' + code + ' em ' + caminho.split('?')[0] + ': ' + r.getContentText().slice(0, 200));
     e.codigo = code;
+    if (txtCm && (deNovo = vd_comentarDeNovo_(caminho, opts, txtCm, tokenUsuario, e))) return deNovo;
     throw e;
   }
   // escrita oficial em checklist: licença para a trava de checklist não desfazer
@@ -1003,7 +1026,7 @@ function vd_anxMigrar_() {
  */
 /* Versão do leitor de anexos: quando o leitor de orçamento muda (ex.: 05/10/2026, layout Soma), as leituras
  * guardadas com a versão antiga são lidas de novo — senão "ler de novo" e o robô do complemento devolvem a leitura velha. */
-var VD_LEITOR_V = 13;   // 13: 01/12/2026: marca do pneu depois da medida (AVZ3I63) + seguradora forte (UBJ9J41) · 12: 01/12/2026: orçamento detalhado Soma/Porto só de mão de obra (UBJ9J41) · 11: 05/11/2026: CLIENTE entra como 🚫 cliente fornece (DPJ2D42) · 10: 03/11/2026: pneu "175/65/R14" e código 1756514IMP (DPJ2D42) · 9: 27/10/2026 (noite): 2º código do Cilia de qualquer família + tipo colado no 2º código (AUP2482) — relê os Cilia
+var VD_LEITOR_V = 14;   // 14: 23/12/2026: número/letra colados no código do Cilia (BAC4C86, UBF2C91), PG/PO e cor azul · 13: 01/12/2026: marca do pneu depois da medida (AVZ3I63) + seguradora forte (UBJ9J41) · 12: 01/12/2026: orçamento detalhado Soma/Porto só de mão de obra (UBJ9J41) · 11: 05/11/2026: CLIENTE entra como 🚫 cliente fornece (DPJ2D42) · 10: 03/11/2026: pneu "175/65/R14" e código 1756514IMP (DPJ2D42) · 9: 27/10/2026 (noite): 2º código do Cilia de qualquer família + tipo colado no 2º código (AUP2482) — relê os Cilia
 var VD_ANX_V = 3;   // 3 (06/10/2026): o cache do orçamento passou a guardar o valor líquido de cada peça
 /** O anexo (data embutida no id do Trello) é de `desde` (aaaa-mm-dd) para cá? */
 function vd_anexoDesde_(id, desde) {
@@ -2045,7 +2068,7 @@ function vd_conferirCard_(card, ctx) {
         var quem = vd_criador_(card.id);
         // 03/11/2026: card aberto pela Rotina (criador = usuário do Weslley): menciona a equipe da unidade (Rondon/Cascavel), senão ninguém
         // (06/11/2026, RED2H92: Cascavel não viu o card da rotina e abriu outro à mão)
-        try { if (props.getProperty('VD_ROTINA_' + card.id)) quem = vdf_equipeDoCard_(card).join(' @'); } catch (e) {}
+        try { if (vdf_cardDaRotina_(card, quem, props)) quem = vdf_avisarCasa_(card).join(' @'); } catch (e) {}   // 23/12/2026: usuário da casa (VD_EQUIPES_AVISO)
         vd_comentar_(card, (quem ? '@' + quem + ' ' : '') + '⚠️ **FALTA DADOS' + (base ? ' (PEÇA NOVA)' : '') + '** — corrigir para seguir:\n' +
           faltas.map(function (f) { return '- ' + f; }).join('\n') +
           (res.importado ? '\n' + res.importado.texto : '') +

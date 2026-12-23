@@ -74,17 +74,22 @@ function rc_itensAgora_(cardId, token) {
   return null;
 }
 /** "local de FAROL" para o aviso; sem certeza, manda conferir antes de repetir. */
-function rc_falha_(oque, it, e) { return oque + ' de ' + String(it.base || it.nome || '').split(/\s+-\s+/)[0] + (e && e.naoSei ? RC_CONFIRA : ''); }
+function rc_falha_(oque, it, e) { return oque + ' de ' + String(it.base || it.nome || '').split(/\s+-\s+/)[0] + (e && e.naoSei ? RC_CONFIRA : e && e.codigo === 404 ? RC_JA_SAIU : ''); }
 var RC_CONFIRA = ' (confira no card antes de repetir)';
+var RC_JA_SAIU = ' (já saiu do card)';   // 404: outra pessoa devolveu ou cancelou no mesmo instante — reenviar não resolve
 function rc_duvidas_(falhas) { return falhas.filter(function (x) { return x.indexOf(RC_CONFIRA) >= 0; }).map(function (x) { return x.replace(RC_CONFIRA, ''); }); }
 function rc_txtNaoGravou_(falhas) {
-  var nao = falhas.filter(function (x) { return x.indexOf(RC_CONFIRA) < 0; }), duv = rc_duvidas_(falhas);
-  return (nao.length ? '\n⚠️ Não foi gravado (falha no Trello): ' + nao.join(' · ') : '') + (duv.length ? '\n⚠️ Não deu para confirmar (o Trello não respondeu): ' + duv.join(' · ') + '. Confira no card.' : '');
+  var saiu = falhas.filter(function (x) { return x.indexOf(RC_JA_SAIU) >= 0; }), nao = falhas.filter(function (x) { return x.indexOf(RC_CONFIRA) < 0 && saiu.indexOf(x) < 0; }), duv = rc_duvidas_(falhas);
+  return (nao.length ? '\n⚠️ Não foi gravado (falha no Trello): ' + nao.join(' · ') : '') + (saiu.length ? '\n⚠️ Já tinha saído do card (não registrado de novo): ' + saiu.join(' · ').split(RC_JA_SAIU).join('') : '') + (duv.length ? '\n⚠️ Não deu para confirmar (o Trello não respondeu): ' + duv.join(' · ') + '. Confira no card.' : '');
 }
 function rc_nadaGravado_(falhas) {
-  var duv = rc_duvidas_(falhas), nao = falhas.filter(function (x) { return x.indexOf(RC_CONFIRA) < 0; });
-  if (duv.length) return 'O Trello não respondeu e não deu para confirmar: ' + duv.join('; ') + '. Abra o card e veja se gravou antes de enviar de novo.' + (nao.length ? ' Não foi gravado: ' + nao.join('; ') + '.' : '');
-  return 'O Trello não aceitou: ' + falhas.join('; ') + '. Espere alguns segundos e envie de novo.';
+  var tem = function (m) { return function (x) { return x.indexOf(m) >= 0; }; };
+  var duv = rc_duvidas_(falhas), saiu = falhas.filter(tem(RC_JA_SAIU)).map(function (x) { return x.replace(RC_JA_SAIU, ''); }), nao = falhas.filter(function (x) { return !tem(RC_CONFIRA)(x) && !tem(RC_JA_SAIU)(x); });
+  var txt = [];
+  if (duv.length) txt.push('O Trello não respondeu e não deu para confirmar: ' + duv.join('; ') + '. Abra o card e veja se gravou antes de enviar de novo.');
+  if (nao.length) txt.push(duv.length ? 'Não foi gravado: ' + nao.join('; ') + '.' : 'O Trello não aceitou: ' + nao.join('; ') + '. Espere alguns segundos e envie de novo' + (saiu.length ? ' só isso' : '') + '.');
+  if (saiu.length) txt.push('Já saiu do card, não repita: ' + saiu.join('; ') + '. Outra pessoa pode ter devolvido ou cancelado agora.');
+  return txt.join(' ');
 }
 /** Envio recusado sem certeza do que entrou: fica o rastro no card (se gravou mesmo, a marca não aparece sem explicação). */
 function rc_comentarDuvida_(card, me, falhas, token, extra) {
@@ -410,13 +415,24 @@ function vdf_salvarRecebimento(token, p) {
   var locais = rc_semRepetir_(p.locais).filter(function (x) { return porId[x.id] && porId[x.id].ok; });
   var retiradas = rc_semRepetir_(p.retiradas).filter(function (x) { return porId[x.id] && porId[x.id].ok && !(porId[x.id].devolvida && /^PAGAS/.test(porId[x.id].lista)); });
   var devolucoes = rc_semRepetir_(p.devolucoes).filter(function (x) { return porId[x.id] && porId[x.id].ok; });
+  // 23/12/2026: tela aberta antes de um colega devolver/cancelar — o que ele já tirou é avisado (antes era ignorado sem dizer nada)
+  var fora = [], nFora = { chegada: 0, local: 0, retirada: 0, 'devolução': 0 };
+  [['chegada', p.itens], ['local', p.locais], ['retirada', p.retiradas], ['devolução', p.devolucoes]].forEach(function (g) {
+    rc_semRepetir_(g[1]).forEach(function (x) {
+      var it = porId[x.id];
+      if (!it) nFora[g[0]]++;
+      else if (g[0] === 'devolução' && !it.ok && it.devolvida) fora.push(rc_falha_(g[0], it, { codigo: 404 }));
+    });
+  });
+  Object.keys(nFora).forEach(function (k) { if (nFora[k]) fora.push(k + ' de ' + nFora[k] + ' peça(s)' + RC_JA_SAIU); });
+  if (!itens.length && !anexos.length && !locais.length && !retiradas.length && !devolucoes.length && fora.length) return { ok: false, naoGravou: fora, faltas: [rc_nadaGravado_(fora)] };
   if (!itens.length && !anexos.length && !locais.length && !retiradas.length && !devolucoes.length) return { ok: false, faltas: ['Marque pelo menos uma peça que chegou (ou anexe a nota/foto).'] };
   var faltas = [];
   retiradas.forEach(function (x) { if (!String(x.quem || '').trim()) faltas.push(pv_curto_(porId[x.id].nome) + ': informe quem retirou a peça.'); });
   devolucoes.forEach(function (x) { if (!String(x.motivo || '').trim()) faltas.push(pv_curto_(porId[x.id].nome) + ': escreva o motivo da devolução ao fornecedor.'); });
   if (faltas.length) return { ok: false, faltas: faltas };
 
-  var linhas = [], evs = [], feitos = 0, locaisNovos = [], naoGravou = [];   // naoGravou: o que o Trello recusou (tela e comentário, 23/12/2026)
+  var linhas = [], evs = [], feitos = 0, locaisNovos = [], naoGravou = fora;   // naoGravou: o que o Trello recusou (tela e comentário, 23/12/2026)
   // data futura: antes virava "hoje" sem aviso (10/10/2026) — agora é erro
   var dataFutura = itens.filter(function (x) { return x.data && new Date(x.data + 'T12:00:00').getTime() > Date.now() + 864e5; });
   if (dataFutura.length) return { ok: false, faltas: dataFutura.map(function (x) { return pv_curto_(porId[x.id].nome) + ': data da chegada no futuro (' + x.data + ') — confira.'; }) };
@@ -428,7 +444,7 @@ function vdf_salvarRecebimento(token, p) {
     catch (e) {
       console.log('chegada: ' + e);
       var agora = rc_itensAgora_(card.id, token);
-      marcar.forEach(function (it) { if (!agora || !agora[it.id] || agora[it.id].state !== 'complete') { semChegar[it.id] = 1; naoGravou.push(rc_falha_('chegada', it, { naoSei: !agora })); } });
+      marcar.forEach(function (it) { if (!agora || !agora[it.id] || agora[it.id].state !== 'complete') { semChegar[it.id] = 1; naoGravou.push(rc_falha_('chegada', it, { naoSei: !agora, codigo: agora && !agora[it.id] ? 404 : 0 })); } });
     }
     marcar.forEach(function (it) { if (!semChegar[it.id]) { it.ok = true; feitos++; } });
     itens = itens.filter(function (x) { return !semChegar[x.id]; });

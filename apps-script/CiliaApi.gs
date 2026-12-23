@@ -83,6 +83,10 @@ function cl_ehEstaVersao_(B, nv, nome) {
   var re = new RegExp('(^|[^0-9.])' + e + '($|[^0-9])');
   return B.id === 'SOMA' ? /SOMA/i.test(nome) && re.test(nome) : re.test(nome);
 }
+/** Dia da versão (ms). 23/12/2026 (MJH0051): laudo HDI de versão única vem sem data na base; sem data virava 1970 = "versão antiga" e o
+ *  robô desistia na 1ª tentativa. Sem data, vale o dia em que a rotina leu a versão no portal. */
+function cl_quandoVersao_(o) { return new Date((o.conclusao_detalhe && o.conclusao_detalhe.data) || o.status_data || o.criado_em || o.detalhe_em || 0).getTime(); }
+function cl_semData_(o) { return !((o.conclusao_detalhe && o.conclusao_detalhe.data) || o.status_data || o.criado_em); }
 function cl_quadroRot_(board) { return board === CL.QUADRO_TESTE ? 'TESTE' : 'principal'; }
 
 /* ---------- arquivo do Drive (um por base) ---------- */
@@ -338,6 +342,8 @@ function cl_executarBase_(B, board, opt, prazo) {
         if (!o || !o.dispara_compra || !o.pdf || !o.versao_baixada || !o.placa) return;
         var k = cl_chave_(casa, o);
         if (feitos[k] === 'vários cards') delete feitos[k];   // marca de antes de 16/10/2026 (desistia na hora): mais uma chance
+        // 23/12/2026: laudo sem data dado como "versão antiga" sem ser: mais uma chance (a marca nova é outra, não repete)
+        if (feitos[k] === 'sem card' && cl_semData_(o) && (Date.now() - cl_quandoVersao_(o)) / 864e5 <= CL.VELHO_DIAS) delete feitos[k];
         if (feitos[k] || naFila[k]) return;
         // sinistro HDI na base do Cilia: o PDF e as peças que valem são os do portal HDI (laudo) — o do Cilia não vai para o card
         if (B.id === 'CILIA' && cl_seguradora_(o.seguradora) === 'HDI') {
@@ -376,7 +382,7 @@ function cl_executarBase_(B, board, opt, prazo) {
     var lin = function (card, acao, det) { log.push([agora, qRot, x.casa, o.placa, vRot(o), (o.conclusao || '') + (o.conclusao_detalhe && o.conclusao_detalhe.data ? ' ' + cl_dataBr_(o.conclusao_detalhe.data) : ''), card ? card.shortUrl || card.name : '', acao, det || '']); };
     try {
       var achou = cl_acharCard_(board, o);
-      var velho = (Date.now() - new Date((o.conclusao_detalhe && o.conclusao_detalhe.data) || o.status_data || o.criado_em || 0).getTime()) / 864e5 > CL.VELHO_DIAS;
+      var velho = (Date.now() - cl_quandoVersao_(o)) / 864e5 > CL.VELHO_DIAS;
       var tentando = (Date.now() - new Date(x.desde).getTime()) / 864e5 <= CL.PEND_DIAS;
       if (achou.varios) {
         // nada decide entre os cards: tenta de novo por até CL.PEND_DIAS dias (a equipe pode arquivar o card que sobrou ou
@@ -389,7 +395,7 @@ function cl_executarBase_(B, board, opt, prazo) {
       }
       if (achou.nenhum) {
         if (!velho && tentando && !opt.teste) { x.n++; x.prox = Date.now() + CL.INTERVALO_MS; resto.push(x); if (x.n === 1) lin(null, 'sem card aberto da placa: tento de novo nos próximos dias', ''); }
-        else { feitos[x.k] = 'sem card'; lin(null, 'sem card aberto da placa', velho ? 'versão antiga' : 'desisti depois de ' + CL.PEND_DIAS + ' dias'); }
+        else { feitos[x.k] = cl_semData_(o) ? 'sem card — desisti' : 'sem card'; lin(null, 'sem card aberto da placa', velho ? 'versão antiga' : 'desisti depois de ' + CL.PEND_DIAS + ' dias'); }
         continue;
       }
       var r = cl_tratarVersao_(board, achou.card, x, o, opt, B);
