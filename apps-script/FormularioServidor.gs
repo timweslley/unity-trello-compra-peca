@@ -3014,6 +3014,15 @@ function vdf_salvar(token, p) {
   p = vdf_entrada_(p);
   var cardCampos = false;
   var ctx = vd_contexto_();
+  // 23/12/2026: retorno levando peças de outro card (Retorno.gs) — confere a origem antes de criar qualquer coisa
+  var plano = null;
+  if (p.levar && !p.shortLink && ((p.levar.itens || []).length)) {
+    if (vd_tipoNormPedido_((p.novo || {}).tipo) !== 'RETORNO') return { ok: false, faltas: ['As peças de outro card só vão para um pedido de Retorno.'] };
+    if (!SG_CHAVE && /^[A-Za-z0-9]{6,24}$/.test(String(p.levar.origem || ''))) sg_travarCard_(String(p.levar.origem));   // ninguém grava na origem no meio
+    plano = rt_plano_(p, me, token);
+    if (plano.faltas.length) return { ok: false, faltas: plano.faltas.concat(['Nada foi gravado.']) };
+    p.obs = String(p.obs || '').trim() + rt_obs_(plano);
+  }
   // 23/10/2026 (Weslley: "orçamentos só de mão de obra também devem ter card aberto e o robô deve encaminhá-los para ENCERRADO";
   // DTA9330, GHH1I54, FYS4A72): a Rotina abre o card de orçamento autorizado sem peça de TROCA nem FO direto em ENCERRADO.
   // Só com rotina + diretoria + card novo + chave (TESTE sempre; principal com VD_SO_MO=SIM). Fora disso o pedido é ignorado
@@ -3704,7 +3713,8 @@ function vdf_salvar(token, p) {
       try { ev_registrar_('PEDIDO EDITADO', card, me.username, [], { detalhe: 'nota de refaturamento: ' + (refatAgora.sim ? 'SIM' + (refatAgora.cnpj ? ' (CNPJ ' + refatAgora.cnpj + ')' : '') : 'NÃO') }); } catch (e2) {}
     }
   } catch (e) { console.log('refaturamento/comentário: ' + e); }
-  return { ok: true, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn, falhasFo: falhasFo, falhasAnexo: falhasAnexo,
+  var retorno = plano ? rt_concluir_(p, plano, me, token, card, ctx) : null;   // 23/12/2026: tira da origem e leva as cotações
+  return { ok: true, retorno: retorno, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn, falhasFo: falhasFo, falhasAnexo: falhasAnexo,
     basePecas: vdf_basePecas_({ pecas: pecas.concat(compOf) }) };
 }
 

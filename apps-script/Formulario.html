@@ -281,7 +281,7 @@
   </div>
 
   <form id="form" class="oculto" onsubmit="enviar(event)" autocomplete="off">
-    <div id="erroGeral" class="aviso erro oculto"></div>
+    <div id="erroGeral" class="aviso erro oculto" role="alert"></div>
     <div id="modoEdicao" class="aviso info oculto"></div>
 
     <section>
@@ -2817,7 +2817,7 @@ function abrirOutroCard(sl, btn) {
   $('v2abrirSim').onclick = function () { V2_BALAO.fechar(bal, false); mostrar('erroGeral', false); abrir(); };
 }
 function mostrarErros(lista) {
-  $('erroGeral').innerHTML = '<b>Falta preencher:</b><ul>' + lista.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>';
+  $('erroGeral').innerHTML = '<b>' + (/nada foi gravado|n[ãa]o foi gravado|(tente|envie) de novo|n[ãa]o confirmou|conex/i.test(lista.join(' ')) ? 'O pedido não foi enviado:' : 'Falta preencher:') + '</b><ul>' + lista.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>';
   mostrar('erroGeral', true);
   window.scrollTo(0, 0);
 }
@@ -2918,6 +2918,7 @@ function enviarPayload(payload) {
       + (r.repetidos && r.repetidos.length ? '<br>Não anexei de novo (já estava no card): ' + esc(r.repetidos.join(', ')) + '.' : '')
       + (r.forn ? '<br><span class="forn-feito">🚚 Fornecimento: ' + (r.forn.n ? r.forn.n + ' peça(s) da seguradora atualizada(s) (fornecedor/previsão).' : 'nada lançado — nenhuma peça do documento bateu com as da seguradora.')
         + (r.forn.erro ? ' ⚠️ ' + esc(r.forn.erro) : '') + ((r.forn.faltas || []).length ? ' ⚠️ ' + esc(r.forn.faltas.join('; ')) : '') + '</span>' : '')
+      + (window.v2TxtRetorno ? v2TxtRetorno(r) : '')
       + txtFalhas(r) + txtSemComentario();
     $('linkCard').href = r.url;
     mostrar('form', false); mostrar('telaSucesso', true);
@@ -5342,10 +5343,10 @@ iniciar();
     var tipos = $$('.f-tipo:checked', it).map(function (c) { return c.value.charAt(0) + c.value.slice(1).toLowerCase(); });
     if (it.dataset.tipo === 'pneu') {
       var cat = (it.querySelector('input[type=radio]:checked') || {}).value || '';
-      var fp = faltasDoItem(it); return { titulo: 'PNEU ' + (q('.f-medida') || '?'), sub: [cat === 'MARCA' ? q('.f-marca') : cat, 'qtd ' + (q('.f-qtd') || 1)].filter(String).join(' · '), falta: fp.length ? fp[0] : '' };
+      var fp = faltasDoItem(it); return { titulo: 'PNEU ' + (q('.f-medida') || '?'), sub: [cat === 'MARCA' ? q('.f-marca') : cat, 'qtd ' + (q('.f-qtd') || 1), window.V2_RP_DE ? V2_RP_DE(it) : ''].filter(String).join(' · '), falta: fp.length ? fp[0] : '' };
     }
     var fi = faltasDoItem(it); var falta = fi.length ? fi[0] : '';
-    return { titulo: q('.f-desc') || 'Peça sem descrição', sub: [q('.f-codigo'), tipos.join(' / '), 'qtd ' + (q('.f-qtd') || 1)].filter(String).join(' · '), falta: falta };
+    return { titulo: q('.f-desc') || 'Peça sem descrição', sub: [q('.f-codigo'), tipos.join(' / '), 'qtd ' + (q('.f-qtd') || 1), window.V2_RP_DE ? V2_RP_DE(it) : ''].filter(String).join(' · '), falta: falta };
   }
   function pintarResumo(it) {
     var r = resumoDe(it), el = it.querySelector(':scope > .v2-resumo');
@@ -5353,7 +5354,7 @@ iniciar();
     it.classList.toggle('v2-pend', !!r.falta && it.dataset.nao !== '1');
     it.classList.toggle('v2-ok', !r.falta);
     var num = $$('#itens > .item, #itensPart > .item').indexOf(it) + 1;
-    el.innerHTML = '<div class="t"><b><span class="v2num">' + num + '</span>' + txt(r.titulo) + '</b><span>' + txt(r.sub) + '</span>'
+    el.innerHTML = '<div class="t"><b><span class="v2num" style="color:#fff">' + num + '</span>' + txt(r.titulo) + '</b><span>' + txt(r.sub) + '</span>'
       + (r.falta ? ' <span class="falta">· ⚠️ ' + txt(r.falta) + '</span>' : '') + (it.dataset.nao === '1' ? ' <span class="selo-trava">não comprar</span>' : '') + '</div>'
       + '<span class="seta">' + (it.classList.contains('v2-fechada') ? 'Abrir ▾' : 'Fechar ▴') + '</span>';
   }
@@ -5604,17 +5605,18 @@ iniciar();
     var tipo = (document.querySelector('input[name=tipoPedido]:checked') || {}).value || '';
     var itens = itensDoPedido().map(function (it) {
       var q = function (c) { return (it.querySelector(c) || {}).value || ''; };
-      return { tipo: it.dataset.tipo, particular: it.parentNode && it.parentNode.id === 'itensPart', codigo: q('.f-codigo'), descricao: q('.f-desc'), qtd: q('.f-qtd'),
+      return { tipo: it.dataset.tipo, rp: it.dataset.rp, particular: it.parentNode && it.parentNode.id === 'itensPart', codigo: q('.f-codigo'), descricao: q('.f-desc'), qtd: q('.f-qtd'),
         tipos: $$('.f-tipo:checked', it).map(function (c) { return c.value; }), obs: q('.f-obs'), medida: q('.f-medida'), marca: q('.f-marca'), valorOrc: q('.f-valor-orc'),
         naoComprar: it.dataset.nao === '1', naoMotivo: q('.f-nao-motivo'), complemento: it.dataset.comp === '1', compData: it.dataset.compData || '', partPor: it.dataset.partPor || '', fotos: it.__fotos || [],
         categoria: ((it.querySelector('input[type=radio]:checked') || {}).value || '').replace('MARCA', '') };
     }).filter(function (i) { return i.codigo || i.descricao || i.medida; });
     if (!Object.keys(campos).length && !itens.length && !(window.ANEXOS || []).length) return;
-    try { localStorage.setItem(CHAVE_R, JSON.stringify({ quando: Date.now(), tipo: tipo, campos: campos, itens: itens, orc: window.ORC || null, anexos: window.ANEXOS || [], capa: window.CAPA_ID || '' })); } catch (e) {}
+    try { localStorage.setItem(CHAVE_R, JSON.stringify({ quando: Date.now(), tipo: tipo, campos: campos, itens: itens, orc: window.ORC || null, anexos: window.ANEXOS || [], capa: window.CAPA_ID || '', ret: (window.V2_RET_LEVA && V2_RET_LEVA.guardar()) || null })); } catch (e) {}
   }
   var rascunhoOferecido = false;
   function oferecerRascunho() {
     if (rascunhoOferecido || !pedidoNovo()) return;
+    if (window.V2_RET_LEVA && V2_RET_LEVA.guardar()) return;   // retorno montado com peças de outro card: o rascunho misturaria dois carros
     rascunhoOferecido = true;
     var r = lerR(); if (!r || Date.now() - r.quando > 3 * 86400000) return;
     var box = document.createElement('div'); box.id = 'v2rascunho';
@@ -5631,8 +5633,9 @@ iniciar();
       Object.keys(r.campos).forEach(function (id) { if (g(id)) { g(id).value = r.campos[id]; g(id).dispatchEvent(new Event('input', { bubbles: true })); } });
       if (r.itens.length && typeof window.novoItem === 'function') {
         $$('#itens > .item, #itensPart > .item').forEach(function (it) { if (!(it.querySelector('.f-desc,.f-medida') || {}).value) it.remove(); });
-        r.itens.forEach(function (i) { try { window.novoItem(i.tipo || 'peca', i); var nv = g('it' + seq); if (nv && (i.fotos || []).length) nv.__fotos = i.fotos; } catch (e) {} });
+        r.itens.forEach(function (i) { try { window.novoItem(i.tipo || 'peca', i); var nv = g('it' + seq); if (nv && (i.fotos || []).length) nv.__fotos = i.fotos; if (nv && i.rp !== undefined) nv.dataset.rp = i.rp; } catch (e) {} });
       }
+      if (r.ret && window.V2_RET_LEVA) V2_RET_LEVA.restaurar(r.ret);   // 23/12/2026: retorno com peças de outro card
       avisar('📝 Pedido recuperado');
     };
   }
@@ -6266,7 +6269,7 @@ iniciar();
   document.addEventListener('mousedown', function (e) { $$('.v2-balao').forEach(function (b) { if (b.style.display !== 'none' && !b.contains(e.target) && !(b._gatilho && b._gatilho.contains && b._gatilho.contains(e.target))) fecharBalao(b, false); }); }, true);
   document.addEventListener('focusout', function (e) { var rel = e.relatedTarget; if (!rel) return; $$('.v2-balao').forEach(function (b) { if (b.style.display !== 'none' && b.contains(e.target) && !b.contains(rel)) fecharBalao(b, false); }); }, true);
   document.addEventListener('change', function (e) {
-    var r = e.target; if (!r || r.name !== 'tipoPedido' || !PC) return;
+    var r = e.target; if (!r || r.name !== 'tipoPedido' || !(PC || (r.value === 'RETORNO' && window.CARD_EDICAO))) return;   // 23/12/2026: no celular, marcar Retorno num card aberto não avisava nada e o envio atualizava o card de seguradora
     var antes = TIPO_ATUAL || 'SEGURADORA';
     if (!window.CARD_EDICAO || !window.CARD || r.value === antes || tipoConfirmado === r.value) { tipoConfirmado = ''; TIPO_ATUAL = r.value; return; }
     var ct = String(window.CARD.tipo || 'SEGURADORA').toUpperCase(), cardSeg = ct !== 'PARTICULAR' && ct !== 'RETORNO';
@@ -6295,7 +6298,7 @@ iniciar();
         + '<div class="bts"><button type="button" class="principal" id="v2tipoSim">Sim, pedido particular</button><button type="button" class="secundario" id="v2tipoNao">Não</button></div>';
     } else if (cardSeg && r.value === 'RETORNO') {
       h = '<p class="v2-bt">O <b>retorno</b> (a oficina paga) vai num card próprio.</p>'
-        + '<div class="dica">Clique em <b>Pedido novo</b>, marque Retorno e digite a mesma placa: os dados do carro vêm deste card.</div>'
+        + '<div class="dica">' + (PC ? 'Clique em' : 'Abra o menu ⋯, toque em') + ' <b>Pedido novo</b>, marque Retorno e digite a mesma placa: os dados do carro vêm deste card.</div>'
         + '<div class="bts"><button type="button" class="secundario" id="v2tipoNao">Entendi</button></div>';
     } else {
       h = '<p class="v2-bt">Mudar quem paga deste card de <b>' + txt(TIPO_NOME[antes] || antes) + '</b> para <b>' + txt(TIPO_NOME[r.value] || r.value) + '</b>?</p>'
@@ -6303,6 +6306,8 @@ iniciar();
         + '<div class="bts"><button type="button" class="principal" id="v2tipoSim">Sim, mudar</button><button type="button" class="secundario" id="v2tipoNao">Não</button></div>';
     }
     abrirBalao(bal, r.closest('label') || r, h, foco, prev || r);
+    if (!PC) { bal.classList.add('v2c-balao'); document.body.appendChild(bal); }
+    bal.setAttribute('aria-modal', 'true'); if (window.V2_BALAO && V2_BALAO.prender) V2_BALAO.prender(bal);   // o Tab saía do balão, fechava e apagava o que estava marcado
     g('v2tipoNao').onclick = function () { fecharBalao(bal, true); };
     if (g('v2tipoSim')) g('v2tipoSim').onclick = function () {
       fecharBalao(bal, false); tipoConfirmado = r.value; r.checked = true;
@@ -6332,6 +6337,7 @@ iniciar();
     } catch (e) { return null; }
   }
   function pedidoMudou() { if (!visivel(form) || BASE_SIG === null) return false; var s0 = assinaturaPedido(); return s0 !== null && s0 !== BASE_SIG; }
+  window.V2_PEDIDO_MUDOU = pedidoMudou;
   function pedidoSujo() { return PC && pedidoMudou(); }
   function marcarSalvo() { BASE_SIG = assinaturaPedido(); var d = new Date(); SALVO_EM = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); if (window.CARD_EDICAO) SALVOS[window.CARD_EDICAO] = SALVO_EM; }
   function estadoSalvar() {
@@ -7686,6 +7692,7 @@ iniciar();
   /* 26/10/2026: o mesmo balão para os blocos 2.0 que vêm depois (código corrigido / obs. da cotação): computador = balão flutuante;
      celular = balão do pedido (como o "Devolver para cotação"), com a mesma trava de 400 ms nos botões */
   window.V2_BALAO = {
+    prender: prenderTab,
     abrir: function (id, gat, html, foco) {
       if (compPC()) return balaoComp(id, gat, html, foco);
       var b = g(id); if (!b) { b = document.createElement('div'); b.id = id; }
@@ -8702,6 +8709,8 @@ document.addEventListener('input', function (e) {
     if (naoGr) passos.push('Volte ao formulário e registre de novo o que não foi gravado.');
     if (incerto) passos.push('Abra o card no Trello e veja se gravou o que não deu para confirmar.');
     if (temAviso(/^Arquivo que não entrou no card/)) passos.push('Abra o card no Trello e anexe o arquivo que não entrou.');
+    if (temAviso(/^Estas peças não saíram do card/)) { passos.push('Abra o card de origem e exclua as peças que ficaram nos dois.'); tom = 'alerta'; selo = 'alert'; }
+    if (temAviso(/^Não deu para confirmar se as peças saíram/)) { passos.push('Abra o card de origem e veja se as peças transferidas saíram de lá.'); tom = 'alerta'; selo = 'alert'; }
     if (jaSaiu) passos.push('Confira no card quem devolveu ou cancelou o que já tinha saído.');
     if (passos.length) prox = passos.join('\n');
     if (temAviso(/^(Um comentário não entrou no card|Não deu para confirmar o comentário):/)) {   // resolver a gravação vem antes; sem nada a refazer, comentar é o 1º passo
@@ -12071,8 +12080,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
  *   ➡️ TRANSFERE (sai deste card) — peça manual: complemento da seguradora ainda não autorizado, peça de card da seguradora
  *      sem orçamento, ou peça particular.
  * O card de retorno nasce pelo caminho de sempre (copiarCarro + Enviar pedido, com nº da ordem nova). As peças transferidas só
- * saem do card de origem DEPOIS que o retorno é criado (vdf_salvar do card de origem sem elas — mesmas travas do servidor:
- * peça autorizada só a diretoria tira). Sem regra nova no servidor. Chave PU_CFG.RETORNO_PECAS: 'teste' | 'todos'. */
+ * saem do card de origem na MESMA gravação que cria o retorno (23/12/2026: Retorno.gs lê a origem na hora e tira só as linhas
+ * escolhidas; peça autorizada só a diretoria tira). Vale no computador e no celular. Chave PU_CFG.RETORNO_PECAS: 'teste' | 'todos'. */
 (function () {
   if (/[?&]v2=0(&|$)/.test(location.search)) return;
   var cfg = window.PU_CFG && PU_CFG.RETORNO_PECAS, ehTeste = typeof URL_CHAMADA !== 'undefined' && window.PU_CFG && URL_CHAMADA === PU_CFG.URL_SERVIDOR;
@@ -12081,144 +12090,174 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   var lp = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
   var e8 = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var st = document.createElement('style');
-  st.textContent = '.v2rp-lista{max-height:46vh;overflow:auto;margin:6px 0 8px;border:1px solid #c1c7d0;border-radius:var(--r-sm,4px)}'
-    + '.v2rp-l{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-top:1px solid #dcdfe4;cursor:pointer;color:#172b4d;font-size:14px;line-height:18px}'
-    + '.v2rp-l:first-child{border-top:0}.v2rp-l input{margin-top:2px;width:18px;height:18px;flex:0 0 auto}.v2rp-l.desab{opacity:.55;cursor:not-allowed}'
+  st.textContent = '.v2rp-lista{max-height:min(46vh,420px);overflow:auto;margin:8px 0;border:1px solid #c1c7d0;border-radius:var(--r-sm,4px);background:#fff}'
+    + '.v2rp-l{display:flex;align-items:flex-start;gap:8px;padding:8px;border-top:1px solid #dcdfe4;cursor:pointer;color:#172b4d;font-size:14px;line-height:18px}'
+    + '.v2rp-l:first-child{border-top:0}.v2rp-l input{margin-top:2px;width:18px;height:18px;flex:0 0 auto}.v2rp-l.desab{cursor:not-allowed;background:#f7f8f9}.v2rp-l.desab input{opacity:.5}'
     + '.v2rp-n{flex:1;min-width:0;overflow-wrap:anywhere}.v2rp-t{display:block;font-size:12px;color:#44546f}'
-    + '.v2rp-tag{flex:0 0 auto;font-size:12px;font-weight:700;border-radius:3px;padding:1px 6px;white-space:nowrap}'
-    + '.v2rp-tag.cp{background:#e9f2ff;color:#0055cc}.v2rp-tag.tr{background:#fff7d6;color:#7f5f01}';
+    + '.v2rp-tag{flex:0 0 auto;font-size:12px;line-height:18px;font-weight:700;border-radius:3px;padding:1px 6px;white-space:nowrap}'
+    + '.v2rp-tag.cp{background:#e9f2ff;color:#0055cc}.v2rp-tag.tr{background:#fff7d6;color:#7f5f01}'
+    + '#v2tipoConf .v2rp-n{color:#172b4d;font-weight:600}#v2tipoConf .v2rp-t{color:#44546f;font-weight:400}#v2tipoConf .v2rp-l input:focus-visible{outline:2px solid #0c66e4!important;outline-offset:2px}'
+    + '@media (max-width:360px){#v2tipoConf .v2rp-l{flex-wrap:wrap}#v2tipoConf .v2rp-n{flex:1 1 calc(100% - 40px)}#v2tipoConf .v2rp-tag{margin-left:30px}#v2tipoConf .v2rp-exp .v2rp-tag{margin-left:0}}'
+    + '.v2rp-exp{margin:6px 0 0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#44546f}.v2rp-exp li{margin:4px 0 0;display:flex;gap:6px;align-items:flex-start}'
+    + '.v2rp-erro{margin:8px 0;padding:8px 10px;border-radius:6px;background:#ffeceb;color:#5d1f1a;font-size:14px;line-height:19px}.v2rp-erro:empty{display:none}'
+    + '.v2rp-linha{flex:1 1 100%;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px;font-size:12px;line-height:18px;color:#44546f}'
+    + '#v2tipoConf .bts #v2rpOk:disabled{cursor:not-allowed}'
+    /* tela baixa (zoom): os botões ficam presos no pé do balão */
+    + '@media (max-height:560px){.v2pc #v2tipoConf.v2rp-bal{max-height:var(--v2rp-mh,calc(100vh - 16px));overflow-y:auto}.v2pc #v2tipoConf.v2rp-bal .v2rp-lista{max-height:none}.v2pc #v2tipoConf.v2rp-bal .bts{position:sticky;bottom:-10px;background:#fffbe8;padding:8px 0;margin-bottom:-8px}}'
+    + '.v2toque .v2rp-l{min-height:48px;padding:12px 10px;font-size:15px;line-height:20px;box-sizing:border-box}.v2toque .v2rp-l input{width:22px;height:22px}.v2toque .v2rp-t,.v2toque .v2rp-tag,.v2toque .v2rp-linha{font-size:13px}.v2toque .v2rp-lista{max-height:42vh}.v2toque .v2rp-exp{font-size:14px}';
   document.head.appendChild(st);
+  var TAG = { copia: '<span class="v2rp-tag cp"><span aria-hidden="true">📋</span> Copia</span>', transfere: '<span class="v2rp-tag tr"><span aria-hidden="true">➡️</span> Transfere</span>' };
 
   /* peça paga (copia) × manual (transfere) — a regra do Weslley, 10/12/2026 */
   function acaoDe(p, c) {
     if (p.travada === 'COMPRADA') return { a: 'copia', por: 'já comprada' };
     var cardPart = String(c.tipo || '').toUpperCase() === 'PARTICULAR';
-    if (p.particular || cardPart) return { a: 'transfere', por: 'particular (manual)' };
+    if (p.particular || cardPart) return { a: 'transfere', por: 'o cliente paga (particular)' };
     if (p.complemento) return String(p.compStatus || '').toUpperCase() === 'AUTORIZADO' ? { a: 'copia', por: 'complemento autorizado pela seguradora' } : { a: 'transfere', por: 'incluída à mão (complemento)' };
     if (c.doOrcamento) return { a: 'copia', por: 'do orçamento da seguradora' };
     return { a: 'transfere', por: 'incluída à mão (sem orçamento)' };
   }
   function nomeP(p) { return p.nome || (p.pneu ? 'PNEU ' + (p.medida || '') : [p.codigo, p.descricao].filter(Boolean).join(' ')); }
+  function nPecas(n) { return n + (n === 1 ? ' peça' : ' peças'); }
 
   window.v2RetornoPecas = function (ct) {
     var c = window.CARD; if (!c || !window.CARD_EDICAO) return null;
     ct = String(ct || c.tipo || 'SEGURADORA').toUpperCase(); if (ct === 'RETORNO') return null;
     var lista = (c.pecas || []).filter(function (p) { return p && p.chave && !p.naoComprar; });
     if (!lista.length) return null;
-    var dir = !!c.diretoria, h = '<p class="v2-bt">Quais peças vão para o <b>card de retorno</b> (a oficina paga)?</p>'
-      + '<div class="dica">📋 <b>Copia</b> = peça paga (orçamento da seguradora ou já comprada): fica aqui e vai também para o retorno. ➡️ <b>Transfere</b> = peça manual (seguradora à mão ou particular): sai daqui e vai para o retorno. As <b>cotações</b> dessas peças vão junto e o retorno fica em EM COTAÇÃO para o comprador conferir.</div>'
-      + '<div class="v2rp-lista" role="group" aria-label="Peças do card">';
+    var dir = !!c.diretoria, tem = {}, h = '';
     lista.forEach(function (p, i) {
       var ac = acaoDe(p, c), trava = ac.a === 'transfere' && p.travada && !dir;   // peça autorizada: só a diretoria tira do card
+      tem[ac.a] = 1;
       h += '<label class="v2rp-l' + (trava ? ' desab' : '') + '"><input type="checkbox" class="v2rp-ck" data-i="' + i + '"' + (trava ? ' disabled' : '') + '>'
         + '<span class="v2rp-n">' + e8(nomeP(p)) + (String(p.qtd || '1') !== '1' ? ' (x' + e8(p.qtd) + ')' : '')
-        + '<span class="v2rp-t">' + e8(ac.por) + (trava ? ' — 🔒 autorizada: só a diretoria transfere' : '') + '</span></span>'
-        + '<span class="v2rp-tag ' + (ac.a === 'copia' ? 'cp">📋 Copia' : 'tr">➡️ Transfere') + '</span></label>';
+        + '<span class="v2rp-t">' + e8(ac.por) + (trava ? ' — 🔒 já autorizada: só a diretoria transfere' : '') + '</span></span>' + (trava ? '' : TAG[ac.a]) + '</label>';
     });
-    h += '</div><div class="bts"><button type="button" class="principal" id="v2rpOk" disabled>Montar o card de retorno</button>'
+    h = '<p class="v2-bt">Quais peças vão para o <b>card de retorno</b>?</p><ul class="v2rp-exp">'
+      + (tem.copia ? '<li>' + TAG.copia + '<span>fica neste card e vai também para o retorno.</span></li>' : '')
+      + (tem.transfere ? '<li>' + TAG.transfere + '<span>sai deste card e vai para o retorno.</span></li>' : '') + '</ul>'
+      + '<div class="v2rp-lista" role="group" aria-label="Peças do card">' + h + '</div><div class="v2rp-erro" id="v2rpErro" role="alert"></div>'
+      + '<div class="bts"><button type="button" class="principal" id="v2rpOk" disabled>Escolha as peças</button>'
       + (ct === 'PARTICULAR' ? '<button type="button" class="secundario" id="v2tipoSim">Mudar o card todo para Retorno</button>' : '')
       + '<button type="button" class="secundario" id="v2tipoNao">Cancelar</button></div>';
     return {
-      html: h, foco: 'v2tipoNao',
+      html: h, foco: lista.some(function (p) { return dir || !(acaoDe(p, c).a === 'transfere' && p.travada); }) ? 'v2rp0' : 'v2tipoNao',
       ligar: function (bal, fechar) {
-        var ok = document.getElementById('v2rpOk');
-        var marcadas = function () { return Array.prototype.filter.call(bal.querySelectorAll('.v2rp-ck'), function (x) { return x.checked; }).map(function (x) { return lista[+x.getAttribute('data-i')]; }); };
-        Array.prototype.forEach.call(bal.querySelectorAll('.v2rp-ck'), function (x) { x.onchange = function () { ok.disabled = !marcadas().length; }; });
-        ok.onclick = function () { var m = marcadas(); if (!m.length) return; fechar(); montar(c, m); };
+        bal.classList.add('v2rp-bal');
+        // tela baixa (zoom de 200%): o balão mora no topo preso, a página não rola até ele — cabe do próprio topo até o fim da tela
+        var caber = function () { if (bal.style.display !== 'none') bal.style.setProperty('--v2rp-mh', Math.max(180, Math.floor(innerHeight - bal.getBoundingClientRect().top - 8)) + 'px'); };
+        caber(); setTimeout(caber, 60); if (window.V2_RP_CABER) removeEventListener('resize', window.V2_RP_CABER); window.V2_RP_CABER = caber; addEventListener('resize', caber);
+        var ok = document.getElementById('v2rpOk'), erro = document.getElementById('v2rpErro'), cks = Array.prototype.slice.call(bal.querySelectorAll('.v2rp-ck'));
+        var livre = cks.filter(function (x) { return !x.disabled; })[0]; if (livre) livre.id = 'v2rp0';
+        var marcadas = function () { return cks.filter(function (x) { return x.checked; }).map(function (x) { return lista[+x.getAttribute('data-i')]; }); };
+        cks.forEach(function (x) { x.onchange = function () { var n = marcadas().length; ok.disabled = !n; ok.textContent = n ? 'Montar retorno com ' + nPecas(n) : 'Escolha as peças'; erro.textContent = ''; }; });
+        ok.onclick = function () {
+          var m = marcadas(); if (!m.length) return;
+          var saem = m.filter(function (p) { return acaoDe(p, c).a === 'transfere'; }).length;
+          if (saem && saem >= (c.pecas || []).length && !(c.recebiveis || []).length) {
+            erro.textContent = lista.length === 1 && ct !== 'PARTICULAR' ? 'É a única peça deste card, e ele ficaria vazio. Cancele e abra um Pedido novo de Retorno com a mesma placa.' : 'Este card ficaria sem nenhuma peça. Desmarque pelo menos uma' + (ct === 'PARTICULAR' ? ', ou use "Mudar o card todo para Retorno".' : '.'); return;
+          }
+          if (window.V2_PEDIDO_MUDOU && V2_PEDIDO_MUDOU()) { erro.textContent = 'Este card tem alterações não salvas, que se perderiam. Cancele, salve o card e monte o retorno depois.'; return; }
+          fechar(); montar(c, m);
+        };
       }
     };
   };
 
-  var PEND = null;   // { origem, nomeOrigem, payloadOrig, transf:[nomes], copia:[nomes] } — o que fazer quando o retorno for criado
+  var PEND = null;   // { origem, nomeOrigem, placa, itens: [{ acao, nome, de }] } — o que vai junto quando o retorno for enviado
+  var CAMPOS = ['pneu', 'codigo', 'descricao', 'medida', 'marca', 'categoria', 'qtd', 'complemento', 'particular', 'valorOrc', 'obs'];
+  var soCampos = function (p) { var o = {}; CAMPOS.forEach(function (k) { o[k] = p[k] == null ? '' : p[k]; }); return o; };
 
   function montar(c, escolhidas) {
-    var transf = escolhidas.filter(function (p) { return acaoDe(p, c).a === 'transfere'; });
-    var copia = escolhidas.filter(function (p) { return acaoDe(p, c).a === 'copia'; });
-    var payloadOrig = null;
-    if (transf.length) {
-      // o pedido do card de origem sem as peças transferidas (montado agora, com o card na tela; gravado só depois do retorno)
-      var tira = {}; transf.forEach(function (p) { tira[p.chave] = 1; });
-      Array.prototype.forEach.call(document.querySelectorAll('#itens > .item, #itensPart > .item'), function (el) {
-        try { var o = el.dataset.orig ? JSON.parse(el.dataset.orig) : null; if (o && tira[o.chave]) el.remove(); } catch (x) {}
-      });
-      var col = window.coletar();
-      payloadOrig = col.payload; if (col.faltas.length) payloadOrig.parcial = true;   // card de origem incompleto: grava como estava (o robô já cobra)
-      if (!payloadOrig.pecas.length && !((c.recebiveis || []).length)) {
-        try { window.carregarCard(c.shortLink); } catch (x) {}
-        return window.avisoMov && avisoMov('➡️ Todas as peças sairiam deste card e ele ficaria vazio. Use <b>copiar</b> ou mude o card todo para Retorno.');
-      }
-    }
-    // 10/12/2026 (Weslley: "levar as cotações e manter em cotação"): as cotações (e obs. do comprador) das peças escolhidas vão junto
-    var chs = {}; escolhidas.forEach(function (p) { chs[p.chave] = p; });
-    var cq = (c.cotacoes && c.cotacoes.cotacoes) || [], co = (c.cotacoes && c.cotacoes.obs) || [];
-    PEND = { placa: lp((c.dados || {}).placa), origem: c.shortLink, nomeOrigem: c.nome, payloadOrig: payloadOrig, transf: transf.map(nomeP), copia: copia.map(nomeP),
-      pecas: escolhidas, cots: cq.filter(function (q) { return q && chs[q.chave]; }), obsCot: co.filter(function (o) { return o && chs[o.chave]; }) };
+    var pend = { placa: lp((c.dados || {}).placa), origem: c.shortLink, nomeOrigem: c.nome, itens: escolhidas.map(function (p) { return { acao: acaoDe(p, c).a, nome: nomeP(p), de: soCampos(p) }; }) };
     // card novo de retorno: limpa o pedido, põe as peças e copia o carro (copiarCarro também liga o envio direto do retorno)
     window.modoNovo(); window.setTipoPedido('RETORNO');
     document.getElementById('itens').innerHTML = ''; document.getElementById('itensPart').innerHTML = '';
-    escolhidas.forEach(function (p) {
+    escolhidas.forEach(function (p, i) {
       window.novoItem(p.pneu ? 'pneu' : 'peca', { codigo: p.codigo, acessorio: p.acessorio, descricao: p.descricao, tipos: (p.tipos || []).slice(), medida: p.medida, categoria: p.categoria, marca: p.marca, qtd: p.qtd || 1, obs: p.obs || '', particular: false });
+      var novo = document.getElementById('itens').lastElementChild; if (novo) novo.dataset.rp = String(i);   // liga a linha do retorno à peça de origem
     });
-    var obs = [];
-    if (copia.length) obs.push('PEÇAS COPIADAS DO CARD ANTERIOR: ' + PEND.copia.join('; '));
-    if (transf.length) obs.push('PEÇAS TRANSFERIDAS DO CARD ANTERIOR: ' + PEND.transf.join('; '));
-    document.getElementById('obs').value = obs.join('\n');
+    document.getElementById('obs').value = '';
+    PEND = pend;   // depois do modoNovo, que esquece o pendente anterior
+    var ofertaR = document.getElementById('v2rascunho'); if (ofertaR) ofertaR.remove();
+    etiquetar();
     window.copiarCarro(c.shortLink);
-    if (window.avisoMov) avisoMov('🔁 Card de <b>retorno</b> montado com ' + escolhidas.length + ' peça(s). Informe o <b>nº da ordem nova</b>, confira as peças e clique em <b>Enviar pedido</b>.'
-      + (transf.length ? ' As peças transferidas saem do card <b>' + e8(c.nome) + '</b> quando o retorno for criado.' : ''));
+    var saem = pend.itens.some(function (x) { return x.acao === 'transfere'; });
+    if (window.avisoMov) avisoMov('🔁 Retorno montado com ' + nPecas(escolhidas.length) + '. Informe o <b>nº da ordem nova</b>, confira e clique em <b>Enviar pedido</b>.'
+      + (saem ? ' Peça que você tirar daqui continua no card antigo.' : ''));
+  }
+  /* cada linha do retorno diz o que acontece com a peça no card de origem */
+  function etiquetar() {
+    if (!PEND) return;
+    Array.prototype.forEach.call(document.querySelectorAll('#itens > .item[data-rp]'), function (el) {
+      var x = PEND.itens[+el.dataset.rp]; if (!x || el.querySelector('.v2rp-linha')) return;
+      var d = document.createElement('div'); d.className = 'v2rp-linha';
+      d.innerHTML = TAG[x.acao] + '<span>' + (x.acao === 'copia' ? 'continua também no card ' : 'sai do card ') + e8(PEND.nomeOrigem) + '</span>';
+      el.appendChild(d);
+    });
   }
 
-  /* retorno criado → grava o card de origem sem as peças transferidas e diz o resultado na tela final */
+  /* o que está na tela na hora de enviar. Linha que virou OUTRA peça (código e descrição diferentes), foi excluída ou marcada
+   * "não comprar" não leva a peça da origem: ela continua lá. */
+  function naTela(x) {
+    var val = function (el, s) { var i = el.querySelector(s); return i ? i.value.trim() : ''; }, nc = function (v) { return String(v || '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    var vao = [], foi = {};
+    Array.prototype.forEach.call(document.querySelectorAll('#itens > .item[data-rp]'), function (el) {
+      var i = +el.dataset.rp, o = x.itens[i]; if (!o || foi[i] || el.dataset.nao === '1') return;
+      var cat = el.querySelector('input[type=radio]:checked');
+      var para = { pneu: el.dataset.tipo === 'pneu', codigo: val(el, '.f-codigo'), descricao: val(el, '.f-desc'), medida: val(el, '.f-medida'), marca: val(el, '.f-marca'), categoria: cat ? cat.value : '', qtd: val(el, '.f-qtd') || '1' };
+      if (para.pneu !== !!o.de.pneu) return;
+      var mesma = para.pneu ? nc(para.medida) === nc(o.de.medida) : (nc(para.codigo) && nc(para.codigo) === nc(o.de.codigo)) || (nc(para.descricao) && nc(para.descricao) === nc(o.de.descricao));
+      if (!mesma) return;
+      foi[i] = 1; vao.push({ acao: o.acao, de: o.de, para: para });
+    });
+    return { vao: vao, foi: foi, ficam: x.itens.filter(function (o, i) { return !foi[i] && o.acao === 'transfere'; }).map(function (o) { return o.nome; }) };
+  }
+
+  // resumo recolhido e "Confira antes de enviar" do celular: o que acontece com a peça no card de origem
+  window.V2_RP_DE = function (el) {
+    if (!PEND || !el || el.dataset.rp == null || !naTela(PEND).foi[+el.dataset.rp]) return '';
+    return PEND.itens[+el.dataset.rp].acao === 'copia' ? '📋 fica também no card antigo' : '➡️ sai do card antigo';
+  };
+
   var chOrig = window.chamar;
   window.chamar = function (fn) {
-    var pr = chOrig.apply(this, arguments);
-    var pl = arguments[2];
-    if (fn !== 'vdf_salvar' || !PEND || !pr || !pr.then || !pl || pl.shortLink || !pl.novo || pl.novo.tipo !== 'RETORNO' || lp(pl.dados && pl.dados.placa) !== PEND.placa) return pr;
-    return pr.then(function (r) {
+    var pl = arguments[2], x = PEND;
+    if (fn !== 'vdf_salvar' || !x || !pl || pl.shortLink) return chOrig.apply(this, arguments);
+    var tp = (pl.novo && pl.novo.tipo) || '', placa = lp(pl.dados && pl.dados.placa);
+    if (tp !== 'RETORNO' || placa !== x.placa) return Promise.resolve({ ok: false, faltas: [
+      (tp !== 'RETORNO' ? 'Este pedido foi montado como Retorno com peças do card ' + x.nomeOrigem + '. Volte o tipo para Retorno' : 'A placa mudou, e as peças vieram do card ' + x.nomeOrigem + '. Volte a placa para ' + x.placa)
+      + ' ou clique em Pedido novo para começar sem essas peças. Nada foi gravado.'] });
+    var t = naTela(x);
+    if (t.vao.length) pl.levar = { origem: x.origem, itens: t.vao }; else delete pl.levar;
+    return chOrig.apply(this, arguments).then(function (r) {
       if (!r || !r.ok) return r;
-      var x = PEND; PEND = null;
-      var nota = function (html, ruim) {   // uma linha por resultado (peças e cotações), cada uma com a sua cor
-        var ts = document.getElementById('telaSucesso'); if (!ts) return;
-        var d = document.getElementById('v2rpRes'); if (!d) { d = document.createElement('div'); d.id = 'v2rpRes'; d.style.margin = '10px 0'; ts.insertBefore(d, ts.firstChild); }
-        var l = document.createElement('div'); l.className = 'aviso ' + (ruim ? 'erro' : 'ok'); l.style.margin = '6px 0'; l.innerHTML = html; d.appendChild(l);
-      };
-      var dv = document.getElementById('v2rpRes'); if (dv) dv.innerHTML = '';
-      levarCotacoes(x, r.shortLink, nota);
-      if (!x.payloadOrig) { setTimeout(function () { nota('📋 Peças copiadas para o retorno: ' + e8(x.copia.join('; ')) + '. O card <b>' + e8(x.nomeOrigem) + '</b> ficou como estava.'); }, 50); return r; }
-      chOrig('vdf_salvar', TOKEN, x.payloadOrig).then(function (r2) {
-        if (r2 && r2.ok) nota('➡️ Transferidas para o retorno (saíram do card <b>' + e8(x.nomeOrigem) + '</b>): ' + e8(x.transf.join('; ')) + '.' + (x.copia.length ? '<br>📋 Copiadas: ' + e8(x.copia.join('; ')) + '.' : ''));
-        else nota('⚠️ O retorno foi criado, mas as peças <b>não saíram</b> do card <b>' + e8(x.nomeOrigem) + '</b>: ' + e8(((r2 && r2.faltas) || ['erro ao gravar']).join(' · ')) + '<br>Abra esse card e exclua: ' + e8(x.transf.join('; ')) + '.', true);
-      }).catch(function (e) { nota('⚠️ O retorno foi criado, mas não consegui tirar as peças do card <b>' + e8(x.nomeOrigem) + '</b> (' + e8(e && e.message) + '). Abra esse card e exclua: ' + e8(x.transf.join('; ')) + '.', true); });
+      PEND = null;
+      r.retTela = { origem: x.nomeOrigem, url: 'https://trello.com/c/' + x.origem, ficam: t.ficam, pediu: t.vao.filter(function (o) { return o.acao === 'transfere'; }).map(function (o) { return [o.de.codigo, o.de.descricao || o.de.medida].filter(Boolean).join(' '); }) };
       return r;
     });
   };
-  /* cotações das peças levadas para o card de retorno: gravadas como "💾 salvar parcial" do comprador — o card fica em EM COTAÇÃO
-   * e o comprador confere e clica em Enviar cotação. A peça é achada no card novo pelo código (ou descrição / medida do pneu).
-   * Só compras/diretoria lança cotação (regra do servidor): para os demais a tela avisa que o comprador cota de novo. */
-  function levarCotacoes(x, slNovo, nota) {
-    if (!x.cots.length && !x.obsCot.length) return;
-    var nc = function (v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
-    var idP = function (p) { return p.pneu ? 'P' + nc(p.medida) : (nc(p.codigo) ? 'C' + nc(p.codigo) : 'D' + nc(p.descricao)); };
-    var vBR = function (n) { return (Math.round(+n * 100) / 100).toFixed(2).replace('.', ','); };
-    var falhou = function (msg) { nota('⚠️ As cotações não foram levadas para o retorno' + (msg ? ' (' + e8(msg) + ')' : '') + '. O comprador cota de novo — as antigas estão no card <b>' + e8(x.nomeOrigem) + '</b>.', true); };
-    chOrig('vdf_carregarCard', TOKEN, slNovo).then(function (cn) {
-      var mapa = {};   // chave antiga -> chave no card novo
-      x.pecas.forEach(function (p) { var k = idP(p), n = (cn.pecas || []).filter(function (q) { return q.chave && idP(q) === k; })[0]; if (n) mapa[p.chave] = n.chave; });
-      var cots = x.cots.filter(function (q) { return mapa[q.chave]; }).map(function (q) {
-        var o = { chave: mapa[q.chave], fornecedor: q.fornecedor, tipo: q.tipo || '', marca: q.marca || '', valor: vBR(q.custo ? q.custo.peca : q.valor), dias: q.dias === '' || q.dias == null ? '' : String(q.dias), link: q.link || '', nota: q.nota || '' };
-        if (q.custo) { o.frete = q.custo.frete ? vBR(q.custo.frete) : ''; o.impostos = q.custo.imp ? vBR(q.custo.imp) : ''; }
-        return o;
-      });
-      var obs = x.obsCot.filter(function (o) { return mapa[o.chave]; }).map(function (o) { return { chave: mapa[o.chave], texto: o.texto }; });
-      if (!cots.length && !obs.length) return falhou('peças alteradas antes de enviar');
-      return chOrig('vdf_salvarCotacao', TOKEN, { shortLink: slNovo, cotacoes: cots, nt: [], obs: obs, semCot: [], remover: [], parcial: true }).then(function (r3) {
-        if (r3 && r3.ok) nota('💰 ' + cots.length + ' cotação(ões) levada(s) para o retorno. O card fica em <b>EM COTAÇÃO</b>: o comprador confere e clica em <b>Enviar cotação</b>.');
-        else falhou(((r3 && r3.faltas) || []).join(' · '));
-      });
-    }).catch(function (e) { falhou(e && e.message); });
-  }
+  /* linhas do resultado, dentro do cartão "Pedido criado" (⚠️ vira aviso; o resto, "O que foi feito") */
+  window.v2TxtRetorno = function (r) {
+    var t = r && r.retTela, q = r && r.retorno; if (!t) return '';
+    var card = '<b>' + e8(t.origem) + '</b>', nm = function (l) { return e8(l.join('; ')); }, o = [];
+    var abrir = ' <a href="' + e8(t.url) + '" target="_blank" rel="noopener">Abrir o card de origem</a>';
+    if (q && (q.naoSairam || []).length) o.push('⚠️ Estas peças não saíram do card ' + card + ' e estão nos dois: ' + nm(q.naoSairam) + '. Abra esse card e exclua as peças de lá.' + abrir);
+    else if (!q && t.pediu.length) o.push('⚠️ Não deu para confirmar se as peças saíram do card ' + card + ': ' + nm(t.pediu) + '.' + abrir);
+    if (q && q.transferidas.length) o.push('Transferidas (saíram do card ' + card + '): ' + nm(q.transferidas) + '.');
+    var cop = q ? q.copiadas.filter(function (n) { return (q.jaComprada || []).indexOf(n) < 0; }) : [];
+    if (cop.length) o.push('Copiadas (continuam também no card ' + card + '): ' + nm(cop) + '.');
+    if (q && (q.jaComprada || []).length) o.push('⚠️ Já tinha sido comprada no card ' + card + ', por isso continua lá: ' + nm(q.jaComprada) + '. Confira se o retorno precisa comprar outra.' + abrir);
+    if (t.ficam.length) o.push('Só no card ' + card + ' (você tirou do retorno): ' + nm(t.ficam) + '.');
+    if (q && q.cotacoes) o.push(q.cotacoes === 1 ? '1 cotação foi junto para o comprador conferir.' : q.cotacoes + ' cotações foram junto para o comprador conferir.');
+    if (q && q.faltaCot) o.push('⚠️ As cotações não foram junto (' + e8(q.faltaCot) + '). O comprador cota de novo.');
+    return o.map(function (l) { return '<br>' + l; }).join('');
+  };
+  // rascunho do pedido novo: o retorno montado volta com a ligação às peças de origem (sem ela o retorno nascia sem mexer na origem)
+  window.V2_RET_LEVA = { guardar: function () { return PEND; }, restaurar: function (x) { if (x && x.origem && x.itens) { PEND = x; etiquetar(); } } };
   // trocou de card ou começou outro pedido sem enviar o retorno: esquece o pendente (nada foi gravado)
   if (typeof window.carregarCard === 'function') { var cc = window.carregarCard; window.carregarCard = function () { PEND = null; return cc.apply(this, arguments); }; }
+  if (typeof window.modoNovo === 'function') { var mn = window.modoNovo; window.modoNovo = function () { PEND = null; return mn.apply(this, arguments); }; }
 })();
 </script>
 <script>
