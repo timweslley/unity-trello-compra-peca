@@ -12,6 +12,8 @@ da outra, deixar um recado aqui e no commit.
 | Leitura do principal pelo servidor | combinada | `tools/estatico_chamar.js` (cliente) × `servidor/src/index.ts` `/api?quadro=principal` | ver `docs/LEITURA-PELO-SERVIDOR.md` |
 
 ## Em andamento
+- 23/12 — **sessão "principal"** (Weslley: a leitura do servidor mostrava "nenhuma nota ligada à peça" mesmo havendo): a leitura do principal passa
+  a usar a memória completa do robô, a mesma das gravações; sem ela, dá erro e a tela vai ao Google (`servidor/src/gas/leituraProps.ts`). Teste em `servidor/test/leituraProps.test.ts`.
 - 23/12 — **sessão "principal"**: compra sem nota (EDSON sempre; demais pela diretoria), ligação nota ↔ peça que acompanha a troca do anexo
   e aba ESTADO com conferência antes de apagar as Propriedades (OK do Weslley em 23/12 para ligar os botões, `COMPRA_SEM_NOTA: 'todos'`, e a aba no principal: aba criada na planilha e `est_ligado_` com padrão SIM; `EST_ABA = NAO` desliga). Testes: `compraSemNota.test.ts`,
   `estadoAba.test.ts`.
