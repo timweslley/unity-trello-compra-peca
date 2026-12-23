@@ -38,12 +38,13 @@ module.exports=function(o){
  const G={console:{log:(...a)=>W.log.push('LOG '+a.join(' '))},PropertiesService:{getScriptProperties:()=>props},CacheService:{getScriptCache:()=>cache},
   LockService:{getUserLock:()=>({waitLock(){}, releaseLock(){}}),getScriptLock:()=>({tryLock:()=>true,waitLock(){},releaseLock(){}})},
   Utilities:{sleep(){},getUuid:()=>String(Math.random()),formatDate:(d,t,f)=>{const s=new Date(d.getTime()-3*36e5).toISOString();return f.replace(/yyyy/g,s.slice(0,4)).replace(/MM/g,s.slice(5,7)).replace(/dd/g,s.slice(8,10)).replace(/HH/g,s.slice(11,13)).replace(/mm/g,s.slice(14,16)).replace(/ss/g,s.slice(17,19))},DigestAlgorithm:{MD5:1},Charset:{UTF_8:1},computeDigest:(a,s)=>[...require('crypto').createHash('md5').update(String(s)).digest()].map(b=>b>127?b-256:b),base64Encode:b=>Buffer.from(b).toString('base64')},
-  UrlFetchApp:{fetch},ContentService:{MimeType:{JSON:1},createTextOutput:t=>({setMimeType:()=>t})},DriveApp:{},SpreadsheetApp:{},Logger:{log(){}},MailApp:{},HtmlService:{},Session:{},ScriptApp:{}};
+  UrlFetchApp:{fetch},ContentService:{MimeType:{JSON:1},createTextOutput:t=>({setMimeType:()=>t})},DriveApp:{getFolderById:id=>({getId:()=>id}),getFileById:id=>{const q=W.files[id];if(!q)throw new Error('arquivo não existe');let v=0;return{getName:()=>q,getSize:()=>10,getMimeType:()=>/pdf$/.test(q)?'application/pdf':'image/jpeg',getBlob:()=>({getBytes:()=>[1,2,3],nome:q}),setTrashed(){},getParents:()=>({hasNext:()=>v++<1,next:()=>({getId:()=>'TMP'})})}}},SpreadsheetApp:{},Logger:{log(){}},MailApp:{},HtmlService:{},Session:{},ScriptApp:{}};
  G.__fetch=fetch;G.__sheet=sheet;G.__W=W;
  const names=Object.keys(G);
  const f=new Function(...names,src+`
  qt_fetch_=function(u,p){return __fetch(u,p)};qt_fetchAll_=function(rs){return rs.map(function(r){return __fetch(r.url,r)})};
  vd_auth_=function(){return 'x'};tr_aba_=function(){return __sheet};
+ ax_md5_=function(b){return 'md5'+b.nome};
  vd_backup_=function(c,m){__W.backup.push([m,c.desc])};
  ev_registrar_=function(t,c,u,ps,x){__W.eventos.push([t,ps,x])};
  cf_defs_=function(){return {}};cf_opcoesUnidade_=function(){return []};cf_sincronizar_=function(){};
@@ -53,7 +54,7 @@ module.exports=function(o){
  function testeValores(W,c){vd_lerAnexoTrello_=function(){W.ocr();return {orcamento:'CILIA',orcFull:{oficina:[{codigo:'5U0941005',descricao:'FAROL DIREITO',valorOrc:'1.200,00'}],fo:[]}}};return vdf_valoresOrcamento('t',c.shortLink)}
  return {zero,testeValores,`+[...src.matchAll(/^function (\w+)\(/gm)].map(m=>m[1]).filter((v,i,a)=>a.indexOf(v)===i).join(',')+`}`)(...names.map(n=>G[n]));
  W.user=(u)=>{W.me={id:'u_'+u,username:u,fullName:u.toUpperCase()};W.cache={...Object.fromEntries(Object.entries(W.cache).filter(([k])=>!/membros|sg_/.test(k)))};f.zero&&f.zero()};
- W.props.VD_BOARD='oH4TbTqb';W.props.VD_VIRADA_EM_oH4TbTqb='1';
+ W.props.VD_PASTA_TEMP='TMP';W.props.VD_BOARD='oH4TbTqb';W.props.VD_VIRADA_EM_oH4TbTqb='1';
  W.novoCard=(nome,desc,lista,extra)=>{const c={id:nid(),shortLink:'ABCDEF'+(10+W.n),shortUrl:'u',idBoard:'BOARD',name:nome,labels:[{id:'o',name:'ORDEM AUTORIZADA'}],checklists:[],attachments:[],customFieldItems:[],desc:'',idList:'L'+L.indexOf(lista),...extra};W.cards[c.id]=c;W.me={id:'r',username:'robo',fullName:'robo'};f.vd_gravarDesc_(c.id,desc,'t');f.vd_pkSet_(c.id,f.vd_linhasConsultor_(f.vd_dividir_(desc).bloco).map(f.vd_sigItem_));W.comentarios.length=0;return c};
  W.lista=c=>W.lists.find(l=>l.id===c.idList).name;
  return{W,f};
