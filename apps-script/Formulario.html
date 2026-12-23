@@ -1388,12 +1388,12 @@ function enviarRecebimento() {
   $('btnRec').disabled = true; mostrar('enviandoRec', true);
   chamar('vdf_salvarRecebimento', TOKEN, { shortLink: CARD_EDICAO, itens: itens, anexos: REC_ANEXOS, geral: $('recGeral').value.trim(), locais: locais, retiradas: retiradas, devolucoes: devolucoes }).then(function (r) {
     $('btnRec').disabled = false; mostrar('enviandoRec', false);
-    if (!r.ok) return errosComprador(r.faltas);
+    if (!r.ok) return recusaComArquivo(r);
     var extras = [];
     if (r.locais) extras.push(r.locais + ' local(is) de estoque');
     if (r.retiradas) extras.push(r.retiradas + ' retirada(s)');
     if (r.devolucoes) extras.push(r.devolucoes + ' devolução(ões)');
-    sucesso('📦 Registrado no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' peça(s) recebida(s)' + (r.anexos ? ', ' + r.anexos + ' anexo(s)' : '') + (extras.length ? ', ' + extras.join(', ') : '') + '.' + (r.faltam ? '<br>Ainda falta chegar ' + r.faltam + ' item(ns).' : '<br>✅ Todas as peças chegaram.') + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
+    sucesso('📦 Registrado no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' peça(s) recebida(s)' + (r.anexos ? ', ' + r.anexos + ' anexo(s)' : '') + (extras.length ? ', ' + extras.join(', ') : '') + '.' + (r.faltam ? '<br>Ainda falta chegar ' + r.faltam + ' item(ns).' : '<br>✅ Todas as peças chegaram.') + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : '') + txtFalhas(r), r.url, 'Voltar ao card');
   }).catch(function (e) { $('btnRec').disabled = false; mostrar('enviandoRec', false); errosComprador([e.message]); });
 }
 
@@ -1518,6 +1518,11 @@ function coletarCotacoes(parcial) {
 function errosComprador(lista) {
   $('erroComprador').innerHTML = '<b>Falta acertar:</b><ul>' + lista.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>';
   mostrar('erroComprador', true); window.scrollTo(0, 0);
+}
+/** 23/12/2026: só havia arquivo e nenhum entrou. O título diz que foi o envio que falhou, não a pessoa que esqueceu algo. */
+function recusaComArquivo(r) {
+  errosComprador(r.faltas);
+  var tt = (r.falhasAnexo || []).length ? $('erroComprador').querySelector('b') : null; if (tt) tt.textContent = 'O arquivo não foi enviado:';
 }
 function enviarCotacao(parcial) {
   mostrar('erroComprador', false);
@@ -1699,6 +1704,7 @@ function enviarPrev(btn) {
 function semMarcas(nome) { return String(nome || '').replace(/\s*·\s*(?:📍|✋|↩️?)\s*[^·]*/g, '').trim(); }
 function baseFo(nome) { return semMarcas(nome).replace(/\s+[-—]\s+(EM COTA[ÇC][ÃA]O.*|B\.?O\.?\b.*)$/i, ''); }
 function montarFornecimento(c, itens) {
+  var sl = (c && c.shortLink) || ''; if (FORN_DE !== sl) { FORN_ARQS = []; FORN_NOMES = []; FORN_DE = sl; }   // outro card: o arquivo do anterior não vai junto (23/12/2026)
   var box = $('fornItens'); box.innerHTML = '';
   // anexos que já estão no card (PDF/foto): lê sem subir de novo (05/10/2026)
   var fa = $('fornAnexos'), ans = (c && c.anexos) || [];
@@ -1723,7 +1729,7 @@ function montarFornecimento(c, itens) {
     box.appendChild(d);
   });
 }
-var FORN_ARQS = [];
+var FORN_ARQS = [], FORN_NOMES = [], FORN_DE = '';   // arquivos lidos ainda não gravados, os nomes na mesma ordem e o card deles
 function lerFornecimento(inp) {
   var f = inp.files && inp.files[0], av = $('fornLeitura'); if (!f) return;
   mostrarAba('forn');   // o arquivo pode ser escolhido de qualquer aba: o resultado aparece na aba Fornecimento
@@ -1731,7 +1737,7 @@ function lerFornecimento(inp) {
   av.className = 'dica'; av.textContent = '⏳ Lendo "' + f.name + '"… (alguns segundos)';
   lerArquivo(f).then(function (b64) { return chamar('vdf_lerFornecimento', TOKEN, CARD_EDICAO, b64, f.type || 'application/octet-stream', f.name); }).then(function (r) {
     inp.value = '';
-    if (r.fileId) FORN_ARQS.push(r.fileId);
+    if (r.fileId) { FORN_ARQS.push(r.fileId); FORN_NOMES.push(f.name); }
     aplicarLeituraForn(r, av, true);
   }).catch(function (e) { av.className = 'alerta'; av.textContent = e.message; });
 }
@@ -1803,13 +1809,13 @@ function enviarFornecimento() {
   if (faltas.length) return errosComprador(faltas);
   if (!itens.length && !FORN_ARQS.length) return errosComprador(['Nada mudou.']);
   $('btnForn').disabled = true; mostrar('enviandoForn', true);
-  chamar('vdf_atualizarFornecimento', TOKEN, { shortLink: CARD_EDICAO, origem: 'formulário', itens: itens, fileIds: FORN_ARQS }).then(function (r) {
+  chamar('vdf_atualizarFornecimento', TOKEN, { shortLink: CARD_EDICAO, origem: 'formulário', itens: itens, fileIds: FORN_ARQS, nomes: FORN_NOMES }).then(function (r) {
     $('btnForn').disabled = false; mostrar('enviandoForn', false);
-    if (!r.ok) return errosComprador(r.faltas);
-    FORN_ARQS = [];   // só depois de gravar: recusado, o arquivo lido vai no próximo envio (23/12/2026)
+    if (!r.ok) return recusaComArquivo(r);
+    FORN_ARQS = []; FORN_NOMES = [];   // só depois de gravar: recusado, o arquivo lido vai no próximo envio (23/12/2026)
     var av = (r.avisos || []).length ? '<br><small>ℹ️ ' + esc(r.avisos.join(' · ')) + '</small>' : '';
     if (r.nada) return sucesso('Nada para gravar no card <b>' + esc(r.nome) + '</b>.' + av, r.url, 'Voltar ao card');
-    sucesso('🚚 Fornecimento atualizado no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' peça(s).' + av, r.url, 'Voltar ao card');
+    sucesso('🚚 Fornecimento atualizado no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' peça(s).' + txtFalhas(r) + av, r.url, 'Voltar ao card');
   }).catch(function (e) { $('btnForn').disabled = false; mostrar('enviandoForn', false); errosComprador([e.message]); });
 }
 
@@ -8434,6 +8440,7 @@ document.addEventListener('input', function (e) {
     '.v2r .v2r-prox b{display:block;font-size:12px;line-height:16px;text-transform:uppercase;letter-spacing:.04em;color:#0055cc;margin-bottom:2px}',
     '.v2r .v2r-avs{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}',
     '.v2r .v2r-avs li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:8px;background:#fff7d6;color:#533f04;font-size:14px;line-height:20px}',
+    '.v2r .v2r-avs li > span{min-width:0;overflow-wrap:anywhere}#erroComprador li{overflow-wrap:anywhere}',
     '.v2r .v2r-avs li .v2r-i{color:#a54800;width:18px;height:18px;margin-top:1px}',
     '.v2r .v2r-det{margin:14px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:20px;color:#172b4d}',
     '.v2r .v2r-det li{display:flex;gap:8px;align-items:flex-start}',
@@ -8642,6 +8649,9 @@ document.addEventListener('input', function (e) {
     if (/salva$/i.test(titulo)) dets = dets.map(function (d) { return /^\d+ cota[çc](ão|ões|ão\(ões\))\.$/.test(texto(d)) ? d.replace(/\.$/, ' salva(s).') : d; });
     if (/^Nada para gravar/i.test(titulo) && !prox) prox = 'Nenhuma alteração encontrada. O que já estava no card continua salvo.';
     var agora = g('v2agora'); if (!prox && agora) prox = semEmoji(agora.textContent.trim()).replace(/[\u2600-\u27BF]\uFE0F?\s*|\uD83C[\uDC00-\uDFFF]\s*|\uD83D[\uDC00-\uDFFF]\s*/g, '');
+    // 23/12/2026: arquivo que não entrou é o próximo passo de quem enviou ("nada mais a fazer" logo acima do aviso fazia a pessoa ir embora)
+    if (avisos.some(function (a) { return /^Arquivo que não entrou no card/.test(texto(a)); }))
+      prox = 'Abra o card no Trello e anexe o arquivo que não entrou.' + (prox ? ' ' + prox.replace(/\s*(Nada mais a fazer neste card|Você não precisa fazer mais nada)\.?/g, '') : '');
     // botões: os mesmos de antes (abrir no Trello / fazer outro / fechar)
     var lc = g('linkCard'), ln = g('linkNovo');
     var acoes = [];
@@ -9249,7 +9259,7 @@ document.addEventListener('input', function (e) {
         if (!vNf && !(DEV_ARQS[it.dataset.id] || []).length) return;   // não mexeu nesta
         if (!vNf) { nf.classList.add('v2d-erro'); erro = true; }
         if (!vDt) { dt.classList.add('v2d-erro'); erro = true; }
-        itens.push({ id: it.dataset.id, data: vDt, nf: vNf, fileIds: (DEV_ARQS[it.dataset.id] || []).map(function (a) { return a.fileId; }) });
+        itens.push({ id: it.dataset.id, data: vDt, nf: vNf, fileIds: (DEV_ARQS[it.dataset.id] || []).map(function (a) { return a.fileId; }), nomes: (DEV_ARQS[it.dataset.id] || []).map(function (a) { return a.nome; }) });
       });
       if (erro) { try { errosComprador(['Informe o nº da NF e a data da devolução nas peças marcadas.']); } catch (e) {} return; }
       if (!itens.length) { try { errosComprador(['Informe o nº da NF de devolução de pelo menos uma peça.']); } catch (e) {} return; }
@@ -9258,7 +9268,7 @@ document.addEventListener('input', function (e) {
         bt.disabled = false; if (env) env.classList.add('oculto');
         if (!r.ok) return errosComprador(r.faltas);
         sucesso('↩️ NF de devolução registrada no card <b>' + esc2(r.nome) + '</b>: ' + r.n + ' peça(s)' + (r.anexos ? ', ' + r.anexos + ' anexo(s)' : '') + '.'
-          + (r.pendentes > 0 ? '<br>⏳ Ainda falta NF de ' + r.pendentes + ' devolução(ões).' : '') + (r.lista ? '<br>O card está em <b>' + esc2(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
+          + (r.pendentes > 0 ? '<br>⏳ Ainda falta NF de ' + r.pendentes + ' devolução(ões).' : '') + (r.lista ? '<br>O card está em <b>' + esc2(r.lista) + '</b>.' : '') + txtFalhas(r), r.url, 'Voltar ao card');
       }).catch(function (x) { bt.disabled = false; if (env) env.classList.add('oculto'); errosComprador([x.message]); });
     };
   }

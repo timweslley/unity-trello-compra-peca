@@ -258,7 +258,7 @@ function vdf_atualizarFornecimento(token, p) {
   var jaTem = itensFo.map(function (i) { return cp_norm_(i.name); });
   novos = novos.filter(function (x) { var k = cp_norm_(x.codigo) || cp_norm_(x.descricao); return k && !jaTem.some(function (n) { return n.indexOf(k) >= 0; }); });
   if (faltas.length) return { ok: false, faltas: faltas };
-  if (!ops.length && !novos.length && !(p.fileIds || []).length) return { ok: true, nada: true, url: card.shortUrl, nome: card.name, n: 0, avisos: avisos };
+  if (!ops.length && !novos.length && !(p.fileIds || []).some(Boolean)) return { ok: true, nada: true, url: card.shortUrl, nome: card.name, n: 0, avisos: avisos };
 
   ops.forEach(function (o) {
     var mud = o.mud;
@@ -284,11 +284,14 @@ function vdf_atualizarFornecimento(token, p) {
       evs.push({ peca: base, previsao: d, detalhe: 'FO NOVA (portal)' });
     });
   }
-  var anexosCard = (p.fileIds || []).length ? ax_anexos_(card.id, token) : [];
-  (p.fileIds || []).forEach(function (fid) {
+  var anexosCard = (p.fileIds || []).length ? ax_anexos_(card.id, token) : [], falhasAnexo = [], nAnexos = 0;   // 23/12/2026: arquivo que não entrou é avisado
+  (p.fileIds || []).forEach(function (fid, iArq) {
+    if (!fid) return;
+    var entrou = false, f = null;
     try {
-      var f = vdf_arquivoTemp_(fid);
-      var at = vd_api_('/cards/' + card.id + '/attachments', { method: 'post', multipart: { file: f.getBlob(), name: '🚚 FO — ' + f.getName() } }, token);
+      f = vdf_arquivoTemp_(fid);
+      var at = rc_anexar_(card.id, f.getBlob(), '🚚 FO — ' + f.getName(), anexosCard, token);
+      entrou = true; nAnexos++;
       // nome padronizado "🚚 FO · PLACA · Status do Pedido Cilia · dd/MM" (v2, v3… quando entra outro) — 05/10/2026
       if (at && at.id) {
         var nm = f.getName(), doc = /status/i.test(nm) ? 'Status do Pedido Cilia' : /hdi/i.test(nm) ? 'Peças HDI' : /soma/i.test(nm) ? 'Websoma' : '';
@@ -296,17 +299,18 @@ function vdf_atualizarFornecimento(token, p) {
         anexosCard.push({ id: at.id, name: at.name, date: new Date().toISOString() });
       }
       f.setTrashed(true);
-    } catch (e) { console.log('anexo FO: ' + e); }
+    } catch (e) { console.log('anexo FO: ' + e); if (!entrou) falhasAnexo.push(rc_nomeArq_((p.nomes || [])[iArq], f)); }
   });
+  if (falhasAnexo.length && !nAnexos && !ops.length && !novos.length) return { ok: false, falhasAnexo: falhasAnexo, faltas: [rc_nadaEntrou_(falhasAnexo)] };
   pv_dueCard_(card.id, token);
   try { fo_registrarUso_(forns, me.username); } catch (e) {}
-  try { vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '🚚 **FORNECIMENTO** — ' + me.fullName + (rotina ? ' (rotina)' : '') + '\n' + linhas.join('\n') } }, token); } catch (e) {}
+  try { vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '🚚 **FORNECIMENTO** — ' + me.fullName + (rotina ? ' (rotina)' : '') + '\n' + linhas.join('\n') + rc_txtFalhaAnexo_(falhasAnexo) } }, token); } catch (e) {}
   try { ev_registrar_('FORNECIMENTO', card, me.username, evs.map(function (e) { e.fornecedor = e.fornecedor || 'SEGURADORA (FO)'; return e; })); } catch (e) {}
   try { vd_redesenhar_(card.id, token); } catch (e) {}
   var movidoF = '';
   try { movidoF = rc_reavaliarColuna_(card.id, token, me.username); } catch (e) { console.log('fornecimento/coluna: ' + e); }   // FO entregue fecha; FO nova reabre
   try { vd_marcar_(card); } catch (e) {}
-  return { ok: true, url: card.shortUrl, nome: card.name, n: ops.length + novos.length, lista: movidoF || undefined, avisos: avisos };
+  return { ok: true, url: card.shortUrl, nome: card.name, n: ops.length + novos.length, lista: movidoF || undefined, avisos: avisos, falhasAnexo: falhasAnexo };
 }
 
 /** Dia como número aaaammdd (fuso de São Paulo), para saber se uma previsão ficou para antes ou para depois. */

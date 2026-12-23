@@ -422,12 +422,14 @@ function vdf_salvarRecebimento(token, p) {
   rc_guardarLocais_(locaisNovos);
 
   // anexos: nome diz a quais peças se referem
-  var nAnexos = 0, nomesAnexos = [];
+  // 23/12/2026 (revisão, 3º grupo): arquivo que não entrou é avisado na tela e no comentário (antes só ia para o log)
+  var nAnexos = 0, falhasAnexo = [];
   var anexosCard = anexos.length ? ax_anexos_(card.id, token) : [], placaCard = ax_placa_(card);
   var foLista = []; try { foLista = fo_lista_(); } catch (e) {}
   anexos.forEach(function (a) {
+    var entrou = false, f = null;
     try {
-      var f = vdf_arquivoTemp_(a.fileId);
+      f = vdf_arquivoTemp_(a.fileId);
       var refs = (a.ids || []).map(function (id) { return porId[id] ? String(porId[id].nome).split(/\s+-\s+/)[0] : ''; }).filter(String);
       // fornecedor das peças marcadas (sufixo " - FORNECEDOR" do item), para o nome do anexo
       var forns = [];
@@ -452,16 +454,18 @@ function vdf_salvarRecebimento(token, p) {
       var nome = ehNf
         ? (nfR ? ax_nomeNfRotina_(nfR, soFoNf, null, /xml/i.test(f.getMimeType() || '') || /\.xml$/i.test(f.getName()) ? '.xml' : '.pdf') : ax_nome_(AX.NF, placaCard, [forns.join(', ') || refs.slice(0, 2).join(', ')]))
         : ax_nome_(AX.FOTO, placaCard, ['recebimento', forns.join(', ') || refs.slice(0, 2).join(', ')]);
-      var at = vd_api_('/cards/' + card.id + '/attachments', { method: 'post', multipart: { file: f.getBlob(), name: nome } }, token);
+      var at = rc_anexar_(card.id, f.getBlob(), nome, anexosCard, token);
+      entrou = true; nAnexos++;   // daqui em diante o arquivo está no card: erro no nome ou na limpeza não é "não entrou"
       if (at && at.id) { nome = ax_batizar_(card.id, at.id, nome, anexosCard, token, { semVersao: !ehNf, nomeAtual: nome }); anexosCard.push({ id: at.id, name: nome, date: new Date().toISOString() }); }
       // 16/11/2026: a nota fica ligada às peças compradas marcadas em "refere-se a" (rc_nfPecas_)
       if (ehNf && at && at.id && vdf_nfPecaLigada_()) {
         try { var nvL = {}; (a.ids || []).forEach(function (id) { if (porId[id] && /^PAGAS/.test(porId[id].lista || '')) nvL[id] = { a: at.id, n: nfR ? nfR.numero : '', q: me.username }; }); if (Object.keys(nvL).length) rc_nfPecasGravar_(card.id, nvL); } catch (eL) { console.log('nota indicada (recebimento): ' + eL); }
       }
       f.setTrashed(true);
-      nAnexos++; nomesAnexos.push(nome);
-    } catch (e) { console.log('recebimento/anexo: ' + e); }
+    } catch (e) { console.log('recebimento/anexo: ' + e); if (!entrou) falhasAnexo.push(rc_nomeArq_(a.nome, f)); }
   });
+  // só havia arquivo e nenhum entrou: nada a registrar — recusa, e a tela fica como está para enviar de novo
+  if (falhasAnexo.length && !nAnexos && !itens.length && !locais.length && !retiradas.length && !devolucoes.length) return { ok: false, falhasAnexo: falhasAnexo, faltas: [rc_nadaEntrou_(falhasAnexo)] };
 
   var pend = todos.filter(function (i) { return !i.ok; });
   var movido = '';
@@ -476,7 +480,7 @@ function vdf_salvarRecebimento(token, p) {
     var geral = String(p.geral || '').trim();
     var soMarcas = !itens.length && !anexos.length;   // só local/retirada/devolução: título diferente
     var txt = (soMarcas ? '📦 **PEÇAS — local / devolução** — ' : '📦 **RECEBIMENTO** — ') + me.fullName + (movido ? ' → **' + movido + '**' : '') + '\n' + (linhas.length ? linhas.join('\n') : '_(só anexos)_') +
-      (nAnexos ? '\n📎 ' + nAnexos + ' anexo(s)' : '') +
+      (nAnexos ? '\n📎 ' + nAnexos + ' anexo(s)' : '') + rc_txtFalhaAnexo_(falhasAnexo) +
       (geral ? '\n📝 ' + geral : '') +
       (pend.length ? '\n⏳ Falta chegar: ' + pend.map(function (i) { return i.base.split(/\s+-\s+/)[0]; }).join(', ') :
         // 19/10/2026 (revisão): compra devolvida saiu do checklist — "tudo recebido" enganava; a peça precisa de compra nova
@@ -489,7 +493,7 @@ function vdf_salvarRecebimento(token, p) {
   try { if (evsDev.length) ev_registrar_('DEVOLUÇÃO FO', card, me.username, evsDev, { detalhe: evsDev.length + ' peça(s)' }); } catch (e) {}
   try { vd_redesenhar_(card.id, token); } catch (e) {}
   try { vd_marcar_(card); } catch (e) {}
-  return { ok: true, url: card.shortUrl, nome: card.name, n: feitos, anexos: nAnexos, faltam: pend.length, locais: locais.length + locaisNovos.length, retiradas: retiradas.length, devolucoes: devolucoes.length, lista: movido || vdf_nomeLista_(ctx, card.idList) };
+  return { ok: true, url: card.shortUrl, nome: card.name, n: feitos, anexos: nAnexos, falhasAnexo: falhasAnexo, faltam: pend.length, locais: locais.length + locaisNovos.length, retiradas: retiradas.length, devolucoes: devolucoes.length, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
 /**
@@ -1166,7 +1170,29 @@ function rc_devEstoque_(forn) {
 }
 function rc_devolucoesPendentes_(card) { return rc_devolucoes_(card).filter(function (d) { return !d.ok; }); }
 
-/** p = {shortLink, itens:[{id, data:'aaaa-mm-dd', nf, fileIds:[...]}]} — comprador (quem pode receber). */
+/** Arquivo que não entrou no card (recebimento, NF de devolução, fornecimento): nome, trecho do comentário e recusa (23/12/2026). */
+function rc_nomeArq_(nome, f, padrao) {
+  var n = typeof nome === 'string' ? nome : '';
+  if (!n.trim() && f) { try { n = String(f.getName() || ''); } catch (e) {} }
+  return n.replace(/\s+/g, ' ').trim().slice(0, 80) || padrao || 'arquivo';
+}
+/** Anexa e devolve o anexo. Se a resposta do Trello se perdeu, confere no card antes de acusar: o arquivo pode ter entrado, e
+ *  mandar de novo faria dois iguais. Só vale anexo com o nome enviado, que não estava na lista e criado agora. */
+function rc_anexar_(cardId, blob, nome, jaNoCard, token) {
+  var t0 = Date.now();
+  try { return vd_api_('/cards/' + cardId + '/attachments', { method: 'post', multipart: { file: blob, name: nome } }, token); }
+  catch (e) {
+    var achado = ax_anexos_(cardId, token).filter(function (a) {
+      return a.name === nome && new Date(a.date).getTime() >= t0 - 60000 && !(jaNoCard || []).some(function (j) { return j.id === a.id; });
+    })[0];
+    if (!achado) throw e;
+    console.log('anexo entrou apesar do erro: ' + e); return achado;
+  }
+}
+function rc_txtFalhaAnexo_(falhas) { return falhas.length ? '\n⚠️ Arquivo que não entrou no card (falha ao anexar): ' + falhas.join(' · ') : ''; }
+function rc_nadaEntrou_(falhas) { return 'Nada foi gravado: o arquivo não entrou no card (' + falhas.join('; ') + '). Envie de novo; se falhar outra vez, recarregue a página e anexe o arquivo de novo.'; }
+
+/** p = {shortLink, itens:[{id, data:'aaaa-mm-dd', nf, fileIds:[...], nomes:[...]}]} (nomes: na ordem de fileIds, para o aviso) — comprador (quem pode receber). */
 function vdf_salvarDevolucao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -1184,7 +1210,7 @@ function vdf_salvarDevolucao(token, p) {
   });
   if (faltas.length) return { ok: false, faltas: faltas };
   var placa = vd_analisar_(card.desc, card.name).dados.placa || vd_placaDoTexto_(card.name) || '';
-  var linhas = [], nAnexos = 0, evs = [], anexosCard = (card.attachments || []).slice();
+  var linhas = [], nAnexos = 0, falhasAnexo = [], evs = [], anexosCard = (card.attachments || []).slice();
   itens.forEach(function (x) {
     var d = porId[x.id], nf = String(x.nf).trim().replace(/\s+/g, ''), dt = x.data.split('-');
     var ddmm = dt[2] + '/' + dt[1], due = new Date(+dt[0], +dt[1] - 1, +dt[2], 15).toISOString();
@@ -1192,17 +1218,22 @@ function vdf_salvarDevolucao(token, p) {
     var nomeNovo = base + ' · NF ' + nf + ' ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM');
     try { vd_api_('/cards/' + card.id + '/checkItem/' + d.id, { method: 'put', payload: { name: nomeNovo.slice(0, 16000), state: 'complete', due: due } }, token); } catch (e) { console.log('devolução/item: ' + e); }
     var forn = String(d.nome).replace(/^↩️\s*/, '').split(/\s+-\s+/)[1] || '';
-    (x.fileIds || []).forEach(function (fid) {
+    var nItem = 0;
+    var temArq = (x.fileIds || []).some(Boolean);
+    (x.fileIds || []).forEach(function (fid, iArq) {
+      if (!fid) return;
+      var entrou = false, f = null;
       try {
-        var f = vdf_arquivoTemp_(fid);
+        f = vdf_arquivoTemp_(fid);
         var ext = /\.xml$/i.test(f.getName()) ? '.xml' : (/\.pdf$/i.test(f.getName()) || /pdf/i.test(f.getMimeType() || '') ? '.pdf' : '');
         var nome = '↩️ NF DEVOLUÇÃO ' + nf + AX.SEP + placa + AX.SEP + forn.split(/\s*\(/)[0].trim() + AX.SEP + ddmm + ext;
-        var at = vd_api_('/cards/' + card.id + '/attachments', { method: 'post', multipart: { file: f.getBlob(), name: nome } }, token);
+        var at = rc_anexar_(card.id, f.getBlob(), nome, anexosCard, token);
+        entrou = true; nAnexos++; nItem++;
         if (at && at.id) { try { nome = ax_batizar_(card.id, at.id, nome, anexosCard, token, { semVersao: false, nomeAtual: nome }); } catch (e) {} anexosCard.push({ id: at.id, name: nome, date: new Date().toISOString() }); }
-        f.setTrashed(true); nAnexos++;
-      } catch (e) { console.log('devolução/anexo: ' + e); }
+        f.setTrashed(true);
+      } catch (e) { console.log('devolução/anexo: ' + e); if (!entrou) falhasAnexo.push(rc_nomeArq_((x.nomes || [])[iArq], f, 'NF ' + nf)); }
     });
-    linhas.push('↩️ ' + d.peca + ' (' + forn + ') — devolvida em ' + ddmm + ' · NF ' + nf + ((x.fileIds || []).length ? ' anexada' : ' (sem anexo)'));
+    linhas.push('↩️ ' + d.peca + ' (' + forn + ') — devolvida em ' + ddmm + ' · NF ' + nf + (nItem ? ' anexada' : (temArq ? ' (o arquivo não entrou)' : ' (sem anexo)')));
     evs.push({ peca: d.peca, fornecedor: forn, detalhe: 'NF DEVOLUÇÃO ' + nf + ' · devolvida ' + ddmm });
   });
   try { ev_registrar_('DEVOLUÇÃO', card, me.username, evs, { detalhe: 'NF de devolução · ' + itens.length + ' peça(s)' }); } catch (e) {}
@@ -1214,10 +1245,10 @@ function vdf_salvarDevolucao(token, p) {
     movido = lib.movido; if (!movido && vdf_nomeLista_(ctx, c2.idList) === RC.LISTA_FIM) segura = rc_textoSegura_(lib);
   } catch (e) { console.log('devolução/coluna: ' + e); }
   try {
-    vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '↩️ **NF DE DEVOLUÇÃO** — ' + me.fullName + (movido ? ' → **' + movido + '**' : '') + '\n' + linhas.join('\n') + (nAnexos ? '\n📎 ' + nAnexos + ' anexo(s)' : '') + (segura ? '\n⏳ O card fica em **' + RC.LISTA_FIM + '**: ' + segura : '') } }, token);
+    vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '↩️ **NF DE DEVOLUÇÃO** — ' + me.fullName + (movido ? ' → **' + movido + '**' : '') + '\n' + linhas.join('\n') + (nAnexos ? '\n📎 ' + nAnexos + ' anexo(s)' : '') + rc_txtFalhaAnexo_(falhasAnexo) + (segura ? '\n⏳ O card fica em **' + RC.LISTA_FIM + '**: ' + segura : '') } }, token);
   } catch (e) {}
   try { vd_marcar_(card); } catch (e) {}
-  return { ok: true, url: card.shortUrl, nome: card.name, n: itens.length, anexos: nAnexos, pendentes: rc_devolucoesPendentes_(card).length - itens.length, lista: movido || vdf_nomeLista_(ctx, card.idList) };
+  return { ok: true, url: card.shortUrl, nome: card.name, n: itens.length, anexos: nAnexos, falhasAnexo: falhasAnexo, pendentes: rc_devolucoesPendentes_(card).length - itens.length, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
 /** 17/11/2026 (Weslley, RAM9I31 TIGGO 2 · O.S. 1924: "olha esse e ajusta de uma vez"). A devolução foi aberta em 28/10 porque a
