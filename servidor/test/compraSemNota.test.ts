@@ -72,6 +72,22 @@ describe('troca do anexo da mesma nota', () => {
   it('ligação antiga: parcela ou forma de pagamento no fim do item não é fornecedor', () => {
     for (const F of ['FAROL - IMPERIAL - R$ 5,00 - BOLETO', 'FAROL - IMPERIAL - 2X R$ 5,00']) expect(abrir([F], [nf('o', 'NF IMPERIAL - 123 - 20-12.pdf')], L).regua().faltamN).toBe(0);
   });
+  describe('nota nova sem número no nome ("NF ML + resumo")', () => {
+    const ML = nf('ml', 'NF ML + resumo - LOJA X - Farol Direito Gol - 18-12.pdf'), E = { [ID(1)]: { ...L[ID(1)], e: 'LOJA X COMERCIO DE P' } }, FML = '5U0941005 FAROL DIREITO - MERCADO LIVRE - R$ 900,00';
+    const lida = (W: any, numero: string, emitente: string, id = 'ml') => { W.cache['vd_anx_' + id] = JSON.stringify({ nf: { numero, emitente } }); };
+    const com = (numero: string, emitente: string) => { const t = abrir([FML], [ML], E); lida(t.W, numero, emitente); return t.regua().faltamN; };
+    it('mesmo número e emitente na leitura guardada: a ligação acompanha', () => expect(com('123', 'LOJA X COMERCIO DE P')).toBe(0));
+    it('outro número ou outro emitente: não serve', () => { expect(com('124', 'LOJA X COMERCIO DE P')).toBe(1); expect(com('123', 'OUTRA LOJA LTDA')).toBe(1); });
+    it('ainda não lida: o robô lê antes de decidir; leitura que falha segura o card, limite de leituras também', () => {
+      const t = abrir([FML], [{ ...ML, url: 'https://trello.com/1/ml' }], E); t.W.falhaFetch = () => true; expect(t.regua().faltamN).toBe(1); expect(t.f.rc_lerNotasTrocadas_(t.c, 0)).toBe(1); expect(t.f.rc_lerNotasTrocadas_(t.c, Date.now())).toBe(1);
+      lida(t.W, '123', 'LOJA X COMERCIO DE P'); expect(t.f.rc_lerNotasTrocadas_(t.c, 0)).toBe(0); expect(t.regua().faltamN).toBe(0);
+    });
+    it('sem ligação quebrada nada é lido', () => { const t = abrir([FML], [ML], { [ID(1)]: { a: 'ml', n: '' } }); expect(t.f.rc_lerNotasTrocadas_(t.c, 0)).toBe(0); expect(t.W.log.filter((l: string) => /u\/ml|ANEXOS/.test(l))).toEqual([]); });
+    it('indicar a nota guarda o número e o emitente lidos, para a próxima troca', () => {
+      const t = abrir([FML], [ML]); lida(t.W, '0123', 'LOJA X COMERCIO DE P'); t.W.user('timweslley');
+      expect(t.f.vdf_indicarNota('t', { shortLink: t.c.shortLink, idAnexo: 'ml', ids: [ID(1)] }).ok).toBe(true); expect(JSON.parse(t.W.props['RC_NFP_' + t.c.id])[ID(1)]).toMatchObject({ a: 'ml', n: '123', e: 'LOJA X COMERCIO DE P' });
+    });
+  });
   it('sem nota nenhuma no card: volta a faltar', () => expect(abrir([FAROL], [], L).regua().faltamN).toBe(1));
   it('número lido da chave da NF-e no nome do arquivo', () => { const { f } = mk({}); expect(f.rc_nfNumeroDoNome_('41261212345678000199550010000001231000004567.pdf')).toBe('123'); });
   it('cópia repetida apagada pelo robô: a peça passa para a que fica', () => {
