@@ -98,11 +98,16 @@ function cp_posicoes_(pal) { var o = {}; pal.forEach(function (w) { var c = CP_P
 function cp_fortes_(pal) { return pal.filter(function (w) { return w.length >= 3 && !CP_PAL_FRACA.test(w) && !CP_POSICAO[w]; }); }
 /** Quão parecidas são duas descrições de peça (0 = peças diferentes; 1 = mesmas palavras fortes).
  *  Mesma peça-base (1ª palavra forte), nenhum eixo de posição conflitante (D/E, F/T, S/I) e ≥ metade das palavras em comum. */
+// 23/12/2026 (Weslley): farol de milha/neblina/auxiliar não é o farol principal — "FAROL ESQ" x "FAROL DE MILHA ESQ" davam 0,5
+// (1 palavra em comum de 2) e passavam como a mesma peça; idem "MOLDURA DO FAROL" x "MOLDURA DO FAROL DE MILHA".
+var CP_FAROL_AUX = /^(MILHAS?|NEBLINA|NEBL|AUXILIAR|AUX)$/;
+function cp_farolAux_(pal) { return pal.some(function (w) { return CP_FAROL_AUX.test(w); }); }
 function cp_similar_(descA, descB) {
   var pa = cp_palavras_(descA), fa = cp_fortes_(pa), xa = cp_posicoes_(pa);
   var pb = cp_palavras_(descB), fb = cp_fortes_(pb), xb = cp_posicoes_(pb);
   if (!fa.length || !fb.length || fa[0] !== fb[0]) return 0;   // RADIADOR x CONDENSADOR
   if (Object.keys(xa).some(function (e) { return xb[e] && xb[e] !== xa[e]; })) return 0;   // FAROL ESQ x FAROL DIR
+  if (pa.indexOf('FAROL') >= 0 && pb.indexOf('FAROL') >= 0 && cp_farolAux_(pa) !== cp_farolAux_(pb)) return 0;   // FAROL x FAROL DE MILHA
   var comum = fa.filter(function (w) { return fb.indexOf(w) >= 0; }).length;
   var n = comum / (fa.length + fb.length - comum);
   return n >= 0.5 ? n : 0;
