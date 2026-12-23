@@ -1357,7 +1357,7 @@ function vd_orcCompacto_(lista) {
   });
 }
 
-// Validacao.gs:1281
+// Validacao.gs:1282
 function vd_orcExpandir_(lista) {
   return (lista || []).map(function (x) {
     return x[0] === 'P' && x.length === 4
