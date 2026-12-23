@@ -45,6 +45,7 @@ module.exports=function(o){
  qt_fetch_=function(u,p){return __fetch(u,p)};qt_fetchAll_=function(rs){return rs.map(function(r){return __fetch(r.url,r)})};
  vd_auth_=function(){return 'x'};tr_aba_=function(){return __sheet};
  ax_md5_=function(b){return 'md5'+b.nome};
+ var anxReal=vd_anxIndisponivel_;vd_anxIndisponivel_=function(){return __W.anexosOk?false:anxReal()};
  vd_backup_=function(c,m){__W.backup.push([m,c.desc])};
  ev_registrar_=function(t,c,u,ps,x){__W.eventos.push([t,ps,x])};
  cf_defs_=function(){return {}};cf_opcoesUnidade_=function(){return []};cf_sincronizar_=function(){};
