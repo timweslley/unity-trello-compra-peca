@@ -103,8 +103,8 @@ function carregar(token) {
   });
 }
 function carregar2(token, tema) {
-  // &v= muda a cada minuto: o GitHub Pages manda cache de 10 min e o Trello reabria o formulário velho logo depois de publicar (09/10/2026)
-  var url = (cfg.URL_FORM || cfg.URL_APP) + '?pu=1&v=' + Math.floor(Date.now() / 60000) + (tema ? '&tema=trello' : '&tema=padrao') + (SERVIDOR ? '&srv=1' : V2 ? '&v2=1' : '');   // 16/10/2026: v2=1 = visual 2.0 com o Apps Script (virada do principal)
+  // &v= muda a cada abertura (23/12/2026: no mesmo minuto só mudava o que vem depois do # e a página não recarregava): o GitHub Pages manda cache de 10 min e o Trello reabria o formulário velho logo depois de publicar (09/10/2026)
+  var url = (cfg.URL_FORM || cfg.URL_APP) + '?pu=1&v=' + Date.now() + (tema ? '&tema=trello' : '&tema=padrao') + (SERVIDOR ? '&srv=1' : V2 ? '&v2=1' : '');   // 16/10/2026: v2=1 = visual 2.0 com o Apps Script (virada do principal)
   if (MODO === 'novo') url += '&novo=1';
   else if (CARD) url += '&card=' + encodeURIComponent(CARD) + (MODO ? '&modo=' + encodeURIComponent(MODO) : '');
   url += '#token=' + token;
@@ -115,11 +115,21 @@ function carregar2(token, tema) {
   $('frame').src = url;
 }
 
+/* 23/12/2026 (revisão): o acesso venceu com o formulário aberto — manda o acesso novo para ele, que volta com tudo o que estava
+ * digitado. Só recarrega se o formulário não responder. */
+var RELOGIN = false, RESPONDEU = false, BARRA = 'none';
+function devolverAcesso(tk) {
+  RELOGIN = false; RESPONDEU = false;
+  $('frame').contentWindow.postMessage({ vd: 'token', token: tk }, location.origin);
+  return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () {
+    if (!RESPONDEU) return carregar(tk);
+  });
+}
 function entrar() {
   tela('Entrando…', 'Autorize o acesso na janela do Trello que vai abrir.', false);
   api.authorize({ scope: 'read,write', expiration: 'never' })
     .then(function () { return api.getToken(); })
-    .then(carregar)
+    .then(function (tk) { return RELOGIN ? devolverAcesso(tk) : carregar(tk); })
     .catch(function (e) {
       tela('Precisamos do seu login do Trello', 'O formulário cria e altera os cards no seu nome. Clique para autorizar (uma vez só).', true,
         'Não deu certo: ' + ((e && e.message) || e) + '. Se o navegador bloqueou a janela, libere pop-ups para trello.com e tente de novo.');
@@ -141,7 +151,12 @@ window.addEventListener('message', function (ev) {
   if (d.vd === 'concluido') {
     $('concluido').style.display = 'inline';
     t.set('card', 'shared', 'vd_atualizado', Date.now()).catch(function () {});
+  } else if (d.vd === 'tokenOk' && ev.source === $('frame').contentWindow) {
+    RESPONDEU = true;
+    $('tela').style.display = 'none'; $('frame').style.display = 'block';
+    $('barra').style.display = BARRA;
   } else if (d.vd === 'login') {
+    if ($('frame').style.display === 'block') { RELOGIN = true; BARRA = $('barra').style.display; }
     api.clearToken().catch(function () {}).then(function () {
       $('frame').style.display = 'none'; $('barra').style.display = 'none'; $('tela').style.display = 'flex';
       tela('Seu acesso ao Trello expirou', 'Entre de novo para continuar.', true);
