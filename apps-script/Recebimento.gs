@@ -549,7 +549,7 @@ function vdf_salvarRecebimento(token, p) {
       if (at && at.id) { nome = ax_batizar_(card.id, at.id, nome, anexosCard, token, { semVersao: !ehNf, nomeAtual: nome }); anexosCard.push({ id: at.id, name: nome, date: new Date().toISOString() }); }
       // 16/11/2026: a nota fica ligada às peças compradas marcadas em "refere-se a" (rc_nfPecas_)
       if (ehNf && at && at.id && vdf_nfPecaLigada_()) {
-        try { var nvL = {}; (a.ids || []).forEach(function (id) { if (porId[id] && /^PAGAS/.test(porId[id].lista || '')) nvL[id] = { a: at.id, n: nfR ? nfR.numero : '', q: me.username }; }); if (Object.keys(nvL).length) rc_nfPecasGravar_(card.id, nvL); } catch (eL) { console.log('nota indicada (recebimento): ' + eL); }
+        try { var nvL = {}; (a.ids || []).forEach(function (id) { if (porId[id] && /^PAGAS/.test(porId[id].lista || '')) nvL[id] = { a: at.id, n: nfR ? nfR.numero : '', q: me.username, e: rc_nfEmitenteDoNome_(nome) }; }); if (Object.keys(nvL).length) rc_nfPecasGravar_(card.id, nvL); } catch (eL) { console.log('nota indicada (recebimento): ' + eL); }
       }
       f.setTrashed(true);
     } catch (e) { console.log('recebimento/anexo: ' + e); if (!entrou) falhasAnexo.push(rc_nomeArq_(a.nome, f)); }
@@ -800,6 +800,20 @@ function rc_nfPalavras_(s) {
 /** Fornecedor que é o estoque próprio (WEV ESTOQUE / ESTOQUE WEV / ESTOQUE): compra sem nota fiscal. */
 // 19/11/2026 (Weslley, RNG0J11 Doblo · O.S. 2528: "sim, dispensar"): compra lançada só como "WEV" também é do estoque próprio.
 var RC_NF_ESTOQUE = /^(WEV(\s+ESTOQUE)?|ESTOQUE\s+WEV|ESTOQUE)$/;
+/* 23/12/2026 (Weslley, FRT3D94, TBC1J76, TBC6C99): compra SEM NOTA FISCAL. EDSON e EDSON HONDA nunca dão nota: a compra não entra na
+ * régua. Os demais fornecedores só peça por peça, autorizada pela diretoria (vdf_compraSemNota) — fica em RC_NFP_<card> como
+ * { idItem: {s: 1, q: quem, d: 'dd/MM/yyyy HH:mm'} }, no mesmo lugar da nota indicada; indicar uma nota depois desfaz a dispensa. */
+var RC_SEM_NOTA_FORN = /^EDSON(\s+HONDA)?$/;
+/** Parte do nome do item que é só valor/forma de pagamento ("R$ 5,00", "2X R$ 5,00", "BOLETO"): não é fornecedor. Texto já sem acento e em maiúsculas. */
+var RC_SO_VALOR = /^(\d+\s*X\s*)?(R\$\s*)?[\d.,]*(\s*\d+\s*X)?(\s*(PIX|BOLETO|CARTAO|DINHEIRO))?$/;
+/** O fornecedor do item nunca dá nota. Vale para "PEÇA - EDSON - R$ x" e para o item antigo escrito junto ("… usado edson/500,00"). */
+function rc_fornSemNota_(base) {
+  var t = vd_semAcento_(String(base || '').replace(/[–—]/g, ' - ')).toUpperCase().replace(/[()]/g, ' ').replace(/\bEDSON\s*\/\s*HONDA\b/g, 'EDSON HONDA').replace(/\s+/g, ' ').trim();
+  var pt = t.split(/\s+-\s+/).map(function (p) { return p.replace(/\.$/, '').trim(); }).filter(function (p) { return p && !RC_SO_VALOR.test(p); });
+  // fornecedor separado por " - ": é a última parte (ou a primeira, no card antigo "FORN - PEÇA"); "JOSE EDSON" e "IMPERIAL/EDSON" não são ele
+  if (pt.length >= 2) return RC_SEM_NOTA_FORN.test(pt[pt.length - 1]) || (pt.length === 2 && RC_SEM_NOTA_FORN.test(pt[0]));
+  return /[\s\/\-]EDSON(\s+HONDA)?\s*[\/\-]?\s*(R\$\s*)?[\d.,]*(\s*(PIX|BOLETO|CARTAO|DINHEIRO))?$/.test(pt[0] || '');
+}
 /** Anexo que é nota fiscal de compra da oficina (não de fornecimento nem de devolução). */
 function rc_nfDeCompra_(a) {
   var n = String((a && a.name) || '');
@@ -840,7 +854,73 @@ function rc_nfPecasGravar_(cardId, novos) {
     PropertiesService.getScriptProperties().setProperty('RC_NFP_' + cardId, JSON.stringify(o));
   });
 }
-function rc_nfNumeroDoNome_(nome) { var m = String(nome || '').match(/\s-\s0*(\d{1,9})\s-\s\d{2}-\d{2}/); return m ? m[1] : ''; }
+function rc_nfNumeroDoNome_(nome) {
+  var s = String(nome || ''), m = s.match(/\s-\s0*(\d{1,9})\s-\s\d{2}-\d{2}/); if (m) return m[1];
+  var c = s.match(/(?:^|\D)(\d{44})(?:\D|$)/); return c ? String(+c[1].slice(25, 34)) : '';   // arquivo com a chave da NF-e no nome
+}
+/* 23/12/2026 (Weslley): a ligação nota ↔ peça ficava presa ao anexo — trocar o arquivo por outro da MESMA nota (nota crua pela
+ * batizada, cópia repetida apagada) deixava a compra "sem nota" e o card voltava de coluna. O anexo ligado saiu do card e existe
+ * UMA nota de compra com o mesmo número: a ligação vale para ela. Devolve uma cópia das ligações com o anexo certo. */
+function rc_nfPecasCard_(card) {
+  var o = rc_nfPecas_(card.id), out = {}, tem = {}, porNum = {}, base = {};
+  var chE = function (e) { return rc_nfPalavras_(e).sort().join(' ') || String(e || ''); };   // "IMPERIAL" = "IMPERIAL COM DE PECAS LTDA"
+  (card.attachments || []).forEach(function (a) {
+    tem[a.id] = 1; if (!rc_nfDeCompra_(a) || /^\s*NFS-?e\b/i.test(String(a.name || ''))) return;
+    var n = rc_nfNumeroDoNome_(a.name); if (n) (porNum[n] = porNum[n] || []).push({ id: a.id, e: chE(rc_nfEmitenteDoNome_(a.name)) });
+  });
+  (card.checklists || []).forEach(function (k) { (k.checkItems || []).forEach(function (i) { base[i.id] = String(i.name || ''); }); });
+  Object.keys(o).forEach(function (k) {
+    var l = o[k]; if (!l) return; var c = {}; Object.keys(l).forEach(function (x) { c[x] = l[x]; });
+    if (c.a && !tem[c.a] && +c.n) {
+      // só a nota do MESMO emitente (guardado na ligação); ligação antiga, sem emitente: TODAS as palavras do fornecedor da peça.
+      // Mesmo número de emitentes diferentes, ou emitente que não bate: não adivinha, a compra volta a pedir a nota
+      var cand = porNum[String(+c.n)] || [], emit = {}; cand.forEach(function (g) { emit[g.e] = 1; });
+      var pt = vd_semAcento_(String(base[k] || '')).toUpperCase().split(/\s*·\s*/)[0].split(/\s+-\s+/).filter(function (p) { return !RC_SO_VALOR.test(p.trim()); }), ref = pt.length >= 2 ? rc_nfPalavras_(pt[pt.length - 1]) : [];
+      if (cand.length && Object.keys(emit).length === 1 && (c.e ? chE(c.e) === cand[0].e : ref.length && ref.every(function (w) { return cand[0].e.split(' ').indexOf(w) >= 0; }))) c.a = cand[0].id;
+    }
+    out[k] = c;
+  });
+  return out;
+}
+/** Emitente no nome da nota ("NF IMPERIAL - 123 - 20-12.pdf" → "IMPERIAL"); '' quando o nome não segue o padrão. */
+function rc_nfEmitenteDoNome_(nome) {
+  var m = vd_semAcento_(String(nome || '')).toUpperCase().match(/^\s*NF\s+(.+?)\s+-\s+0*\d{1,9}\s+-\s+\d{2}-\d{2}/); return m ? m[1].replace(/\s+/g, ' ').trim() : '';
+}
+/** O anexo "de" foi trocado pelo "para" (mesmo arquivo): as peças ligadas acompanham. */
+function rc_nfTrocarAnexo_(cardId, de, para) {
+  var o = rc_nfPecas_(cardId), nv = {}; Object.keys(o).forEach(function (k) { if (o[k] && o[k].a === de) nv[k] = { a: para, n: o[k].n, q: o[k].q, e: o[k].e || '' }; });
+  if (Object.keys(nv).length) rc_nfPecasGravar_(cardId, nv);
+}
+/**
+ * Compra da oficina autorizada SEM NOTA (só diretoria), ou volta a exigir a nota. p = {shortLink, id: idItemPAGAS, tirar: bool}
+ */
+function vdf_compraSemNota(token, p) {
+  var me = vdf_usuario_(token); p = vdf_entrada_(p);
+  var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels', checklists: 'all', checkItem_fields: 'name,state,due', attachments: 'true', attachment_fields: 'name,isUpload,fileName,url,mimeType,bytes,date' } });
+  if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro.'] };
+  if (!vdf_ehAutorizador_(me)) return { ok: false, faltas: ['Só a diretoria autoriza uma compra sem nota.'] };
+  var it = vdf_itensRecebimento_(card).filter(function (i) { return i.id === String(p.id || '') && /^PAGAS/.test(i.lista); })[0];
+  if (!it) return { ok: false, recarregar: true, faltas: ['Esta compra não está mais no card. Nada foi alterado.'] };
+  var antes = rc_nfPecas_(card.id)[it.id], l = rc_nfPecasCard_(card)[it.id], tirar = !!p.tirar, tem = {}; (card.attachments || []).forEach(function (a) { tem[a.id] = 1; });
+  var mudou = !!(tirar && l && l.a);   // a tela ainda mostrava "sem nota", mas alguém já indicou a nota
+  if (!mudou && (tirar ? !(l && l.s) : !!(l && l.s))) return { ok: true, nada: true };
+  var jaTem = !tirar && l && l.a && tem[l.a];
+  if (!jaTem && !mudou) sg_secao_('RC_NFP_' + card.id, function () {
+    var o = rc_nfPecas_(card.id), x = o[it.id];   // relê aqui dentro: outra pessoa pode ter indicado a nota neste instante
+    if (!tirar && x && x.a && (tem[x.a] || x.a !== (antes || {}).a)) { jaTem = true; return; }
+    if (tirar && !(x && x.s)) { mudou = true; return; }   // alguém indicou a nota agora: não apaga a dela
+    if (tirar) delete o[it.id]; else o[it.id] = { s: 1, q: me.username, d: Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm') };
+    PropertiesService.getScriptProperties().setProperty('RC_NFP_' + card.id, JSON.stringify(o));
+  });
+  if (mudou) return { ok: false, recarregar: true, faltas: ['Outra pessoa acabou de mudar a nota desta compra. Nada foi alterado.'] };
+  if (jaTem) return { ok: false, recarregar: true, faltas: ['Esta compra já tem nota indicada. Nada foi alterado.'] };
+  try {
+    vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: (tirar ? '🧾 **VOLTA A EXIGIR NOTA** — ' : '🧾 **COMPRA AUTORIZADA SEM NOTA** — ') + me.fullName + ' (' + me.username + ')\n- ' + it.base } }, token);
+  } catch (e) { console.log('compra sem nota/comentário: ' + e); }
+  try { ev_registrar_('RECEBIMENTO', card, me.username, [{ peca: String(it.base).split(/\s+-\s+/)[0], detalhe: tirar ? 'volta a exigir nota' : 'compra autorizada sem nota' }], { detalhe: 'compra sem nota' }); } catch (e) {}
+  var movido = ''; try { movido = rc_reavaliarColuna_(card.id, token, me.username, { reavaliar: true }); } catch (e) { console.log('compra sem nota/coluna: ' + e); }
+  return { ok: true, movido: movido };
+}
 /**
  * Indica a quais peças compradas uma nota QUE JÁ ESTÁ NO CARD se refere (sem subir o arquivo de novo).
  * p = {shortLink, idAnexo, ids:[idItemPAGAS...]} — as peças marcadas ficam ligadas à nota; as que estavam ligadas a ela e
@@ -857,11 +937,11 @@ function vdf_indicarNota(token, p) {
   if (!at || at.isUpload === false) return { ok: false, faltas: ['Não achei esta nota no card. Feche e abra o card de novo.'] };
   if (!(rc_nfDeCompra_(at) || rc_nfCandidata_(at))) return { ok: false, faltas: ['Este anexo não é nota fiscal de compra da oficina.'] };
   var pagas = vdf_itensRecebimento_(card).filter(function (i) { return /^PAGAS/.test(i.lista); });
-  var ids = (p.ids || []).map(String), liga = rc_nfPecas_(card.id), nv = {}, entrou = [], saiu = [];
+  var ids = (p.ids || []).map(String), liga = rc_nfPecasCard_(card), nv = {}, entrou = [], saiu = [];
   var numero = rc_nfNumeroDoNome_(at.name);
   pagas.forEach(function (i) {
     var sel = ids.indexOf(i.id) >= 0, ja = liga[i.id] && liga[i.id].a === at.id, nomeP = String(i.base || i.nome).split(/\s+-\s+/)[0];
-    if (sel && !ja) { nv[i.id] = { a: at.id, n: numero, q: me.username }; entrou.push(nomeP); }
+    if (sel && !ja) { nv[i.id] = { a: at.id, n: numero, q: me.username, e: rc_nfEmitenteDoNome_(at.name) }; entrou.push(nomeP + (liga[i.id] && liga[i.id].s ? ' (estava autorizada sem nota)' : '')); }
     else if (!sel && ja) { nv[i.id] = null; saiu.push(nomeP); }
   });
   if (!entrou.length && !saiu.length) return { ok: true, nada: true, n: 0 };
@@ -934,7 +1014,8 @@ function rc_notasOficina_(card) {
     var k = vd_semAcento_(String(a.name || '')).toUpperCase().replace(/\s+/g, ' ').replace(/\s+V\d+$/, '').trim() + '|' + (a.bytes || '');
     if (vistasNf[k]) return false; vistasNf[k] = 1; return true;
   }).map(function (a) { return { id: a.id, nome: a.name, pal: rc_nfPalavras_(a.name), usada: false, servico: /^NFS-?e\b/i.test(String(a.name || '')) }; });
-  var forns = [], porForn = {}, doEstoque = 0, comprasNf = [];
+  var forns = [], porForn = {}, doEstoque = 0, semNotaAut = 0, comprasNf = [], ligaP = {};
+  try { ligaP = rc_nfPecasCard_(card); } catch (e) {}
   // cadastro de fornecedores (nome/apelidos): decide qual parte do item é o fornecedor — padrão novo "CÓDIGO DESC - FORN - R$",
   // card antigo "FORN - DESC - R$valor" (FIAT FIPAL - LANTERNA TRAS LD - R$655; ML - RADAR DIANT USADO - R$925)
   var cad = {}, lista = []; try { lista = fo_lista_(); lista.forEach(function (f) { cad[fo_norm_(f.nome)] = 1; (f.apelidos || []).forEach(function (a) { cad[fo_norm_(a)] = 1; }); }); } catch (e) {}
@@ -967,6 +1048,7 @@ function rc_notasOficina_(card) {
     // 13/11/2026 (Weslley: "WEV ESTOQUE pode dispensar a nota"): peça do estoque próprio não tem nota fiscal de compra —
     // não entra na régua (SWQ0F73, DPJ2D42, RHH0C51, BAI8D21 ficavam presos em ENCERRADO por causa dela)
     if (RC_NF_ESTOQUE.test(forn)) { doEstoque++; return; }
+    if (rc_fornSemNota_(i.base) || (ligaP[i.id] && ligaP[i.id].s)) { semNotaAut++; return; }   // 23/12/2026: compra sem nota
     // 19/11/2026 (AZV7F58 Clio · O.S. 2363: "coloquei todas as notas… mas não saiu do encerrado"): duas compras no mesmo fornecedor,
     // uma digitada "GAUCHO FOZ" e a outra "CAUCHO FOZ" — contavam como dois fornecedores e faltava sempre uma nota.
     // Nome com 8+ letras que difere de outro do card em UMA letra (trocada, a mais ou a menos) é o mesmo fornecedor.
@@ -983,9 +1065,9 @@ function rc_notasOficina_(card) {
   // uma nota indicada para ela (aba 📦 Recebimento → Nota fiscal → "refere-se a"), com o anexo ainda no card. Nada de palavra/contagem.
   try {
     if (vdf_nfPecaLigada_() && comprasNf.length && comprasNf.every(function (c) { return cp_idEpoca_(c.id) * 1000 >= rc_nfPecaDesde_(); })) {
-      var ligaP = rc_nfPecas_(card.id), temAx = {}; (card.attachments || []).forEach(function (a) { temAx[a.id] = 1; });
+      var temAx = {}; (card.attachments || []).forEach(function (a) { temAx[a.id] = 1; });
       var semInd = comprasNf.filter(function (c) { return !(ligaP[c.id] && temAx[ligaP[c.id].a]); });
-      return { porPeca: true, pagas: pagas.length - doEstoque, estoque: doEstoque, fornecedores: forns.length, cobertos: [], faltam: semInd.map(function (c) { return c.forn + ' — ' + c.peca; }), faltamN: semInd.length, notas: notas.length };
+      return { porPeca: true, pagas: pagas.length - doEstoque - semNotaAut, estoque: doEstoque, semNota: semNotaAut, fornecedores: forns.length, cobertos: [], faltam: semInd.map(function (c) { return c.forn + ' — ' + c.peca; }), faltamN: semInd.length, notas: notas.length };
     }
   } catch (e) { console.log('nota indicada por peça: ' + e); }
   var cobertos = [], faltam = [];
@@ -1048,7 +1130,7 @@ function rc_notasOficina_(card) {
   } catch (e) { console.log('régua por peça: ' + e); }
   semNotaPeca.forEach(function (x) { faltamN += x.cods.length; faltam.push(x.forn + ' — peça ' + x.cods.join(', ')); });
   // faltamN = quantas compras ainda estão sem nota; faltam = fornecedores sem nota identificada pelo nome (lista inteira quando sobra alguma)
-  return { semNotaPeca: semNotaPeca, pagas: pagas.length - doEstoque, estoque: doEstoque, fornecedores: forns.length, cobertos: cobertos, faltam: faltam, faltamN: faltamN, notas: notas.length };
+  return { semNotaPeca: semNotaPeca, pagas: pagas.length - doEstoque - semNotaAut, estoque: doEstoque, semNota: semNotaAut, fornecedores: forns.length, cobertos: cobertos, faltam: faltam, faltamN: faltamN, notas: notas.length };
 }
 /**
  * Card em ENCERRADO: libera para ENTREGUES quando tudo foi recebido, não há devolução aguardando NF e toda compra da oficina
@@ -1089,7 +1171,7 @@ function rc_liberarEncerrado_(card, ctx, token, usuario, opt) {
   if (r.pendRec.length || r.devAbertas.length || r.faltamNf.length) return r;
   r.movido = vdf_moverPara_(card, ctx, 'ENTREGUES', token, usuario || 'robô');
   if (r.movido && opt.comentar) {
-    try { vd_comentar_(card, '↪️ Card → **' + r.movido + '** (tudo recebido' + (nf.pagas ? ' · ' + nf.pagas + ' compra(s) da oficina com nota no card' : (nf.estoque ? '' : ' · só fornecimento da seguradora, sem compra da oficina')) + (nf.estoque ? ' · ' + nf.estoque + ' peça(s) do estoque, sem nota' : '') + ').'); } catch (e) {}
+    try { vd_comentar_(card, '↪️ Card → **' + r.movido + '** (tudo recebido' + (nf.pagas ? ' · ' + nf.pagas + ' compra(s) da oficina com nota no card' : (nf.estoque || nf.semNota ? '' : ' · só fornecimento da seguradora, sem compra da oficina')) + (nf.estoque ? ' · ' + nf.estoque + ' peça(s) do estoque, sem nota' : '') + (nf.semNota ? ' · ' + nf.semNota + ' compra(s) sem nota' : '') + ').'); } catch (e) {}
   }
   return r;
 }

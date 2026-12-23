@@ -322,6 +322,7 @@ function ax_removerRepetido_(cardId, a, quem) {
     if (ax_ehNota_(a.name) && !ax_ehNota_(igual.name) && !ax_padronizado_(igual.name)) {
       try { var deN = igual.name; if (ax_renomear_(cardId, igual.id, a.name, null)) { try { ax_madRegistrar_(cardId, igual.id, deN, a.name); } catch (e2) {} igual.name = a.name; } } catch (e1) { console.log('repetido/herdar nome: ' + e1); }
     }
+    try { rc_nfTrocarAnexo_(cardId, a.id, igual.id); } catch (e3) { console.log('repetido/nota indicada: ' + e3); }   // 23/12/2026: a peça ligada à cópia passa para a que fica
     vd_api_('/cards/' + cardId + '/attachments/' + a.id, { method: 'delete' });
     // a série ficou com um só "… v1": volta ao nome sem versão
     var pref = String(igual.name || '').split(AX.SEP).slice(0, 2).join(AX.SEP) + AX.SEP;

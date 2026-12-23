@@ -11244,7 +11244,7 @@ html.v2toque .v2rf-conf { font-size:15px; line-height:21px; } html.v2toque .v2rf
 #v2nfp .chips label { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:3px 10px; border:1px solid #c1c7d0; border-radius:var(--r-sm, 6px); font-size:13px; line-height:18px; cursor:pointer; background:#fff; color:#172b4d; margin:0; }
 #v2nfp .chips label.on { border-color:#0c66e4; background:#e9f2ff; }
 #v2nfp .chips label small { color:#44546f; font-size:12px; }
-#v2nfp .chips input { margin:0; width:16px; height:16px; }
+#v2nfp .chips input { margin:0; width:16px; height:16px; flex:none; } #v2nfp .chips label { min-width:0; max-width:100%; overflow-wrap:anywhere; } #v2nfp .res { overflow-wrap:anywhere; } #v2nfpMsg:focus { outline:2px solid #0c66e4; outline-offset:2px; } #v2nfpSnBal { overflow-wrap:anywhere; } #recJa .item-topo strong { min-width:0; overflow-wrap:anywhere; }
 #v2nfp .chips label:focus-within { outline:2px solid #0c66e4; outline-offset:1px; }
 #v2nfp .acoes { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px; }
 #v2nfp .acoes button { min-height:32px; }
@@ -11252,6 +11252,10 @@ html.v2toque .v2rf-conf { font-size:15px; line-height:21px; } html.v2toque .v2rf
 #v2nfp .acoes .st.ok { color:#1f845a; } #v2nfp .acoes .st.erro { color:#ae2e24; }
 html.v2toque #v2nfp .chips label { min-height:44px; font-size:15px; padding:6px 12px; } html.v2toque #v2nfp .chips input { width:20px; height:20px; }
 html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2toque #v2nfp .res, html.v2toque #v2nfp .nota .n { font-size:15px; line-height:21px; }
+#v2nfp ul.sn { list-style:none; margin:6px 0 0; } #v2nfp ul.sn li { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; padding:5px 0; border-top:1px solid rgba(9,30,66,.14); }
+#v2nfp ul.sn li span { flex:1 1 200px; min-width:0; overflow-wrap:anywhere; } #v2nfp ul.sn li small { display:block; font-size:13px; color:#44546f; }
+#v2nfp ul.sn button { min-height:32px; flex:none; } html.v2toque #v2nfp ul.sn button { min-height:48px; font-size:16px; }
+#v2nfp .res.neutra { background:#f7f8f9; border:1px solid #c1c7d0; color:#172b4d; }
 #recGerais .item.v2nfp-falta { outline:2px solid #c9372c; background:#ffeceb; }
 #recGerais .v2nfp-msg { color:#ae2e24; font-weight:600; font-size:13px; margin-top:6px; }
 </style>
@@ -11273,12 +11277,48 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
   var g = function (id) { return document.getElementById(id); };
   var e2 = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var arq = g('recArqGeral'), sec = arq && arq.closest('section'); if (!sec) return;
-  var box = document.createElement('div'); box.id = 'v2nfp'; box.setAttribute('aria-live', 'polite');
+  var box = document.createElement('div'); box.id = 'v2nfp';   // 23/12/2026: sem aria-live no quadro inteiro (lia tudo de novo); o aviso recebe o foco
+ 
   sec.insertBefore(box, sec.querySelector('.dica') || arq);
   var ESTOQUE = /-\s*(WEV\s+ESTOQUE|ESTOQUE\s+WEV|ESTOQUE)\s*(-|$)/i;
   function pagas() { return ((window.CARD && window.CARD.recebiveis) || []).filter(function (i) { return /^PAGAS/.test(i.lista || '') && !ESTOQUE.test(String(i.base || i.nome || '')); }); }
   function nomeP(i) { return String(i.base || i.nome || '').split(' - ')[0]; }
-  var ULT = '', ULT_CARD = null, ULT_SL = '', MSG = '', FICAR = false;
+  /* 23/12/2026 (Weslley): compra sem nota — EDSON nunca dá nota (c.semNotaForn, do servidor); as outras a diretoria autoriza aqui,
+   * peça por peça (vdf_compraSemNota). Botões: PU_CFG.COMPRA_SEM_NOTA 'teste' | 'todos'; quem já está autorizado aparece sempre. */
+  var cfgSn = window.PU_CFG && PU_CFG.COMPRA_SEM_NOTA, SN = cfgSn === 'todos' || (cfgSn === 'teste' && ehTeste);
+  function resto(i) { return String(i.base || i.nome || '').split(' - ').slice(1).join(' · '); }
+  function linhaSn(p, rot, extra) {
+    var dir = SN && window.CARD && window.CARD.diretoria && rot;
+    return '<li><span>' + e2(nomeP(p)) + (extra || resto(p) ? '<small>' + e2([resto(p), extra].filter(Boolean).join(' · ')) + '</small>' : '') + '</span>'
+      + (dir ? '<button type="button" class="secundario v2nfp-sn" data-id="' + e2(p.id) + '" aria-label="' + e2(rot + ': ' + nomeP(p)) + '">' + rot + '</button>' : '') + '</li>';
+  }
+  function balaoSn(bt) {
+    var c = window.CARD, p = pagas().filter(function (x) { return x.id === bt.dataset.id; })[0]; if (!c || !p || !window.V2_BALAO) return;
+    var tirar = !!(c.nfPecas && c.nfPecas[p.id] && c.nfPecas[p.id].s);
+    // marca feita numa nota e ainda não salva se perderia quando o card recarrega
+    var solta = Array.prototype.filter.call(box.querySelectorAll('.nota .chips input'), function (x) { return x.checked !== x.defaultChecked; })[0];
+    if (solta) { var stS = solta.closest('.nota').querySelector('.st'); stS.className = 'st erro'; stS.textContent = 'Salve ou desfaça esta marcação antes.'; solta.focus({ preventScroll: true }); stS.scrollIntoView({ block: 'center' }); return; }
+    var bal = V2_BALAO.abrir('v2nfpSnBal', bt, '<p class="v2-bt">' + (tirar ? 'Voltar a exigir a nota de <b>' : 'Autorizar <b>') + e2(nomeP(p)) + '</b>' + (tirar ? '?' : ' sem nota?') + '</p>'
+      + '<div class="dica">' + (resto(p) ? e2(resto(p)) + '<br>' : '') + (tirar ? (/ENTREGUES/i.test(String(c.lista || '')) ? 'O robô devolve o card para ENCERRADO em alguns minutos, até a nota ser indicada.' : 'O card só vai para ENTREGUES com a nota desta compra.') : 'O card para de pedir a nota desta compra. Seu nome e a data ficam no card.') + '</div>'
+      + '<div class="bts"><button type="button" class="secundario" id="v2nfpSnNao">Cancelar</button><button type="button" class="principal" id="v2nfpSnSim">' + (tirar ? 'Voltar a exigir' : 'Autorizar sem nota') + '</button></div>', 'v2nfpSnNao');
+    var enviando = false;
+    g('v2nfpSnNao').onclick = function () { V2_BALAO.fechar(bal, true); };
+    g('v2nfpSnSim').onclick = function () {
+      var sim = this; if (enviando) return; enviando = true;   // aria-disabled e não disabled: o foco continua no balão
+      // a trava é deste envio (o balão é reaproveitado); se já abriram outro balão no lugar, este retorno não mexe nele
+      var falhou = function (f) { enviando = false; if (!sim.isConnected) return errosComprador(f); sim.removeAttribute('aria-disabled'); V2_BALAO.falhou(bal, sim, f); };
+      sim.dataset.rot = sim.textContent; sim.setAttribute('aria-disabled', 'true'); sim.textContent = 'Salvando…';
+      window.chamar('vdf_compraSemNota', TOKEN, { shortLink: c.shortLink, id: p.id, tirar: tirar }).then(function (r) {
+        if (!r || (r.ok === false && !r.recarregar)) return falhou((r && r.faltas) || ['Não deu para salvar. Tente de novo.']);
+        if (sim.isConnected) V2_BALAO.fechar(bal, false);
+        MSG_RUIM = r.ok === false;
+        MSG = MSG_RUIM ? r.faltas.join(' ') : (tirar ? 'Voltou a exigir a nota: ' : 'Autorizada sem nota: ') + nomeP(p) + ' ✓' + (r.movido ? ' — o card foi para ' + r.movido + '.' : ''); FICAR = true;
+        try { window.carregarCard(c.shortLink); } catch (x) { FICAR = false; }
+      }).catch(function (x) { falhou(['Não deu para salvar: ' + (x && x.message || x)]); });
+    };
+  }
+  function semNf(c, p) { return (c.semNotaForn || []).indexOf(p.id) >= 0 || !!(c.nfPecas && c.nfPecas[p.id] && c.nfPecas[p.id].s); }
+  var ULT = '', ULT_CARD = null, ULT_SL = '', MSG = '', MSG_RUIM = false, FICAR = false;
   function desenhar(forcar) {
     var c = window.CARD;
     if (!c || !c.nfPecaLigada) { if (box.innerHTML) box.innerHTML = ''; ULT = ''; return; }
@@ -11288,33 +11328,39 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
       var primeira = ULT_SL !== c.shortLink; ULT_CARD = c; ULT_SL = c.shortLink;   // o mesmo card recarregado não é "primeira vez"
       try {
         var liga0 = c.nfPecas || {}, tem0 = {}; (c.notasCard || []).forEach(function (n) { tem0[n.id] = 1; });
-        var falta0 = pagas().some(function (p) { return !(liga0[p.id] && tem0[liga0[p.id].a]); });
-        if (typeof window.mostrarAba === 'function' && g('painelRec') && (FICAR || (primeira && falta0 && /ENCERRADO/i.test(String(c.lista || '')) && !/[?&]aba=/.test(location.search)))) setTimeout(function () { try { window.mostrarAba('rec'); if (FICAR) box.scrollIntoView({ block: 'center' }); } catch (x) {} FICAR = false; }, 60);
+        var falta0 = pagas().some(function (p) { return !semNf(c, p) && !(liga0[p.id] && tem0[liga0[p.id].a]); });
+        if (typeof window.mostrarAba === 'function' && g('painelRec') && (FICAR || (primeira && falta0 && /ENCERRADO/i.test(String(c.lista || '')) && !/[?&]aba=/.test(location.search)))) setTimeout(function () { try { window.mostrarAba('rec'); var av = g('v2nfpMsg'); if (FICAR) { (av || box).scrollIntoView({ block: 'center' }); if (av) av.focus({ preventScroll: true }); } } catch (x) {} FICAR = false; }, 60);
       } catch (x) {}
-      if (primeira) MSG = '';
+      if (primeira) { MSG = ''; MSG_RUIM = false; }
     }
     var liga = c.nfPecas || {}, notas = c.notasCard || [], ps = pagas(), idsNota = {}; notas.forEach(function (n) { idsNota[n.id] = n; });
     var sig = JSON.stringify([c.shortLink, liga, notas.map(function (n) { return n.id; }), ps.map(function (p) { return p.id; })]);
     if (!forcar && sig === ULT) return; ULT = sig;
     if (!ps.length) { box.innerHTML = ''; return; }
-    var sem = ps.filter(function (p) { return !(liga[p.id] && idsNota[liga[p.id].a]); });
+    var disp = ps.filter(function (p) { return semNf(c, p); }), comNf = ps.filter(function (p) { return !semNf(c, p); });
+    var sem = comNf.filter(function (p) { return !(liga[p.id] && idsNota[liga[p.id].a]); });
     var h = sem.length
-      ? '<div class="res falta">🧾 ' + (sem.length === 1 ? 'Falta indicar a nota de 1 compra' : 'Falta indicar a nota de ' + sem.length + ' compras') + ' — o card só vai para ENTREGUES depois disso:<ul>' + sem.map(function (p) { return '<li>' + e2(nomeP(p)) + '</li>'; }).join('') + '</ul></div>'
-      : '<div class="res ok">🧾 Todas as compras deste card têm nota indicada ✓</div>';
-    if (MSG) h = '<div class="res ok" role="status">' + e2(MSG) + '</div>' + h;
-    if (notas.length) h += '<div class="dica" style="margin-bottom:6px">Notas que já estão no card — marque de qual peça cada uma é e clique em <b>Salvar</b>:</div>';
+      ? '<div class="res falta">🧾 ' + (sem.length === 1 ? 'Falta indicar a nota de 1 compra' : 'Falta indicar a nota de ' + sem.length + ' compras') + '' + (/ENTREGUES/i.test(String(c.lista || '')) ? ' — até lá, o robô devolve o card para ENCERRADO:' : ' — o card só vai para ENTREGUES depois disso:') + '<ul class="sn">' + sem.map(function (p) { return linhaSn(p, 'Autorizar sem nota'); }).join('') + '</ul></div>'
+      : '<div class="res ok">🧾 ' + (comNf.length ? (disp.length ? 'As compras que precisam de nota já têm nota indicada ✓' : 'Todas as compras deste card têm nota indicada ✓') : 'Nenhuma compra deste card precisa de nota ✓') + '</div>';
+    if (disp.length) h += '<div class="res neutra">' + (disp.length === 1 ? '1 compra sem nota' : disp.length + ' compras sem nota') + ', dispensada' + (disp.length === 1 ? '' : 's') + ':<ul class="sn">' + disp.map(function (p) {
+      var l = liga[p.id]; return l && l.s ? linhaSn(p, 'Voltar a exigir', 'autorizada por ' + l.q + (l.d ? ' em ' + l.d : '')) : linhaSn(p, '', 'este fornecedor não dá nota');
+    }).join('') + '</ul></div>';
+    if (MSG) h = '<div class="res ' + (MSG_RUIM ? 'falta' : 'ok') + '" id="v2nfpMsg" tabindex="-1">' + e2(MSG) + '</div>' + h;
+    if (!comNf.length && !disp.some(function (p) { return liga[p.id] && liga[p.id].s; })) notas = [];   // só EDSON: não há nota para indicar
+    if (notas.length) h += '<div class="dica" style="margin-bottom:6px">' + (sem.length || !disp.length ? 'Notas que já estão no card — marque de qual peça cada uma é e clique em <b>Salvar</b>:' : 'Se a nota de uma compra chegou depois, marque a peça e clique em <b>Salvar</b>:') + '</div>';
     h += notas.map(function (n, k) {
       return '<div class="nota" data-id="' + e2(n.id) + '" role="group" aria-labelledby="v2nfpN' + k + '"><div class="n" id="v2nfpN' + k + '">📄 ' + e2(n.nome) + '</div><div class="q">É a nota de:</div><div class="chips">'
-        + ps.map(function (p) {
+        + ps.filter(function (p) { return (c.semNotaForn || []).indexOf(p.id) < 0; }).map(function (p) {
           var l = liga[p.id], desta = !!(l && l.a === n.id), outra = l && !desta && idsNota[l.a];
-          return '<label class="' + (desta ? 'on' : '') + '"><input type="checkbox" value="' + e2(p.id) + '"' + (desta ? ' checked' : '') + '> ' + e2(nomeP(p)) + (outra ? ' <small>(já na NF ' + e2(l.n || 'outra') + ')</small>' : '') + '</label>';
+          return '<label class="' + (desta ? 'on' : '') + '"><input type="checkbox" value="' + e2(p.id) + '"' + (desta ? ' checked' : '') + '> ' + e2(nomeP(p)) + (outra ? ' <small>(já na NF ' + e2(l.n || 'outra') + ')</small>' : l && l.s ? ' <small>(autorizada sem nota)</small>' : '') + '</label>';
         }).join('') + '</div><div class="acoes"><button type="button" class="principal v2nfp-salvar">Salvar</button><span class="st" role="status"></span></div></div>';
     }).join('');
-    if (!notas.length) h += '<div class="dica" style="margin-bottom:6px">Este card ainda não tem nota anexada. Anexe a nota abaixo e marque a peça que ela baixa.</div>';
+    if (!notas.length && sem.length) h += '<div class="dica" style="margin-bottom:6px">Este card ainda não tem nota anexada. Anexe a nota abaixo e marque a peça que ela baixa.</div>';
     box.innerHTML = h;
   }
-  box.addEventListener('change', function (e) { var cb = e.target; if (cb && cb.type === 'checkbox') cb.parentNode.classList.toggle('on', cb.checked); });
+  box.addEventListener('change', function (e) { var cb = e.target; if (cb && cb.type === 'checkbox') { cb.parentNode.classList.toggle('on', cb.checked); var stC = cb.closest('.nota') && cb.closest('.nota').querySelector('.st'); if (stC) { stC.className = 'st'; stC.textContent = ''; } } });
   box.addEventListener('click', function (e) {
+    var sn = e.target && e.target.closest && e.target.closest('.v2nfp-sn'); if (sn) return balaoSn(sn);
     var bt = e.target && e.target.closest && e.target.closest('.v2nfp-salvar'); if (!bt || bt.disabled) return;
     var nt = bt.closest('.nota'), st = nt.querySelector('.st'), c = window.CARD; if (!c) return;
     var ids = Array.prototype.slice.call(nt.querySelectorAll('.chips input')).filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
@@ -11331,7 +11377,7 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
       desenhar(true);
       var novo = box.querySelector('.nota[data-id="' + nt.dataset.id + '"] .st'); if (novo) { novo.className = 'st ok'; novo.textContent = msg; }
       // gravou: recarrega o card (coluna do cabeçalho, estado "salvo") e continua na aba Recebimento, com o aviso no alto do quadro
-      if (!r.nada && typeof window.carregarCard === 'function') { MSG = r.movido ? 'Nota indicada ✓ — o card foi para ' + r.movido + '.' : (ids.length ? 'Nota indicada ✓' : 'Indicação retirada.'); FICAR = true; try { window.carregarCard(c.shortLink); } catch (x) { FICAR = false; } }
+      if (!r.nada && typeof window.carregarCard === 'function') { MSG_RUIM = false; MSG = r.movido ? 'Nota indicada ✓ — o card foi para ' + r.movido + '.' : (ids.length ? 'Nota indicada ✓' : 'Indicação retirada.'); FICAR = true; try { window.carregarCard(c.shortLink); } catch (x) { FICAR = false; } }
     }).catch(function (x) { bt.disabled = false; st.className = 'st erro'; st.textContent = 'Não deu para salvar: ' + (x && x.message || x); });
   });
   setInterval(function () { desenhar(false); }, 500);
