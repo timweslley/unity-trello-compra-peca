@@ -12,6 +12,10 @@ da outra, deixar um recado aqui e no commit.
 | Leitura do principal pelo servidor | combinada | `tools/estatico_chamar.js` (cliente) × `servidor/src/index.ts` `/api?quadro=principal` | ver `docs/LEITURA-PELO-SERVIDOR.md` |
 
 ## Em andamento
+- 23/12 — **sessão "principal"** (Weslley: "Pode testar"): formulário, 4º grupo da revisão — chegada, local, retirada, devolução e ✔ da NF de
+  devolução que o Trello recusa agora aparecem na tela e no comentário (antes só no log), e o que não gravou não é dado como feito. Regra em
+  `ESPECIFICACAO-SISTEMA.md`; testes em `servidor/test/revisaoFormulario4.test.ts`. Fica para depois: comentário recusado pelo Trello
+  ainda não avisa na tela; dois colegas devolvendo a mesma peça ao mesmo tempo geram dois registros.
 - 16/10 18h40 — **sessão "servidor"** (Weslley 17h21: "siga com alinhamento celular… usar gpt e gemini"): formulário 2.0 no
   **celular** (só `srv=1`, TESTE) alinhado ao computador — barra de cima numa linha com menu ⋯, avisos e resumo em Detalhes,
   tipo do pedido curto, placa só leitura na edição, leitura de anexo recolhida, abas numa faixa, rodapé numa linha, recebimento

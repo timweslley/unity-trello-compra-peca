@@ -120,6 +120,8 @@ Legenda da coluna "Proposta": **M** manter como está · **S** silenciar · **J*
 | `⏳ O card fica em ENCERRADO: falta anexar a nota fiscal de N compra(s) da oficina (fornecedor sem nota identificada: …) — aba 📦 Recebimento → Nota fiscal` (linha dentro do comentário do recebimento / retirada / NF de devolução) | ação pelo formulário com o card em ENCERRADO e compra sem nota (06/11/2026) | não | **M** (novo) |
 | `↪️ Card → COLUNA (motivo)` | robô reavaliou a coluna (tudo comprado / só FO / sem compra) | não | **F**: só quando NÃO veio de uma ação pelo formulário (o comentário da ação já traz `→ COLUNA`) |
 | `⚠️ Arquivo que não entrou no card (falha ao anexar): …` (linha dentro do comentário do recebimento / NF de devolução / fornecimento) | o Trello ou o Drive recusou o arquivo (23/12) | não | **M** (novo) |
+| `⚠️ Não foi gravado (falha no Trello): chegada de … · local de … · retirada de … · devolução de …` (linha dentro do comentário do recebimento / retirada / NF de devolução) | o Trello recusou essa gravação (23/12) | não | **M** (novo) |
+| `⚠️ Não deu para confirmar (o Trello não respondeu): … Confira no card.` (linha no comentário, ou sozinha em `⚠️ **GRAVAÇÃO NÃO CONFIRMADA** — quem`) | o Trello não respondeu à gravação nem à conferência (23/12) | não | **M** (novo) |
 | `↩️ NF DE DEVOLUÇÃO — Nome` + linhas por peça (NF nº, anexo) | comprador informou a NF de devolução (21/10) | não | **M** (novo) |
 | `↩️ DEVOLUÇÃO CANCELADA — Nome` + peça, "a peça fica com a oficina", motivo | comprador/diretoria cancelou a devolução (17/11, RAM9I31) | não | **M** (novo) |
 | `↩️ DEVOLUÇÃO SEM NOTA — Nome` + peça, "a diretoria dispensou a NF de devolução", motivo | comprador/diretoria fechou a devolução sem NF (19/11, FMR7E11) | não | **M** (novo) |
