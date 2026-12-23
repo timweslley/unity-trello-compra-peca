@@ -93,6 +93,7 @@
   /* avisos */
   .aviso { border-radius:8px; padding:10px 12px 10px 14px; margin-bottom:12px; font-size:14px; border-left:6px solid; box-shadow:var(--sombra); }
   .aviso.erro { background:var(--vermelho2); border-color:var(--vermelho); color:#ae2e24; font-weight:600; }
+  .aviso.feito { background:#dcfff1; border-color:#1f845a; color:#164b35; }
   .aviso.erro b:first-child { text-transform:uppercase; letter-spacing:.3px; }
   .aviso.info { background:#fff; border-color:var(--azul); color:var(--texto); }
   .aviso.ok { background:var(--verde2); border-color:var(--verde); color:#164b35; font-weight:600; }
@@ -628,6 +629,9 @@ function chamar(fn) {
 }
 
 function telaLogin() {
+  ['form', 'comprador'].forEach(function (id) { if ($(id) && !$(id).classList.contains('oculto')) ANTES_LOGIN = id; });
+  if (ANTES_LOGIN && !PU) $('btnLogin').target = '_blank';
+  Array.prototype.forEach.call(document.querySelectorAll('.v2-balao'), function (b) { if (b.style.display !== 'none' && b.classList.contains('v2c-balao')) ANTES_BALAO = b; b.style.display = 'none'; });
   mostrar('telaCarregando', false); mostrar('form', false); mostrar('comprador', false); mostrar('telaSucesso', false); mostrar('telaLogin', true);
   $('btnLogin').href = 'https://trello.com/1/authorize?expiration=never&scope=read,write&response_type=token&callback_method=fragment'
     + '&name=' + encodeURIComponent('Pedido de Peça Unity')
@@ -635,6 +639,27 @@ function telaLogin() {
     + '&return_url=' + encodeURIComponent(CFG.urlApp);
 }
 
+/* 23/12/2026 (revisão): acesso vencido no meio do trabalho. O que estava na tela fica guardado (só escondido): no Trello, a janela
+ * devolve o acesso novo por mensagem; fora dele, o login abre em outra aba e esta volta sozinha. Fica DEPOIS de telaLogin: o gerador da versão estática descarta o que vem antes. */
+var ANTES_LOGIN = '', ANTES_BALAO = null;
+function voltarDoLogin(tk) {
+  if (!tk || !ANTES_LOGIN || TOKEN) return false;
+  TOKEN = tk; guardar('vd_token', tk);
+  var av = $(ANTES_LOGIN === 'form' ? 'erroGeral' : 'erroComprador'), bal = ANTES_BALAO;
+  mostrar('telaLogin', false); mostrar(ANTES_LOGIN, true); ANTES_LOGIN = ''; ANTES_BALAO = null;
+  if ($('acessoOk')) $('acessoOk').remove();
+  mostrar(av, false);
+  av.insertAdjacentHTML('beforebegin', '<div id="acessoOk" class="aviso feito" role="status" tabindex="-1"><b>Acesso renovado.</b> O último envio <b>não foi feito</b>. O que você digitou continua aqui: envie de novo.</div>');
+  // o balão que estava aberto volta com o que foi escrito nele
+  if (bal && document.body.contains(bal) && window.V2_BALAO) V2_BALAO.voltar(bal); else { window.scrollTo(0, 0); $('acessoOk').focus({ preventScroll: true }); }
+  $('btnLogin').removeAttribute('target');
+  return true;
+}
+window.addEventListener('storage', function (e) { if (e.key === 'vd_token' && e.newValue) voltarDoLogin(e.newValue); });
+window.addEventListener('message', function (e) {
+  if (!PU || e.source !== window.parent || e.origin !== location.origin || !e.data || e.data.vd !== 'token') return;
+  if (voltarDoLogin(String(e.data.token || ''))) avisarPai({ vd: 'tokenOk' });
+});
 function iniciar() {
   mostrar('seloTeste', CFG.teste);
   $('linkNovo').href = CFG.urlApp;
@@ -798,9 +823,31 @@ function grupoAntes(box, c, lista, i) {
   box.appendChild(g);
 }
 function semAc(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); }
+/** 23/12/2026 (revisão): o item do PAGAS é desta peça? Mesma regra do servidor (vd_casaPaga_): exata, não por pedaço
+ *  ("FAROL" não casa com "FAROL AUXILIAR"); reconhece também o formato antigo "FORNECEDOR - [CÓDIGO] PEÇA - R$ x". */
+function casaPaga(nome, chave) {
+  var k = semAc(chave).replace(/\s+/g, ' ').trim(), n = semAc(nome).replace(/\s+/g, ' ').trim();
+  if (!k) return false;
+  if (n === k) return true;
+  var seg = n.replace(/\s*·\s*(?:📍|✋|↩).*$/, '').split(/\s+-\s+/).filter(function (x) { return !/^R\$/.test(x); });
+  var rx = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // código: inteiro, em qualquer lugar do nome; "-A" colado é outro código, "-FAROL" é a descrição
+  if (/^\S+$/.test(k) && /\d/.test(k)) return k.length < 4 ? n.indexOf(k + ' ') === 0 || n.indexOf('[' + k + ']') >= 0
+    : seg.some(function (x) { return new RegExp('(^|[\\s(\\[])' + rx + '($|[\\s)\\],;:]|-(?![A-Z0-9]{1,3}(\\s|$)))').test(x); });
+  if (/^PNEU /.test(k)) return seg.some(function (x) { x = x.replace(/^(?=\S*\d)\S{4,}\s+(?=PNEU )/, ''); return x === k || x.indexOf(k + ' ') === 0; });
+  // descrição: no começo ("PEÇA - FORN - R$") ou depois do fornecedor ("FORN - [CÓD] PEÇA - R$", formato antigo)
+  var igual = function (x) { x = x.replace(/^\[[^\]]*\]\s*/, '').replace(/\s*\(X\d+\)$/, ''); return x === k || x.replace(/^(?=\S*\d)\S{4,}\s+/, '') === k || x.replace(/\s+(?:GENUIN[OA]|ORIGINAL|PARALEL[OA]|USAD[OA])$/, '') === k; };
+  return n.indexOf(k + ' - ') === 0 || igual(seg[0]) || (seg.length > 1 && igual(seg.slice(1).join(' - ')));
+}
+
+/* 23/12/2026 (revisão): a pessoa digitou, marcou ou anexou algo nas abas do comprador? A tela não recarrega sozinha por cima. */
+var MEXEU_COMP = false;
+['input', 'change', 'paste'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.isTrusted && e.target && e.target.closest && e.target.closest('#comprador, .v2-balao')) MEXEU_COMP = true; }, true); });
+document.addEventListener('click', function (e) { if (e.isTrusted && e.target && e.target.closest && e.target.closest('#comprador .item button, #comprador .item label')) MEXEU_COMP = true; }, true);
 
 function telaComprador(c) {
   mostrar('telaCarregando', false); mostrar('form', false); mostrar('comprador', true);
+  MEXEU_COMP = false;
   var pecas = pecasOficina(c);
   $('infoComprador').innerHTML = '<b>' + esc(c.nome) + '</b><span class="sep"> — </span>está em <b>' + esc(c.lista) + '</b>. ' + pecas.length + ' peça(s) pela oficina'
     + (c.tipo === 'PARTICULAR' ? ' · pedido <b>particular</b>' : c.tipo === 'RETORNO' ? ' · pedido de <b>retorno (oficina paga)</b>' : ' · pedido de <b>seguradora</b>')
@@ -819,8 +866,16 @@ function telaComprador(c) {
       try { sessionStorage.setItem('vd_valOrc_' + CARD_EDICAO, '1'); } catch (e) {}
       var avV = document.createElement('div'); avV.className = 'dica'; avV.style.marginTop = '6px'; avV.textContent = '📄 Buscando no orçamento anexado o valor pago de cada peça (para comparar com as cotações)…';
       $('infoComprador').appendChild(avV);
+      var avisoValores = function () {
+        avV.setAttribute('role', 'status');
+        avV.innerHTML = '✓ Valores do orçamento registrados. Eles aparecem quando a tela for atualizada — <b>termine e envie o que está fazendo antes</b>. <button type="button" class="secundario mini">Atualizar agora (perde o que não foi enviado)</button>'; avV.querySelector('button').style.minHeight = '44px';
+        avV.querySelector('button').onclick = function () { location.reload(); };
+      };
       chamar('vdf_valoresOrcamento', TOKEN, CARD_EDICAO).then(function (r) {
-        if (r && r.preenchidas) { avV.textContent = '✓ Valores do orçamento registrados — atualizando…'; setTimeout(function () { location.reload(); }, 600); }
+        if (r && r.preenchidas) {
+          if (!MEXEU_COMP && !arquivoSubindo()) { avV.textContent = '✓ Valores do orçamento registrados — atualizando…'; setTimeout(function () { if (!MEXEU_COMP) location.reload(); else avisoValores(); }, 600); }
+          else avisoValores();
+        }
         else avV.textContent = r && r.nada ? '' : '📄 Não achei no orçamento anexado o valor das peças que faltam.';
       }).catch(function () { avV.textContent = ''; });
     }
@@ -1036,7 +1091,7 @@ function montarAutorizacao(c) {
     var obsNova = novaQ0 ? '(indisponível) ' + novaQ0.nova.no + (novaQ0.nova.motivo ? ': ' + novaQ0.nova.motivo : '') : '';
     ((c.cotacoes && c.cotacoes.obs) || []).filter(function (o) { return o.chave === p.chave && o.texto !== obsNova; }).forEach(function (o) { h += '<div class="dica">📝 ' + esc(o.texto) + '</div>'; });
     // peça já comprada (PAGAS — ex.: card antigo migrado com a compra feita) não entra na autorização (09/10/2026, TBU8D71)
-    var jaPg = (c.pagas || []).filter(function (it) { return semAc(it.nome).indexOf(p.chave) >= 0; })[0];
+    var jaPg = (c.pagas || []).filter(function (it) { return casaPaga(it.nome, p.chave); })[0];
     if (jaPg) {
       h += '<div class="comprado">✔ já comprado: ' + esc(jaPg.nome) + (jaPg.due ? ' — previsão ' + esc(jaPg.due) : '') + (jaPg.ok ? ' (recebido)' : '') + '</div>';
       div.innerHTML = h; div.dataset.fora = '1'; box.appendChild(div); return;
@@ -1109,16 +1164,21 @@ function marcasAut() {
 function obsAut() {
   return Array.prototype.map.call($('autItens').children, function (item) { return { chave: item.dataset.chave, texto: ((item.querySelector('.a-obs') || {}).value || '').trim() }; }).filter(function (o) { return o.texto; });
 }
+/* autorizar, devolver e mandar para a diretoria mexem no mesmo card: enquanto um envia, os outros ficam travados (23/12/2026) */
+function travarAut(sim) {
+  Array.prototype.forEach.call(document.querySelectorAll('#btnDev, #btnAut, #btnAutParcial, .v2dir-bt'), function (b) { b.disabled = !!sim; });
+  mostrar('enviandoAut', !!sim);
+}
 function enviarDevolucao() {
   mostrar('erroComprador', false);
   var obs = obsAut(), geral = $('autGeral').value.trim();
   if (!obs.length && !geral) return errosComprador(['Para devolver, escreva o motivo — na observação geral ou em alguma peça. É o que o comprador vai ler.']);
-  $('btnDev').disabled = true; $('btnAut').disabled = true; mostrar('enviandoAut', true);
+  travarAut(true);
   chamar('vdf_devolverCotacao', TOKEN, { shortLink: CARD_EDICAO, obs: obs, geral: geral }).then(function (r) {
-    $('btnDev').disabled = false; $('btnAut').disabled = false; mostrar('enviandoAut', false);
+    travarAut(false);
     if (!r.ok) return errosComprador(r.faltas);
     sucesso('↩️ Cotação devolvida no card <b>' + esc(r.nome) + '</b> com ' + r.n + ' observação(ões).' + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b> e o setor de compras foi avisado.' : ''), r.url, 'Voltar ao card');
-  }).catch(function (x) { $('btnDev').disabled = false; $('btnAut').disabled = false; mostrar('enviandoAut', false); errosComprador([x.message]); });
+  }).catch(function (x) { travarAut(false); errosComprador([x.message]); });
 }
 function escolhasAut() {
   var out = [];
@@ -1145,15 +1205,14 @@ function enviarAutorizacao(parcial) {
   if (!e.length && !marcas.length && parcial) return errosComprador(['Escolha a cotação de pelo menos uma peça para salvar.']);
   var semMotivo = marcas.filter(function (m) { return m.naoComprar && !m.motivo; });
   if (semMotivo.length) return errosComprador(['Não comprar: escreva o motivo (vai para o card).']);
-  var botoes = [$('btnAut'), $('btnAutParcial')];
-  botoes.forEach(function (b) { if (b) b.disabled = true; }); mostrar('enviandoAut', true);
+  travarAut(true);
   chamar('vdf_autorizar', TOKEN, { shortLink: CARD_EDICAO, escolhas: e, marcas: marcas, obs: obsAut(), geral: $('autGeral').value.trim(), parcial: !!parcial }).then(function (r) {
-    botoes.forEach(function (b) { if (b) b.disabled = false; }); mostrar('enviandoAut', false);
+    travarAut(false);
     if (!r.ok) return errosComprador(r.faltas);
     if (r.parcial) return sucesso('💾 Autorização parcial salva no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' peça(s) agora (' + r.jaAut + ' de ' + r.pecas + ' autorizada(s) no card).' + (r.marcas ? '<br>' + r.marcas + ' peça(s) marcada(s) como complemento / não comprar.' : '') + '<br>O card continua em <b>' + esc(r.lista) + '</b>. Quando terminar, clique em <b>Enviar autorização</b>.', r.url, 'Voltar ao card');
     if (!r.n) return sucesso('✏️ Peças marcadas no card <b>' + esc(r.nome) + '</b> (' + r.marcas + ' marcação(ões): complemento / não comprar).' + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
     sucesso('✅ Compra autorizada no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' peça(s), total ' + esc(fmtValor(r.total)) + '.' + (r.marcas ? '<br>' + r.marcas + ' peça(s) marcada(s) como complemento / não comprar.' : '') + (r.semAut ? '<br>' + r.semAut + ' peça(s) sem autorização.' : '') + (r.aguarda && r.aguarda.length ? '<br>⏳ Ainda falta autorizar: ' + esc(r.aguarda.join('; ')) + '.' : '') + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
-  }).catch(function (x) { botoes.forEach(function (b) { if (b) b.disabled = false; }); mostrar('enviandoAut', false); errosComprador([x.message]); });
+  }).catch(function (x) { travarAut(false); errosComprador([x.message]); });
 }
 
 /* ---------- recebimento (qualquer membro do quadro) ---------- */
@@ -1470,11 +1529,11 @@ function enviarCotacao(parcial) {
     botoes.forEach(function (b) { if (b) b.disabled = false; }); mostrar('enviandoCot', false);
     if (!r.ok) return errosComprador(r.faltas);
     var falta = r.faltam && r.faltam.length ? esc(r.faltam.join(', ')) : '';
-    if (r.registro) return sucesso('📝 Cotação registrada no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' cotação(ões) em peça(s) já autorizada(s). A autorização e a coluna (<b>' + esc(r.lista) + '</b>) não mudam.', r.url, 'Lançar mais / comprar');
+    if (r.registro) return sucesso('📝 Cotação registrada no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' cotação(ões) em peça(s) já autorizada(s). A autorização e a coluna (<b>' + esc(r.lista) + '</b>) não mudam.' + txtFalhas(r), r.url, 'Lançar mais / comprar');
     if (r.parcial) return sucesso('💾 Cotação parcial salva no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' cotação(ões)' + (r.obs ? ', ' + r.obs + ' observação(ões)' : '') + '.'
       + (falta ? '<br>⏳ Ainda falta cotar ou justificar: ' + falta + '.' : '<br>✅ Todas as peças já têm cotação ou motivo — quando quiser, abra de novo e clique em <b>Enviar cotação</b>.')
-      + '<br>O card fica em <b>EM COTAÇÃO</b> até você enviar.', r.url, 'Continuar cotando');
-    sucesso('✅ Cotação lançada no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' cotação(ões)' + (r.obs ? ', ' + r.obs + ' observação(ões)' : '') + '.' + (falta ? '<br>⏳ <b>Cotação parcial</b> — falta cotar ou justificar: ' + falta + '. O card fica em EM COTAÇÃO.' : '') + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Lançar mais / comprar');
+      + '<br>O card fica em <b>EM COTAÇÃO</b> até você enviar.' + txtFalhas(r), r.url, 'Continuar cotando');
+    sucesso('✅ Cotação lançada no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' cotação(ões)' + (r.obs ? ', ' + r.obs + ' observação(ões)' : '') + '.' + (falta ? '<br>⏳ <b>Cotação parcial</b> — falta cotar ou justificar: ' + falta + '. O card fica em EM COTAÇÃO.' : '') + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : '') + txtFalhas(r), r.url, 'Lançar mais / comprar');
   }).catch(function (e) { botoes.forEach(function (b) { if (b) b.disabled = false; }); mostrar('enviandoCot', false); errosComprador([e.message]); });
 }
 
@@ -1524,14 +1583,14 @@ function montarCompra(c) {
   lista.forEach(function (p, i) {
     grupoAntes(box, c, lista, i);
     var div = document.createElement('div'); div.className = 'item'; div.dataset.chave = p.chave;
-    var ja = pagas.filter(function (it) { return semAc(it.nome).indexOf(p.chave) >= 0; })[0];
+    var ja = pagas.filter(function (it) { return casaPaga(it.nome, p.chave); })[0];
     var minhas = lidas.filter(function (q) { return q.chave === p.chave; });
     var h = '<div class="item-topo"><strong>' + (p._n || i + 1) + '. ' + esc(p.nome) + tagPart(p) + '</strong></div>';
     h += obsPedido(p);
     ((c.cotacoes && c.cotacoes.obs) || []).filter(function (o) { return o.chave === p.chave; }).forEach(function (o) { h += '<div class="dica">📝 ' + esc(o.texto) + '</div>'; });
     if (ja) {
       h += '<div class="comprado">✔ já comprado: ' + esc(ja.nome) + (ja.due ? ' — previsão ' + esc(ja.due) : '') + (ja.ok ? ' (recebido)' : '') + '</div>';
-      var rv = (c.recebiveis || []).filter(function (r) { return /^PAGAS/.test(r.lista) && semAc(r.nome).indexOf(p.chave) >= 0; })[0];
+      var rv = (c.recebiveis || []).filter(function (r) { return /^PAGAS/.test(r.lista) && casaPaga(r.nome, p.chave); })[0];
       if (rv && !rv.ok) h += botaoPrev('PAGAS', rv.id, rv.dueIso, 'data') + botaoCancelar(rv.id);
       h += complBloco(p, c);
     }
@@ -1572,7 +1631,9 @@ function montarCompra(c) {
     box.appendChild(div);
     var selI = div.querySelector('.k-sel'); if (selI && selI.value) avisoForaAut(selI);   // cotação pré-marcada sem prazo: campo de prazo já visível (10/10/2026)
   });
-  totalCompra(); dicasColar();
+  totalCompra(); dicasColar(); avisoCompra(c);
+}
+function avisoCompra(c) {
   var semNenhuma = !(c.autorizadas || []).length;
   var semOrdem = c.ordemAut === false;
   $('compraAviso').innerHTML = (semOrdem ? '🏷️ <b>FALTA A ETIQUETA ORDEM AUTORIZADA</b> — a compra só é liberada com a ordem de serviço autorizada.<br>'
@@ -1743,9 +1804,9 @@ function enviarFornecimento() {
   if (!itens.length && !FORN_ARQS.length) return errosComprador(['Nada mudou.']);
   $('btnForn').disabled = true; mostrar('enviandoForn', true);
   chamar('vdf_atualizarFornecimento', TOKEN, { shortLink: CARD_EDICAO, origem: 'formulário', itens: itens, fileIds: FORN_ARQS }).then(function (r) {
-    FORN_ARQS = [];
     $('btnForn').disabled = false; mostrar('enviandoForn', false);
     if (!r.ok) return errosComprador(r.faltas);
+    FORN_ARQS = [];   // só depois de gravar: recusado, o arquivo lido vai no próximo envio (23/12/2026)
     var av = (r.avisos || []).length ? '<br><small>ℹ️ ' + esc(r.avisos.join(' · ')) + '</small>' : '';
     if (r.nada) return sucesso('Nada para gravar no card <b>' + esc(r.nome) + '</b>.' + av, r.url, 'Voltar ao card');
     sucesso('🚚 Fornecimento atualizado no card <b>' + esc(r.nome) + '</b>: ' + r.n + ' peça(s).' + av, r.url, 'Voltar ao card');
@@ -1782,6 +1843,28 @@ function enviarIndisponivel() {
     sucesso('⚠️ Cotação indisponível registrada no card <b>' + esc(r.nome) + '</b> (' + r.n + ' peça(s)).' + (r.nova ? '<br>A cotação nova foi para <b>autorização</b>.' : '<br>Sem cotação nova: o card voltou para cotação.') + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
   }).catch(function (e) { mostrar('enviandoCompra', false); errosComprador([e.message]); });
 }
+/* 23/12/2026 (revisão): peça que o servidor acabou de gravar como comprada (ou que outra pessoa já comprou) sai deste envio —
+ * o próximo clique manda só o que falta. */
+function marcarCompradas(chaves, txt) {
+  Array.prototype.forEach.call($('compraItens').children, function (item) {
+    if ((chaves || []).indexOf(item.dataset.chave) < 0) return;
+    var sel = item.querySelector('.k-sel'); if (!sel) return;
+    sel.value = ''; sel.disabled = true; mostrar(sel, false);
+    Array.prototype.forEach.call(item.querySelectorAll('.k-aviso, .k-just, .k-dias'), function (x) { mostrar(x, false); });
+    if (!item.querySelector('.k-agora')) sel.insertAdjacentHTML('beforebegin', '<div class="comprado k-agora">✔ já comprado: ' + esc(txt) + '</div>');
+  });
+  totalCompra();
+}
+function compraRecusada(r) {
+  if ((r.jaCompradas || []).length) {
+    marcarCompradas(r.jaCompradas, 'abra o card de novo para ver a compra');
+    var uma = r.jaCompradas.length === 1;
+    errosComprador((r.faltas || []).slice(0, r.jaCompradas.length).concat(['Já tirei ' + (uma ? 'essa peça' : 'essas peças') + ' deste envio: confira o resto e envie de novo. Para trocar o fornecedor, cancele a compra antes.']));
+    var tt = $('erroComprador').querySelector('b'); if (tt) tt.textContent = 'Compra não registrada: nada foi gravado agora';
+    return;
+  }
+  errosComprador(r.faltas);
+}
 function enviarCompraIndisp() {
   mostrar('erroComprador', false);
   var faltas = [], itens = itensIndisponivel(faltas), compras = [];
@@ -1801,27 +1884,31 @@ function enviarCompraIndisp() {
   if (faltas.length) return errosComprador(faltas);
   var botoes = [$('btnCompra'), $('btnCompraParcial')], fim = function () { botoes.forEach(function (b) { if (b) b.disabled = false; }); mostrar('enviandoCompra', false); };
   botoes.forEach(function (b) { if (b) b.disabled = true; }); mostrar('enviandoCompra', true);
-  var comprou = null;
+  var comprou = null, jaFoi = function () { return 'A compra das outras peças foi registrada (' + comprou.pagas + ' item(ns)). A cotação indisponível NÃO foi: envie de novo — só ela vai.'; };
   (compras.length ? chamar('vdf_salvarCompra', TOKEN, { shortLink: CARD_EDICAO, compras: compras, parcial: true, anexosExtra: [], complementos: [] }) : Promise.resolve(null)).then(function (rc) {
-    if (rc && !rc.ok) { fim(); errosComprador(rc.faltas); return null; }
-    comprou = rc; if (rc) COMPRA_ANEXOS = {};
+    if (rc && !rc.ok) { fim(); compraRecusada(rc); return null; }
+    comprou = rc; if (rc) { COMPRA_ANEXOS = {}; marcarCompradas(compras.map(function (c) { return c.chave; }).filter(function (k) { return (rc.naoEntrou || []).indexOf(k) < 0; }), 'registrado agora'); }
     return chamar('vdf_cotacaoIndisponivel', TOKEN, { shortLink: CARD_EDICAO, itens: itens });
   }).then(function (r) {
     if (!r) return;
     fim();
-    if (!r.ok) return errosComprador((comprou ? ['A compra das outras peças foi registrada (' + comprou.pagas + ' item(ns)), mas a cotação indisponível não:'] : []).concat(r.faltas));
-    sucesso((comprou ? '✅ Compra registrada: ' + comprou.pagas + ' item(ns) no checklist PAGAS.<br>' : '')
+    if (!r.ok) return errosComprador((comprou ? [jaFoi()] : []).concat(r.faltas));
+    sucesso((comprou ? '✅ Compra registrada: ' + comprou.pagas + ' item(ns) no checklist PAGAS.' + txtFalhas(comprou) + '<br>' : '')
       + '⚠️ Cotação indisponível registrada (' + r.n + ' peça(s)) no card <b>' + esc(r.nome) + '</b>.'
       + (r.nova && !r.semNova ? '<br>A cotação nova foi para <b>autorização</b> — depois de autorizada, a peça aparece de novo aqui para comprar.' : r.nova ? '<br>Falta cotar ' + (r.semNova === 1 ? 'a peça sem cotação nova' : r.semNova + ' peças sem cotação nova') + ': o card voltou para cotação. A cotação nova fica guardada e vai para a autorização junto.' : '<br>Sem cotação nova: a peça voltou para cotação.')
       + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
-  }).catch(function (e) { fim(); errosComprador([e.message]); });
+  }).catch(function (e) { fim(); errosComprador((comprou ? [jaFoi()] : []).concat([e.message])); });
 }
 function marcarOrdemAut() {
   mostrar('erroComprador', false);
   var b = $('btnOrdemAut'); b.disabled = true;
   chamar('vdf_marcarOrdemAutorizada', TOKEN, { shortLink: CARD_EDICAO }).then(function (r) {
     if (!r.ok) { b.disabled = false; return errosComprador(r.faltas); }
-    return chamar('vdf_carregarCard', TOKEN, CARD_EDICAO).then(function (c) { CARD = c; telaComprador(c); mostrarAba('compra'); });
+    // 23/12/2026 (revisão): antes a tela inteira era refeita e o digitado (compra, cotação, anexos, observações) sumia
+    CARD.ordemAut = true; avisoCompra(CARD);
+    if ($('ordemAutOk')) $('ordemAutOk').remove();
+    $('compraAviso').insertAdjacentHTML('beforebegin', '<div id="ordemAutOk" class="aviso feito" tabindex="-1" role="status">✅ <b>Etiqueta ORDEM AUTORIZADA marcada.</b> Já pode registrar a compra.</div>');
+    $('ordemAutOk').focus({ preventScroll: true });
   }).catch(function (e) { b.disabled = false; errosComprador([e.message]); });
 }
 function avisarSolicitante() {
@@ -1891,10 +1978,11 @@ function enviarCompra(parcial) {
   botoes.forEach(function (b) { if (b) b.disabled = true; }); mostrar('enviandoCompra', true);
   chamar('vdf_salvarCompra', TOKEN, { shortLink: CARD_EDICAO, compras: compras, parcial: !!parcial, anexosExtra: anexosExtra, complementos: complementos }).then(function (r) {
     botoes.forEach(function (b) { if (b) b.disabled = false; }); mostrar('enviandoCompra', false);
-    if (!r.ok) return errosComprador(r.faltas);
+    if (!r.ok) return compraRecusada(r);
     COMPRA_ANEXOS = {};
-    if (!r.pagas && r.parcial && !(r.anexos && r.anexos.length) && complementos.length) return sucesso('📝 Situação do complementar registrada no card <b>' + esc(r.nome) + '</b> (' + complementos.length + ' peça(s)).<br>O card continua em <b>' + esc(r.lista) + '</b>.', r.url, 'Voltar ao card');
-    var txtAx = (r.anexos && r.anexos.length ? '<br>📎 Anexado no card: ' + esc(r.anexos.join(' · ')) : '') + (r.repetidos && r.repetidos.length ? '<br>🗑️ Não anexado (já estava no card): ' + esc(r.repetidos.join(' · ')) : '');
+    if (!r.pagas && r.parcial && !(r.anexos && r.anexos.length) && complementos.length) return sucesso('📝 Situação do complementar registrada no card <b>' + esc(r.nome) + '</b> (' + complementos.length + ' peça(s)).<br>O card continua em <b>' + esc(r.lista) + '</b>.' + txtFalhas(r), r.url, 'Voltar ao card');
+    var txtAx = (r.anexos && r.anexos.length ? '<br>📎 Anexado no card: ' + esc(r.anexos.join(' · ')) : '') + (r.repetidos && r.repetidos.length ? '<br>🗑️ Não anexado (já estava no card): ' + esc(r.repetidos.join(' · ')) : '') + txtFalhas(r);
+    if (!r.pagas && r.parcial && !compras.length && ((r.anexos && r.anexos.length) || (r.falhasAnexo || []).length) && !(r.anexos && r.anexos.length)) return sucesso('⚠️ Nada foi gravado no card <b>' + esc(r.nome) + '</b>.' + txtAx, r.url, 'Voltar ao card');
     if (!r.pagas && r.parcial && r.anexos && r.anexos.length) return sucesso('📎 Arquivo(s) da negociação anexado(s) no card <b>' + esc(r.nome) + '</b>.' + txtAx + '<br>Nenhuma compra registrada ainda — o card continua em <b>' + esc(r.lista) + '</b>.', r.url, 'Voltar ao card');
     if (r.parcial) return sucesso('💾 Compra parcial salva no card <b>' + esc(r.nome) + '</b>: ' + r.pagas + ' item(ns) no checklist PAGAS.' + (r.pendentes ? '<br>' + r.pendentes + ' peça(s) ainda sem compra.' : '<br>Todas as peças compradas — clique em <b>Enviar compra</b> para o card seguir.') + (r.foraAut && r.foraAut.length ? '<br>⚠️ Fora da autorização (avisado no card): ' + esc(r.foraAut.join('; ')) + '.' : '') + txtAx + '<br>O card continua em <b>' + esc(r.lista) + '</b>.', r.url, 'Voltar ao card');
     sucesso('✅ Compra registrada no card <b>' + esc(r.nome) + '</b>: ' + r.pagas + ' item(ns) no checklist PAGAS.' + (r.pendentes ? '<br>' + r.pendentes + ' peça(s) ainda sem compra.' : '<br>Todas as peças da oficina compradas.') + (r.foraAut && r.foraAut.length ? '<br>⚠️ Fora da autorização (avisado no card): ' + esc(r.foraAut.join('; ')) + '.' : '') + txtAx + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
@@ -1959,7 +2047,9 @@ function aoMudarPlaca() {
   if (!p) { $('dicaPlaca').textContent = ''; return; }
   if (!placaOk(p)) { $('dicaPlaca').textContent = 'Placa fora do padrão (ABC1234 ou ABC1D23).'; $('dicaPlaca').className = 'dica ruim'; return; }
   $('dicaPlaca').textContent = 'Procurando cards desta placa…'; $('dicaPlaca').className = 'dica';
+  var mudou = function () { return normPlaca($('placa').value) !== p; };   // resposta de uma placa que já foi trocada não vale (23/12/2026)
   chamar('vdf_buscarPlaca', TOKEN, p).then(function (lista) {
+    if (mudou()) return;
     lista = lista.filter(function (c) { return c.shortLink !== CARD_EDICAO; });
     // 20/10/2026 (GHG2A24): card arquivado da placa só serve para abrir RETORNO (copiar o carro), nunca para atualizar
     var arq = lista.filter(function (c) { return c.arquivado; }); lista = lista.filter(function (c) { return !c.arquivado; });
@@ -1970,7 +2060,7 @@ function aoMudarPlaca() {
       h += '<button type="button" class="secundario" onclick="copiarCarro(\'' + esc(c.shortLink) + '\')">🔁 Card novo de retorno com os dados do card arquivado: <b>' + esc(c.nome) + '</b></button>';
     });
     lista.forEach(function (c) {
-      h += '<button type="button" class="secundario" onclick="carregarCard(\'' + esc(c.shortLink) + '\')">Atualizar: <b>' + esc(c.nome) + '</b> — ' + esc(c.lista) + '</button>';
+      h += '<button type="button" class="secundario" onclick="abrirOutroCard(\'' + esc(c.shortLink) + '\', this)">Atualizar: <b>' + esc(c.nome) + '</b> — ' + esc(c.lista) + '</button>';
     });
     // 09/10/2026, Weslley: ordem de retorno interno — card novo já com os dados do carro do card que está rodando
     lista.forEach(function (c) {
@@ -1978,7 +2068,7 @@ function aoMudarPlaca() {
     });
     h += '<button type="button" class="secundario" onclick="$(\'cardsPlaca\').innerHTML=\'\'">Não, criar um card novo em branco</button></div></div>';
     $('cardsPlaca').innerHTML = h;
-  }).catch(function () { $('dicaPlaca').textContent = ''; });
+  }).catch(function () { if (!mudou()) $('dicaPlaca').textContent = ''; });
 }
 
 /** Retorno interno: copia carro, cor, modelo, ano, motor, chassi, seguradora, sinistro e unidade do card que já roda;
@@ -2044,7 +2134,7 @@ function buscarPorChassi() {
     lista = lista.filter(function (c) { return c.porChassi; });
     if (!lista.length) return;
     var h = '<div class="aviso info">⚠️ Já existe card aberto com este <b>chassi</b> (placa diferente — pode ser placa antiga × Mercosul ou placa digitada errada). Quer atualizar um deles?<div class="escolha">';
-    lista.forEach(function (c) { h += '<button type="button" class="secundario" onclick="carregarCard(\'' + esc(c.shortLink) + '\')">Atualizar: <b>' + esc(c.nome) + '</b> — ' + esc(c.lista) + '</button>'; });
+    lista.forEach(function (c) { h += '<button type="button" class="secundario" onclick="abrirOutroCard(\'' + esc(c.shortLink) + '\', this)">Atualizar: <b>' + esc(c.nome) + '</b> — ' + esc(c.lista) + '</button>'; });
     h += '<button type="button" class="secundario" onclick="$(\'cardsPlaca\').innerHTML=\'\'">Não, criar um card novo</button></div></div>';
     $('cardsPlaca').innerHTML = h;
   }).catch(function () {});
@@ -2062,10 +2152,21 @@ function conferirChassi() {
 /* ---------- documento ---------- */
 
 var ANEXOS = [];   // {nome, fileId, capa}
+var GER_PEDIDO = 0;   // 23/12/2026 (QA): muda ao começar pedido novo ou abrir outro card — arquivo que ainda subia era do pedido anterior
 function listarAnexos() {
   $('listaAnexos').innerHTML = ANEXOS.length ? '📎 Vai para o card: ' + ANEXOS.map(function (a) { return esc(a.nome) + (a.capa ? ' <b>(capa)</b>' : a.tipo === 'forn' ? ' <b>(Status do Pedido)</b>' : a.tipo === 'outro' ? ' <b>(anexo)</b>' : ''); }).join(' · ') : '';
 }
+/* 23/12/2026 (revisão): enviar com o arquivo ainda subindo gravava sem ele, sem aviso. Aqui a tela sabe o que está subindo;
+ * a trava fica no fim do arquivo (camada "arquivo subindo"), antes de qualquer gravação. */
+var SUBINDO = [];   // [{nome, t0, liberado}]
+function subindoEntra(nome) { var x = { nome: nome || 'arquivo', t0: Date.now(), liberado: false }; SUBINDO.push(x); return function () { setTimeout(function () { SUBINDO = SUBINDO.filter(function (y) { return y !== x; }); }, 0); }; }
+function arquivoSubindo() { return SUBINDO.filter(function (x) { return !x.liberado; })[0] || null; }
 function lerArquivo(f) {
+  var sai = subindoEntra(f && f.name), pr = lerArquivoB64(f);
+  pr.then(sai, sai);
+  return pr;
+}
+function lerArquivoB64(f) {
   return new Promise(function (ok, falha) {
     var fr = new FileReader();
     fr.onload = function () { ok(String(fr.result).split(',')[1]); };
@@ -2219,11 +2320,37 @@ function itemVazio(el) {
 function importarOrcamento(o) {
   ORC = { origem: o.origem, fo: o.fo || [] };
   Array.prototype.slice.call($('itens').children).forEach(function (el) { if (itemVazio(el)) el.remove(); });
-  (o.oficina || []).forEach(function (p) { novoItem(p.pneu ? 'pneu' : 'peca', p); });
+  // 23/12/2026 (revisão): peça que já está na tela (digitada antes, ou do rascunho) não entra de novo — só completa o que falta nela
+  var naTela = Array.prototype.slice.call(caixaDe(pedidoPart()).children), jaTinha = 0, qtdMud = [];
+  var campo = function (el, c) { return el.querySelector(c) || { value: '' }; };
+  (o.oficina || []).forEach(function (p) {
+    var i = -1;
+    naTela.forEach(function (el, j) {
+      if (i >= 0 || !el || (el.dataset.tipo === 'pneu') !== !!p.pneu) return;
+      if (p.pneu) { if (normCod(p.medida) && normCod(campo(el, '.f-medida').value) === normCod(p.medida)) i = j; return; }
+      var ca = normCod(campo(el, '.f-codigo').value), cb = normCod(p.codigo), da = normCod(semAc(campo(el, '.f-desc').value)), db = normCod(semAc(p.descricao));
+      if (ca && cb ? ca === cb : (da && da === db)) i = j;
+    });
+    if (i < 0) return novoItem(p.pneu ? 'pneu' : 'peca', p);
+    var el = naTela[i]; naTela[i] = null; jaTinha++;
+    if (!p.pneu && !campo(el, '.f-codigo').value.trim() && p.codigo) campo(el, '.f-codigo').value = p.codigo;
+    var qi = el.querySelector('.f-qtd'), qa = qi ? +qi.value || 1 : 1, qo = +p.qtd || 1;
+    if (qi && qa !== qo) { qi.value = qo; qtdMud.push((p.codigo || p.descricao || p.medida || '') + ' (' + qa + ' → ' + qo + ')'); }
+    var vi = el.querySelector('.f-valor-orc'); if (vi && !vi.value.trim() && p.valorOrc) vi.value = fmtValor(p.valorOrc);
+    // digitada à mão antes do orçamento: não é complemento, está no orçamento
+    if (el.dataset.comp === '1' && !el.dataset.compData) { marcarComp(el.id, false); var cc = el.querySelector('.chip-comp input'); if (cc) cc.checked = false; }
+  });
   numerar();
+  ORC.nOf = (o.oficina || []).length; ORC.jaTinha = jaTinha; ORC.qtdMud = qtdMud;
+  avisoOrcamento();
+}
+function avisoOrcamento() {
+  var o = { origem: ORC.origem, oficina: { length: ORC.nOf || 0 } };
   var h = '📄 Orçamento ' + esc(o.origem) + ' importado: <b>' + (o.oficina || []).length + '</b> peça(s) pela oficina'
     + ((o.oficina || []).length ? ' — confira e <b>marque o tipo de cada uma</b>.' : '.')
-    + '<br>Com orçamento, dos dados do carro só são obrigatórios placa e carro.';
+    + '<br>Com orçamento, dos dados do carro só são obrigatórios placa e carro.'
+    + (ORC.jaTinha ? '<br>' + ORC.jaTinha + ' peça(s) já estava(m) na tela e não foi(ram) repetida(s).' : '')
+    + ((ORC.qtdMud || []).length ? '<br>⚠️ <b>Quantidade trocada pela do orçamento:</b> ' + esc(ORC.qtdMud.join('; ')) + '. Confira.' : '');
   if (ORC.fo.length) {
     h += '<br><br><b>Fornecimento (seguradora) — vai para o checklist FORNECIMENTO do card:</b><ul>'
       + ORC.fo.map(function (p) { return '<li>' + esc((p.codigo ? p.codigo + ' ' : '') + (p.pneu ? 'PNEU ' + p.medida + ' ' + p.marca : p.descricao) + (+p.qtd > 1 ? ' (x' + p.qtd + ')' : '')) + (p.fornecedor || p.previsao ? ' <b>→ ' + esc([p.fornecedor, p.previsao ? 'prev. ' + String(p.previsao).slice(8, 10) + '/' + String(p.previsao).slice(5, 7) : ''].filter(String).join(' · ')) + '</b>' : '') + '</li>'; }).join('')
@@ -2585,7 +2712,7 @@ function coletar() {
     faltas: faltas,
     payload: {
       shortLink: CARD_EDICAO || '', dados: d, pecas: pecas, obs: $('obs').value, fileIds: FILE_IDS, capaId: CAPA_ID,
-      arquivos: ANEXOS.map(function (a) { return { fileId: a.fileId, tipo: a.capa ? 'capa' : (a.tipo || ''), origem: a.origem || '' }; }),
+      arquivos: ANEXOS.map(function (a) { return { fileId: a.fileId, tipo: a.capa ? 'capa' : (a.tipo || ''), origem: a.origem || '', nome: a.nome || '' }; }),
       novo: { tipo: modoMisto() ? 'SEGURADORA' : tipoPedido(), carro: $('carro').value, cor: $('cor').value, seguradora: $('seguradora').value, sinistro: $('sinistro').value, unidade: $('unidade').value },
       orcamento: ORC,
       complemento: COMP,
@@ -2599,7 +2726,7 @@ function confirmarDuplicado(r, payload) {
   var h = '<b>⚠️ Já existe card aberto para este carro (placa ' + esc(r.placa || payload.dados.placa) + (payload.dados.chassi ? ' / chassi' : '') + ').</b> Tem certeza que quer criar OUTRO card?'
     + '<div class="dica" style="margin-top:4px">Se a peça é do mesmo serviço, atualize o card que já existe — pedido duplicado atrapalha compras e faturamento.</div><div class="escolha">';
   (r.duplicado || []).forEach(function (c) {
-    h += '<button type="button" class="principal" onclick="carregarCard(\'' + esc(c.shortLink) + '\')">Atualizar o card <b>' + esc(c.nome) + '</b> — ' + esc(c.lista) + (c.porChassi ? ' (mesmo chassi, placa diferente)' : '') + '</button>';
+    h += '<button type="button" class="principal" onclick="abrirOutroCard(\'' + esc(c.shortLink) + '\', this)">Atualizar o card <b>' + esc(c.nome) + '</b> — ' + esc(c.lista) + (c.porChassi ? ' (mesmo chassi, placa diferente)' : '') + '</button>';
   });
   h += '<button type="button" class="secundario" onclick="criarMesmoAssim()">Sim, é outro serviço: criar um card novo</button>'
     + '<button type="button" class="secundario" onclick="mostrar(\'erroGeral\', false)">Cancelar</button></div>';
@@ -2607,10 +2734,33 @@ function confirmarDuplicado(r, payload) {
   window.__payloadDup = payload;
   $('erroGeral').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
+/* 23/12/2026 (revisão): entre a pergunta e o "Sim" a pessoa pode ter corrigido o pedido. O reenvio lê a tela de novo e leva do
+ * envio anterior só as respostas já dadas (salvar parcial, manter cotação, quem liberou…). null = falta algo (a tela já avisou). */
+function payloadDaTela(velho) {
+  var c = coletar(), n = c.payload;
+  var faltas = velho.parcial ? c.faltas.filter(function (f) { return /valor inválido/i.test(f); }) : c.faltas;
+  if (velho.parcial && !CARD_EDICAO && !placaOk(n.dados.placa)) faltas.push('Dados do carro: falta placa (o card novo precisa dela no título)');
+  if (faltas.length) { mostrarErros(faltas); return null; }
+  Object.keys(velho).forEach(function (k) { if (!(k in n) && k !== 'criarMesmoAssim' && k !== 'chassiConfirmado') n[k] = velho[k]; });
+  if (velho.criarMesmoAssim && velho.dados.placa === n.dados.placa && velho.dados.chassi === n.dados.chassi) n.criarMesmoAssim = true;
+  if (velho.chassiConfirmado && velho.dados.chassi === n.dados.chassi) n.chassiConfirmado = true;
+  return n;
+}
 function criarMesmoAssim() {
   var p = window.__payloadDup; if (!p) return;
-  p.criarMesmoAssim = true; mostrar('erroGeral', false);
-  enviarPayload(p);
+  p.criarMesmoAssim = true; mostrar('erroGeral', false);   // vale para a placa e o chassi da pergunta: se mudaram, o servidor confere de novo
+  p = payloadDaTela(p); if (p) enviarPayload(p);
+}
+/** "Atualizar o card…": abrir outro card troca o que está na tela — com peça digitada, pergunta antes. */
+function abrirOutroCard(sl, btn) {
+  var n = Array.prototype.filter.call(document.querySelectorAll('#itens > .item, #itensPart > .item'), function (el) { return !itemVazio(el); }).length + ANEXOS.length + (!CARD_EDICAO && ORC && (ORC.fo || []).length ? 1 : 0) + (arquivoSubindo() ? 1 : 0);
+  var abrir = function () { ANEXOS = []; FILE_IDS = []; CAPA_ID = ''; ORC = null; GER_PEDIDO++; listarAnexos(); $('avisoOrc').innerHTML = ''; mostrar('avisoOrc', false); carregarCard(sl); };
+  if (!n || !window.V2_BALAO) return abrir();
+  var bal = V2_BALAO.abrir('v2abrirConf', btn, '<p class="v2-bt">Abrir o card que já existe?</p>'
+    + '<div class="dica">As peças e os arquivos colocados aqui <b>saem da tela</b> e não vão para o card.</div>'
+    + '<div class="bts"><button type="button" class="perigo" id="v2abrirSim">Abrir o card</button><button type="button" class="secundario" id="v2abrirNao">Continuar aqui</button></div>', 'v2abrirNao');
+  $('v2abrirNao').onclick = function () { V2_BALAO.fechar(bal, true); };
+  $('v2abrirSim').onclick = function () { V2_BALAO.fechar(bal, false); mostrar('erroGeral', false); abrir(); };
 }
 function mostrarErros(lista) {
   $('erroGeral').innerHTML = '<b>Falta preencher:</b><ul>' + lista.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>';
@@ -2684,6 +2834,14 @@ function enviarParcial() {
   if (CARD_EDICAO && POS) { var alt = pecasAlteradas(); if (alt.length) return perguntarRecotar(alt, c.payload); }
   enviarPayload(c.payload);
 }
+/** 23/12/2026 (revisão): o que o servidor não conseguiu pôr no card (arquivo, peça da seguradora) aparece na mensagem final. */
+function txtFalhas(r) {
+  var h = '';
+  if ((r.falhasFo || []).length) h += '<br>⚠️ <b>Não entrou no checklist FORNECIMENTO:</b> ' + esc(r.falhasFo.join('; ')) + '. Abra o pedido e importe o orçamento de novo: só entra o que falta.';
+  if ((r.falhasCompra || []).length) h += '<br>⚠️ <b>Compra que não entrou no card:</b> ' + esc(r.falhasCompra.join('; ')) + '. Abra o card e envie de novo só essa(s) peça(s).';
+  if ((r.falhasAnexo || []).length) h += '<br>⚠️ <b>Arquivo que não entrou no card:</b> ' + esc(r.falhasAnexo.join('; ')) + '. Abra o card e anexe de novo.';
+  return h;
+}
 function enviarPayload(payload) {
   $('btnEnviar').disabled = true; if ($('btnParcial')) $('btnParcial').disabled = true; mostrar('enviando', true);
   chamar('vdf_salvar', TOKEN, payload).then(function (r) {
@@ -2701,7 +2859,8 @@ function enviarPayload(payload) {
       + (r.anexos ? '<br>' + r.anexos + ' arquivo(s) anexado(s)' + (r.capa ? ' — foto de capa definida.' : '.') : '')
       + (r.repetidos && r.repetidos.length ? '<br>Não anexei de novo (já estava no card): ' + esc(r.repetidos.join(', ')) + '.' : '')
       + (r.forn ? '<br><span class="forn-feito">🚚 Fornecimento: ' + (r.forn.n ? r.forn.n + ' peça(s) da seguradora atualizada(s) (fornecedor/previsão).' : 'nada lançado — nenhuma peça do documento bateu com as da seguradora.')
-        + (r.forn.erro ? ' ⚠️ ' + esc(r.forn.erro) : '') + ((r.forn.faltas || []).length ? ' ⚠️ ' + esc(r.forn.faltas.join('; ')) : '') + '</span>' : '');
+        + (r.forn.erro ? ' ⚠️ ' + esc(r.forn.erro) : '') + ((r.forn.faltas || []).length ? ' ⚠️ ' + esc(r.forn.faltas.join('; ')) : '') + '</span>' : '')
+      + txtFalhas(r);
     $('linkCard').href = r.url;
     mostrar('form', false); mostrar('telaSucesso', true);
     window.scrollTo(0, 0);
@@ -4834,33 +4993,39 @@ iniciar();
       if (r.value === 'PARTICULAR' && !l.querySelector('.v2curto')) l.insertAdjacentHTML('beforeend', '<span class="v2curto">Particular</span>');
     });
     secoes[0].classList.add('v2-s1');
-    g('v2novo').onclick = function () {
-      // 14/10/2026 (revisão A08): com alterações não salvas, confirma antes de descartar
-      if (typeof pedidoSujo === 'function' && pedidoSujo() && !g('v2novo').dataset.forcar) {
-        var bal = g('v2novoConf');
-        if (!bal) { bal = document.createElement('div'); bal.id = 'v2novoConf'; topo.appendChild(bal); }
-        abrirBalao(bal, g('v2novo'), '<p class="v2-bt">Este pedido tem <b>alterações não salvas</b>. Começar um pedido novo e descartar o que foi feito aqui?</p>'
-          + '<div class="bts"><button type="button" class="perigo" id="v2novoSim">Descartar e começar</button><button type="button" class="secundario" id="v2novoNao">Continuar editando</button></div>', 'v2novoNao');
-        g('v2novoNao').onclick = function () { fecharBalao(bal, true); };
-        g('v2novoSim').onclick = function () { fecharBalao(bal, false); g('v2novo').dataset.forcar = '1'; g('v2novo').click(); delete g('v2novo').dataset.forcar; };
-        return;
-      }
+    g('v2novo').onclick = function () { pedirPedidoNovo(g('v2novo')); };
+  }
+  /* 23/12/2026 (revisão): um caminho só para "Pedido novo" — botão do computador, menu ⋯ do celular e link de Detalhes.
+   * No celular ele não perguntava nem limpava: as peças do card aberto iam para o pedido novo. */
+  function pedirPedidoNovo(gat) {
+    if (!pedidoMudou()) return limparPedidoNovo();   // 14/10/2026 (revisão A08): com alterações não salvas, confirma antes de descartar
+    var h = '<p class="v2-bt">Este pedido tem <b>alterações não salvas</b>. Começar um pedido novo e descartar o que foi feito aqui?</p>'
+      + '<div class="bts"><button type="button" class="perigo" id="v2novoSim">Descartar e começar</button><button type="button" class="secundario" id="v2novoNao">Continuar editando</button></div>', bal;
+    if (PC) { bal = g('v2novoConf'); if (!bal) { bal = document.createElement('div'); bal.id = 'v2novoConf'; topo.appendChild(bal); } abrirBalao(bal, gat, h, 'v2novoNao'); if (window.V2_BALAO) { bal.setAttribute('aria-modal', 'true'); V2_BALAO.prender(bal); } }
+    else bal = window.V2_BALAO.abrir('v2novoConf', gat, h, 'v2novoNao');
+    g('v2novoNao').onclick = function () { fecharBalao(bal, true); };
+    g('v2novoSim').onclick = function () { fecharBalao(bal, false); limparPedidoNovo(); };
+  }
+  function limparPedidoNovo() {
+      var eraNovo = !window.CARD_EDICAO;
       modoNovo();
       ['placa', 'modelo', 'ano', 'motor', 'chassi', 'carro', 'cor', 'seguradora', 'sinistro', 'obs'].forEach(function (id) { if (g(id)) g(id).value = ''; });
       // 14/10/2026 (QA): anexos escolhidos no card anterior não passam para o pedido novo
-      try { ANEXOS = []; FILE_IDS = []; CAPA_ID = ''; listarAnexos(); } catch (e) {}
+      try { GER_PEDIDO++; ANEXOS = []; FILE_IDS = []; CAPA_ID = ''; listarAnexos(); } catch (e) {}
       $$('#form input[type=file]').forEach(function (i) { try { i.value = ''; } catch (e) {} });
       $$('.v2-nomearq').forEach(function (x) { x.textContent = ''; });
-      ['dicaCapa', 'dicaArquivo'].forEach(function (id) { if (g(id)) { g(id).textContent = ''; g(id).className = 'dica'; } });
+      ['dicaCapa', 'dicaArquivo', 'dicaPlaca'].forEach(function (id) { if (g(id)) { g(id).textContent = ''; g(id).className = 'dica'; } });
       if (g('v2fornPrevia')) { g('v2fornPrevia').className = 'oculto'; g('v2fornPrevia').innerHTML = ''; }
       if (g('itens')) g('itens').innerHTML = ''; if (g('itensPart')) g('itensPart').innerHTML = '';
       window.ORC = null; try { ORC = null; } catch (e) {}
+      if (g('avisoOrc')) { g('avisoOrc').innerHTML = ''; g('avisoOrc').classList.add('oculto'); }
+      if (g('erroGeral')) g('erroGeral').classList.add('oculto');
       window.V2_PAIS = ''; window.V2_PAIS_PLACA = ''; window.V2_ET_TUDO = false;
       if (g('dicaChassi')) { g('dicaChassi').textContent = ''; g('dicaChassi').className = 'dica'; }
       try { setTipoPedido('SEGURADORA'); } catch (e) {}
-      atualizarTopo(); placa.focus(); varrer();
-      try { BASE_SIG = assinaturaPedido(); BASE_PEND = 0; SALVO_EM = ''; } catch (e) {}
-    };
+      if (eraNovo) apagarRascunho();   // descartou o próprio pedido novo; o rascunho de outro pedido continua guardado
+      atualizarTopo(); if (g('placa')) g('placa').focus(); varrer();
+      try { BASE_SIG = assinaturaPedido(); BASE_PEND = 0; SALVO_EM = ''; ULT_CARD = window.CARD; } catch (e) {}
   }
   /* 13/10/2026 (Weslley): dados do carro no computador em 3 linhas, cada campo do tamanho do que cabe nele
      (ano 9, chassi 17, ordem até 8) — só a disposição muda; os campos são os mesmos */
@@ -5365,7 +5530,8 @@ iniciar();
     var t = suc.textContent || ''; if (!t || (avisar.ult && t.indexOf(avisar.ult) === 0)) return; avisar.ult = t;
     avisar(/parcial/i.test(t) ? '💾 Salvo ✓' : /recebimento/i.test(t) ? '📦 Registrado ✓' : '✅ Enviado ✓');
     try { marcarSalvo(); } catch (e) {}
-    apagarRascunho();
+    var rS = lerR(), pS = function (v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };   // gravado no card que já existia da mesma placa: o rascunho também está resolvido
+    if (!window.CARD_EDICAO || (rS && pS(rS.campos && rS.campos.placa) && pS(rS.campos.placa) === pS((g('placa') || {}).value))) apagarRascunho();   // 23/12/2026: gravar outro card não apaga o rascunho do pedido novo
   }).observe(suc, { childList: true, characterData: true, subtree: true });
 
   /* ---------- rascunho automático do pedido novo ---------- */
@@ -5381,11 +5547,12 @@ iniciar();
     var itens = itensDoPedido().map(function (it) {
       var q = function (c) { return (it.querySelector(c) || {}).value || ''; };
       return { tipo: it.dataset.tipo, particular: it.parentNode && it.parentNode.id === 'itensPart', codigo: q('.f-codigo'), descricao: q('.f-desc'), qtd: q('.f-qtd'),
-        tipos: $$('.f-tipo:checked', it).map(function (c) { return c.value; }), obs: q('.f-obs'), medida: q('.f-medida'), marca: q('.f-marca'),
+        tipos: $$('.f-tipo:checked', it).map(function (c) { return c.value; }), obs: q('.f-obs'), medida: q('.f-medida'), marca: q('.f-marca'), valorOrc: q('.f-valor-orc'),
+        naoComprar: it.dataset.nao === '1', naoMotivo: q('.f-nao-motivo'), complemento: it.dataset.comp === '1', compData: it.dataset.compData || '', partPor: it.dataset.partPor || '', fotos: it.__fotos || [],
         categoria: ((it.querySelector('input[type=radio]:checked') || {}).value || '').replace('MARCA', '') };
     }).filter(function (i) { return i.codigo || i.descricao || i.medida; });
-    if (!Object.keys(campos).length && !itens.length) return;
-    try { localStorage.setItem(CHAVE_R, JSON.stringify({ quando: Date.now(), tipo: tipo, campos: campos, itens: itens })); } catch (e) {}
+    if (!Object.keys(campos).length && !itens.length && !(window.ANEXOS || []).length) return;
+    try { localStorage.setItem(CHAVE_R, JSON.stringify({ quando: Date.now(), tipo: tipo, campos: campos, itens: itens, orc: window.ORC || null, anexos: window.ANEXOS || [], capa: window.CAPA_ID || '' })); } catch (e) {}
   }
   var rascunhoOferecido = false;
   function oferecerRascunho() {
@@ -5400,14 +5567,19 @@ iniciar();
     g('v2rsim').onclick = function () {
       box.remove();
       if (r.tipo) { var rd = document.querySelector('input[name=tipoPedido][value="' + r.tipo + '"]'); if (rd && !rd.checked) rd.click(); }
+      // 23/12/2026 (revisão): o orçamento importado e os arquivos voltam junto (antes o pedido voltava pela metade e as peças da seguradora sumiam)
+      if (r.orc) { try { ORC = r.orc; avisoOrcamento(); } catch (e) {} }
+      if ((r.anexos || []).length) { var ja = ANEXOS.map(function (a) { return a.fileId; }), capaJa = CAPA_ID; ANEXOS = r.anexos.filter(function (a) { return ja.indexOf(a.fileId) < 0 && !(a.capa && capaJa); }).concat(ANEXOS); FILE_IDS = ANEXOS.map(function (a) { return a.fileId; }); CAPA_ID = capaJa || r.capa || ''; listarAnexos(); }
       Object.keys(r.campos).forEach(function (id) { if (g(id)) { g(id).value = r.campos[id]; g(id).dispatchEvent(new Event('input', { bubbles: true })); } });
       if (r.itens.length && typeof window.novoItem === 'function') {
         $$('#itens > .item, #itensPart > .item').forEach(function (it) { if (!(it.querySelector('.f-desc,.f-medida') || {}).value) it.remove(); });
-        r.itens.forEach(function (i) { try { window.novoItem(i.tipo || 'peca', i); } catch (e) {} });
+        r.itens.forEach(function (i) { try { window.novoItem(i.tipo || 'peca', i); var nv = g('it' + seq); if (nv && (i.fotos || []).length) nv.__fotos = i.fotos; } catch (e) {} });
       }
       avisar('📝 Pedido recuperado');
     };
   }
+  // orçamento, peça ou arquivo que entrou sem ninguém digitar também atualiza o rascunho
+  ['itens', 'itensPart', 'listaAnexos', 'avisoOrc'].forEach(function (id) { if (g(id)) new MutationObserver(function () { clearTimeout(guardarRascunho.t); guardarRascunho.t = setTimeout(guardarRascunho, 800); }).observe(g(id), { childList: true }); });
   if (form) { form.addEventListener('input', function () { clearTimeout(guardarRascunho.t); guardarRascunho.t = setTimeout(guardarRascunho, 800); }); form.addEventListener('change', function () { setTimeout(guardarRascunho, 300); }); }
 
   /* ---------- anexos do card: cartão com botão grande "Ler" ---------- */
@@ -5928,7 +6100,7 @@ iniciar();
       bt.setAttribute('aria-label', 'Menu: detalhes, ajuda e pedido novo'); bt.setAttribute('aria-expanded', 'false'); bt.setAttribute('aria-controls', 'v2menu');
       var mn = document.createElement('div'); mn.id = 'v2menu'; mn.hidden = true;
       var nv = document.createElement('button'); nv.type = 'button'; nv.className = 'secundario'; nv.id = 'v2novoCel'; nv.textContent = '🆕 Fazer pedido novo';
-      nv.onclick = function () { fecharMenuCel(); if (typeof modoNovo === 'function') modoNovo(); };
+      nv.onclick = function () { fecharMenuCel(); pedirPedidoNovo(g('v2menuBt')); };
       mn.appendChild(nv); topo.appendChild(bt); topo.appendChild(mn);
       bt.onclick = function (e) {
         e.stopPropagation(); var ab = mn.hidden; mn.hidden = !ab; bt.setAttribute('aria-expanded', ab ? 'true' : 'false');
@@ -6101,13 +6273,14 @@ iniciar();
         p: (pl.pecas || []).map(function (x) { var y = {}; Object.keys(x).forEach(function (k) { if (k === 'valorOrc') { var nv = lerValorBR(x[k]); y[k] = isNaN(nv) ? String(x[k] || '').trim() : nv; } else y[k] = x[k]; }); return y; }) });
     } catch (e) { return null; }
   }
-  function pedidoSujo() { if (!PC || !visivel(form) || BASE_SIG === null) return false; var s0 = assinaturaPedido(); return s0 !== null && s0 !== BASE_SIG; }
+  function pedidoMudou() { if (!visivel(form) || BASE_SIG === null) return false; var s0 = assinaturaPedido(); return s0 !== null && s0 !== BASE_SIG; }
+  function pedidoSujo() { return PC && pedidoMudou(); }
   function marcarSalvo() { BASE_SIG = assinaturaPedido(); var d = new Date(); SALVO_EM = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); if (window.CARD_EDICAO) SALVOS[window.CARD_EDICAO] = SALVO_EM; }
   function estadoSalvar() {
-    if (!PC) return;
     // linha de base: quando o card abre (ou o pedido novo começa), depois de a tela terminar de montar
     if (window.CARD !== ULT_CARD) { ULT_CARD = window.CARD; BASE_PEND = 1; BASE_SIG = null; SALVO_EM = (window.CARD && SALVOS[window.CARD.shortLink]) || ''; }
     if (BASE_PEND > 0 && visivel(form)) { BASE_PEND--; if (!BASE_PEND) BASE_SIG = assinaturaPedido(); }
+    if (!PC) return;
     var rod = rodapeEnviar; if (!rod) return;
     var el = g('v2estado'); if (!el) { el = document.createElement('div'); el.id = 'v2estado'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); rod.appendChild(el); }
     var envi = g('enviando') && !g('enviando').classList.contains('oculto');
@@ -6121,10 +6294,10 @@ iniciar();
   }
   window.addEventListener('beforeunload', function (e) { if (pedidoSujo()) { e.preventDefault(); e.returnValue = ''; return ''; } });
   document.addEventListener('click', function (e) {
-    if (!PC) return;
     // o link antigo "Fazer pedido novo em vez disso" (Detalhes) usa o mesmo caminho do botão Pedido novo (confirmação + limpeza)
     var a = e.target && e.target.closest && e.target.closest('#modoEdicao a');
-    if (a && /modoNovo/.test(a.getAttribute('onclick') || '') && g('v2novo')) { e.preventDefault(); e.stopPropagation(); g('v2novo').click(); return; }
+    if (a && /modoNovo/.test(a.getAttribute('onclick') || '')) { e.preventDefault(); e.stopPropagation(); pedirPedidoNovo(PC && g('v2novo') ? g('v2novo') : a); return; }
+    if (!PC) return;
     // "Fechar" com alterações não salvas pergunta antes (o X do próprio Trello não dá para interceptar)
     var fb = e.target && e.target.closest && e.target.closest('#btnFechar');
     if (fb && !fb.dataset.forcar && (pedidoSujo() || compSujo())) {
@@ -7411,8 +7584,7 @@ iniciar();
     abrirBalaoComp(bal, gatilho, html, foco);
     return bal;
   }
-  function abrirBalaoComp(bal, gatilho, html, focoId) {
-    bal.className = 'v2-balao v2c-balao'; bal.setAttribute('role', 'alertdialog'); bal.setAttribute('aria-modal', 'true'); bal.setAttribute('aria-labelledby', bal.id + '-t');
+  function prenderTab(bal) {
     // o Tab fica entre os botões do balão (antes saía e fechava o balão); Esc e clique fora continuam fechando
     if (!bal.dataset.v2trap) {
       bal.dataset.v2trap = '1';
@@ -7423,6 +7595,10 @@ iniciar();
         e.preventDefault(); bs[j].focus();
       });
     }
+  }
+  function abrirBalaoComp(bal, gatilho, html, focoId) {
+    bal.className = 'v2-balao v2c-balao'; bal.setAttribute('role', 'alertdialog'); bal.setAttribute('aria-modal', 'true'); bal.setAttribute('aria-labelledby', bal.id + '-t');
+    prenderTab(bal);
     bal.innerHTML = html; var p0 = bal.querySelector('.v2-bt'); if (p0) p0.id = bal.id + '-t';
     var d0 = bal.querySelector('.dica'); if (d0) { d0.id = bal.id + '-d'; bal.setAttribute('aria-describedby', d0.id); } else bal.removeAttribute('aria-describedby');
     document.body.appendChild(bal); bal.classList.add('v2c-flutua');
@@ -7455,10 +7631,37 @@ iniciar();
     abrir: function (id, gat, html, foco) {
       if (compPC()) return balaoComp(id, gat, html, foco);
       var b = g(id); if (!b) { b = document.createElement('div'); b.id = id; }
-      abrirBalao(b, gat, html, foco); b.classList.add('v2c-balao'); b._t0 = performance.now(); return b;
+      abrirBalao(b, gat, html, foco); b.classList.add('v2c-balao'); b._t0 = performance.now();
+      b.setAttribute('aria-modal', 'true'); prenderTab(b);
+      document.body.appendChild(b);   // 23/12/2026: no celular o balão fica preso embaixo da tela (CSS), fora de menu ou barra que o esconda
+      return b;
     },
+    /* 23/12/2026 (revisão): o envio falhou — o balão continua aberto, com o que foi escrito, diz o motivo e libera o botão.
+       Se a pessoa fechou o balão enquanto enviava, o erro sai no aviso da página. */
+    falhou: function (b, bt, faltas) {
+      bt.disabled = false; if (bt.dataset.rot) bt.textContent = bt.dataset.rot;
+      if (!TOKEN) return;   // acesso vencido: a tela de entrar já apareceu
+      if (!document.body.contains(b) || b.style.display === 'none') return errosComprador(faltas);
+      var e = msgBalao(b, (faltas || []).join(' ') || 'Não deu certo. Tente de novo.');
+      if (b._gatilho && compPC()) posBalao(b, b._gatilho);
+      bt.focus({ preventScroll: true }); try { e.scrollIntoView({ block: 'nearest' }); } catch (x) {}
+    },
+    /* 23/12/2026: volta do acesso vencido — reabre o balão com o que foi escrito */
+    voltar: function (b) {
+      b.style.display = ''; b._t0 = performance.now(); if (b._gatilho && compPC()) posBalao(b, b._gatilho);
+      msgBalao(b, 'Acesso renovado. O envio não foi feito: confirme de novo.', true);
+      var f = b.querySelector('textarea, input') || b.querySelector('button'); if (f) f.focus({ preventScroll: true });
+    },
+    /* campo obrigatório do balão vazio ou curto: borda, aria-invalid e o motivo escrito */
+    falta: function (b, campo, txt) { campo.style.borderColor = '#c62828'; campo.setAttribute('aria-invalid', 'true'); msgBalao(b, txt); campo.focus();
+      campo.addEventListener('input', function () { campo.style.borderColor = ''; campo.removeAttribute('aria-invalid'); var e = b.querySelector('.v2-balerro'); if (e) e.remove(); }, { once: true }); },
+    prender: prenderTab,
     fechar: function (b, devolver) { fecharBalao(b, devolver); }
   };
+  function msgBalao(b, txt, ok) {
+    var e = b.querySelector('.v2-balerro'); if (!e) { e = document.createElement('div'); e.setAttribute('role', 'alert'); b.querySelector('.bts').insertAdjacentElement('beforebegin', e); }
+    e.className = 'v2-balerro' + (ok ? ' feito' : ''); e.textContent = txt; return e;
+  }
   /* clique duplo não confirma: os botões do balão só valem 400 ms depois de ele abrir */
   document.addEventListener('click', function (e) {
     var bt = e.target && e.target.closest && e.target.closest('.v2c-balao button'); if (!bt) return;
@@ -7470,7 +7673,7 @@ iniciar();
       e.preventDefault(); e.stopImmediatePropagation();
       // 21/10/2026 (Weslley): o motivo é pedido no próprio balão (obrigatório); se já há observação em alguma peça, fica opcional
       var temObsPeca = $$('#autItens .a-obs').some(function (x) { return vl(x); }), geralJa = vl(g('autGeral'));
-      var abreBal = compPC() ? balaoComp : function (id, gat, html, foco) { var b = g(id); if (!b) { b = document.createElement('div'); b.id = id; } abrirBalao(b, gat, html, foco); return b; };
+      var abreBal = window.V2_BALAO.abrir;
       var bal = abreBal('v2cDevConf', dv, '<p class="v2-bt">Devolver o card para <b>EM COTAÇÃO</b>?</p>'
         + '<label for="v2cDevMotivo" class="v2-sr">Motivo da devolução</label><textarea id="v2cDevMotivo" rows="3" placeholder="' + (temObsPeca ? 'Motivo (opcional — já há observação na peça)' : 'Motivo da devolução (obrigatório) — é o que o comprador vai ler') + '" style="width:100%;box-sizing:border-box;margin:6px 0 2px;font:inherit;padding:8px;border:1px solid var(--v2-borda,#c9ced6);border-radius:8px;resize:vertical"></textarea>'
         + '<div class="dica">O comprador recebe o motivo' + (temObsPeca ? ' e as observações das peças' : '') + '; a autorização feita até aqui deixa de valer.</div>'
@@ -7478,7 +7681,7 @@ iniciar();
       var ta = g('v2cDevMotivo'); if (ta && geralJa) ta.value = geralJa;
       g('v2cDevSim').onclick = function () {
         var m = vl(ta);
-        if (!m && !temObsPeca) { ta.style.borderColor = '#c62828'; ta.focus(); return; }
+        if (!m && !temObsPeca) return V2_BALAO.falta(bal, ta, 'Escreva o motivo da devolução.');
         if (m) g('autGeral').value = m;
         fecharBalao(bal, false); dv.dataset.forcar = '1'; dv.click(); delete dv.dataset.forcar;
       };
@@ -7642,7 +7845,7 @@ iniciar();
   }
   if (typeof window.errosComprador === 'function') {   // erro do envio: anunciado (role=alert) e com o foco nele
     var errosCompOrig = window.errosComprador;
-    window.errosComprador = function () { var r = errosCompOrig.apply(this, arguments); try { if (PC) { var ec = g('erroComprador'); if (ec) { ec.setAttribute('role', 'alert'); ec.tabIndex = -1; ec.focus({ preventScroll: true }); } } } catch (e) {} return r; };
+    window.errosComprador = function () { var r = errosCompOrig.apply(this, arguments); try { { var ec = g('erroComprador'); if (ec) { ec.setAttribute('role', 'alert'); ec.tabIndex = -1; ec.focus({ preventScroll: true }); } } } catch (e) {} return r; };
   }
   /* emoji visível, mas fora do leitor de tela (aviso "Enviado", mensagem de sucesso): o texto continua o mesmo */
   var RE_EMOJI = /(?:[\u2600-\u27BF\u2B50\u2B55\u2190-\u21FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|\uD83E[\uDD00-\uDFFF])\uFE0F?/;
@@ -8485,31 +8688,6 @@ document.addEventListener('input', function (e) {
   function agendar() { clearTimeout(agendado); agendado = setTimeout(function () { try { montarResultado(); } catch (e) { console.log('v2r', e && e.message); } }, 40); }
   var msgS = g('msgSucesso'); if (msgS) new MutationObserver(agendar).observe(msgS, { childList: true, subtree: true, characterData: true });
 
-  /* ---------- 19/10/2026 (teste real ZZT9C01): "Marcar ORDEM AUTORIZADA" recarrega a aba Compra e apagava o que já tinha sido
-   * escolhido (situação do complementar, quem liberou, fornecedor). Guarda os campos da compra e devolve depois de recarregar. ---------- */
-  if (typeof window.marcarOrdemAut === 'function') {
-    var ordemOrig = window.marcarOrdemAut;
-    window.marcarOrdemAut = function () {
-      var raiz = g('comprador'), guard = [];
-      if (raiz) Array.prototype.forEach.call(raiz.querySelectorAll('#compraItens input, #compraItens select, #compraItens textarea'), function (e, i) {
-        if (e.type === 'file') return;
-        guard.push({ i: i, t: e.type, v: e.value, c: e.checked, n: e.name || '' });
-      });
-      var r = ordemOrig.apply(this, arguments), t0 = Date.now();
-      (function devolver() {
-        var b = g('btnOrdemAut'), itens = raiz && raiz.querySelectorAll('#compraItens input, #compraItens select, #compraItens textarea');
-        if (b && Date.now() - t0 < 20000) return setTimeout(devolver, 300);   // ainda não recarregou
-        if (!itens || !itens.length) return;
-        guard.forEach(function (x) {
-          var e = itens[x.i]; if (!e || e.type !== x.t || (e.name || '') !== x.n) return;
-          if (x.t === 'radio' || x.t === 'checkbox') { if (e.checked !== x.c) { e.checked = x.c; e.dispatchEvent(new Event('change', { bubbles: true })); } }
-          else if (x.v && e.value !== x.v) { e.value = x.v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }
-        });
-      })();
-      return r;
-    };
-  }
-
   /* ---------- 19/10/2026 (avaliação do fluxo completo): orçamento de OUTRA placa não vai para o card sem confirmação ---------- */
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('#btnEnviar, #btnParcial');
@@ -8760,7 +8938,9 @@ document.addEventListener('input', function (e) {
     }
   }
   function telaLogin() {
-    var t = g('telaLogin'); if (!t || t.querySelector('.v2r-cx')) return;
+    var t = g('telaLogin'); if (!t) return;
+    var pronta = t.querySelector('.v2r-cx'), meio = !!(typeof ANTES_LOGIN !== 'undefined' && ANTES_LOGIN);
+    if (pronta) { if (pronta.dataset.meio === String(meio)) return; textoLogin(pronta, meio); return; }
     var bt = g('btnLogin'); if (!bt) return;
     var cx = document.createElement('div'); cx.className = 'v2r-cx v2r-centro t-info';
     cx.innerHTML = '<div class="v2r-selo">' + ico('lock') + '</div><h2 class="v2r-tit">Entre com o Trello</h2>'
@@ -8769,6 +8949,15 @@ document.addEventListener('input', function (e) {
     cx.querySelector('.v2r-acoes').appendChild(bt);
     Array.prototype.forEach.call(t.childNodes, function (n) { if (n.nodeType === 1 && n !== bt) n.style.display = 'none'; });
     t.appendChild(cx); if (!t.classList.contains('v2r-on')) t.classList.add('v2r-on');
+    textoLogin(cx, meio);
+  }
+  /* 23/12/2026: acesso vencido no meio do trabalho não é "primeiro acesso" — diz o que houve e que nada se perdeu */
+  function textoLogin(cx, meio) {
+    cx.dataset.meio = String(meio);
+    var h = cx.querySelector('.v2r-tit'), p = cx.querySelector('p');
+    h.textContent = meio ? 'Seu acesso ao Trello venceu' : 'Entre com o Trello';
+    p.textContent = meio ? 'O que você digitou está guardado nesta tela. Entre de novo (abre em outra aba) e volte aqui para enviar.' : 'Para fazer ou alterar um pedido, entre com a sua conta do Trello. O card fica no seu nome. Você só precisa fazer isso uma vez.';
+    if (meio) { h.tabIndex = -1; h.focus(); }
   }
   function estado() {
     var pre = vis(g('telaLogin')) || vis(g('telaCarregando'));
@@ -8970,14 +9159,14 @@ document.addEventListener('input', function (e) {
     document.getElementById('v2dCancNao').onclick = function () { V2_BALAO.fechar(bal, true); };
     document.getElementById('v2dCancSim').onclick = function () {
       var m = (ta.value || '').trim();
-      if (m.length < 5) { ta.style.borderColor = '#c62828'; ta.setAttribute('aria-invalid', 'true'); ta.focus(); return; }
-      var sim = this; sim.disabled = true; sim.textContent = 'Enviando…';
+      if (m.length < 5) return V2_BALAO.falta(bal, ta, 'Escreva o motivo (pelo menos 5 letras).');
+      var sim = this; sim.dataset.rot = sim.textContent; sim.disabled = true; sim.textContent = 'Enviando…';
       chamar('vdf_cancelarDevolucao', TOKEN, { shortLink: CARD_EDICAO, id: id, motivo: m }).then(function (r) {
+        if (!r.ok) return V2_BALAO.falhou(bal, sim, r.faltas);
         V2_BALAO.fechar(bal, false);
-        if (!r.ok) return errosComprador(r.faltas);
         sucesso('↩️ Devolução cancelada no card <b>' + esc2(r.nome) + '</b>: ' + esc2(r.peca) + ' fica com a oficina.'
           + (r.aviso ? '<br>⚠️ ' + esc2(r.aviso) : '') + (r.pendentes > 0 ? '<br>⏳ Ainda falta NF de ' + r.pendentes + ' devolução(ões).' : '') + (r.lista ? '<br>O card está em <b>' + esc2(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
-      }).catch(function (x) { V2_BALAO.fechar(bal, false); errosComprador([x.message]); });
+      }).catch(function (x) { V2_BALAO.falhou(bal, sim, [x.message]); });
     };
   }
   /* 19/11/2026 (Weslley, FMR7E11 · O.S. 2415): "Devolvida sem nota" — a peça FOI devolvida e não vai ter NF de devolução.
@@ -8996,14 +9185,14 @@ document.addEventListener('input', function (e) {
     document.getElementById('v2dSemNfNao').onclick = function () { V2_BALAO.fechar(bal, true); };
     document.getElementById('v2dSemNfSim').onclick = function () {
       var m = (ta.value || '').trim();
-      if (m.length < 5) { ta.style.borderColor = '#c62828'; ta.setAttribute('aria-invalid', 'true'); ta.focus(); return; }
-      var sim = this; sim.disabled = true; sim.textContent = 'Enviando…';
+      if (m.length < 5) return V2_BALAO.falta(bal, ta, 'Escreva o motivo (pelo menos 5 letras).');
+      var sim = this; sim.dataset.rot = sim.textContent; sim.disabled = true; sim.textContent = 'Enviando…';
       chamar('vdf_dispensarNfDevolucao', TOKEN, { shortLink: CARD_EDICAO, id: id, motivo: m }).then(function (r) {
+        if (!r.ok) return V2_BALAO.falhou(bal, sim, r.faltas);
         V2_BALAO.fechar(bal, false);
-        if (!r.ok) return errosComprador(r.faltas);
         sucesso('↩️ Devolução fechada sem nota no card <b>' + esc2(r.nome) + '</b>: ' + esc2(r.peca) + '.'
           + (r.pendentes > 0 ? '<br>⏳ Ainda falta NF de ' + r.pendentes + ' devolução(ões).' : '') + (r.lista ? '<br>O card está em <b>' + esc2(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
-      }).catch(function (x) { V2_BALAO.fechar(bal, false); errosComprador([x.message]); });
+      }).catch(function (x) { V2_BALAO.falhou(bal, sim, [x.message]); });
     };
   }
   function esc2(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -9415,7 +9604,7 @@ document.addEventListener('input', function (e) {
   var chamarOrig = window.chamar;
   window.chamar = function (fn) {
     if (fn === 'vdf_salvarCotacao' && arguments[2] && typeof arguments[2] === 'object') {
-      if (COT_ARQS.some(function (a) { return !a.fileId && !a.erro; })) { try { errosComprador(['Espere os arquivos da cotação terminarem de subir.']); } catch (e) {} return Promise.reject(new Error('Arquivos ainda subindo.')); }
+      if (arquivoSubindo() && COT_ARQS.some(function (a) { return !a.fileId && !a.erro; })) { try { errosComprador(['Espere os arquivos da cotação terminarem de subir.']); } catch (e) {} return Promise.reject(new Error('Arquivos ainda subindo.')); }
       var prontos = COT_ARQS.filter(function (a) { return a.fileId; });
       if (prontos.length) arguments[2].anexos = prontos.map(function (a) { return { fileId: a.fileId, nome: a.nome, chave: a.chave, forn: a.fornEl ? String(a.fornEl.value || '').trim().toUpperCase() : a.forn }; });
       var pr = chamarOrig.apply(this, arguments);
@@ -9480,7 +9669,7 @@ document.addEventListener('input', function (e) {
     if (!a && typeof autDe === 'function') { try { a = autDe(c, chave); } catch (e) {} }
     return a || null;
   }
-  function comprada(chave) { return ((window.CARD || {}).pagas || []).some(function (x) { return String(x.nome || x.name || '').indexOf(chave) >= 0; }); }
+  function comprada(chave) { return ((window.CARD || {}).pagas || []).some(function (x) { return casaPaga(x.nome || x.name || '', chave); }); }
   function nomePeca(chave) { var p = (typeof pecasOficina === 'function' && window.CARD) ? pecasOficina(window.CARD).filter(function (x) { return x.chave === chave; })[0] : null; return p ? p.nome : chave; }
   var REAUT = null;   // chaves escolhidas para nova autorização (vai no próximo vdf_salvarCotacao)
   var enviarOrig = window.enviarCotacao;
@@ -10253,7 +10442,11 @@ document.addEventListener('input', function (e) {
     var sl = e.target && e.target.closest && e.target.closest('#compraItens .k-sel'); if (!sl || !e.isTrusted) return;
     if (sl.value) sl.dataset.v2tocado = '1'; else delete sl.dataset.v2tocado;
   }, true);
-  function nomeIt(it) { return ((it.querySelector('.item-topo strong') || {}).textContent || '').replace(/\s+/g, ' ').trim(); }
+  // nome da peça como está no card: o texto da tela traz o número do item grudado no código ("1" + "55500111…")
+  function nomeIt(it) {
+    var p = window.CARD ? pecasOficina(window.CARD).filter(function (x) { return x.chave === it.dataset.chave; })[0] : null;
+    return (p && p.nome) || ((it.querySelector('.item-topo strong') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+  }
   function escolhidas() {
     return qa('#compraItens > .item').map(function (it) {
       var sl = it.querySelector('.k-sel'); if (!sl || !sl.value || it.querySelector('.indisp:not(.oculto)')) return null;
@@ -11088,6 +11281,18 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
   .v2pc .v2dir-bt { width:100%; }
   html.v2toque .v2dir-bt { min-height:48px; width:100%; flex:1 1 100%; font-size:16px; white-space:normal; }   /* linha própria: o texto não corta */
   .v2dir-aviso { margin:8px 0; padding:8px 10px; border-left:3px solid #6e5dc6; background:#f3f0ff; color:#172b4d; font-size:13px; border-radius:var(--r-sm); }
+  /* 23/12/2026 (revisão): todo balão de confirmação no celular fica preso embaixo da tela (antes alguns abriam fora da vista) */
+  html.v2toque .v2-balao.v2c-balao { position:fixed !important; left:0 !important; right:0 !important; bottom:0 !important; top:auto !important; transform:none !important; width:auto !important; max-width:none !important; max-height:90vh; overflow-y:auto; margin:0 !important; border-radius:14px 14px 0 0 !important; padding:16px 16px calc(16px + env(safe-area-inset-bottom, 0px)) !important; z-index:70; box-sizing:border-box; }
+  html.v2toque .v2-balao.v2c-balao { box-shadow:0 0 0 100vmax rgba(9,30,66,.45) !important; }
+  html.v2toque .v2-balao.v2c-balao::before { display:none !important; }
+  html.v2toque .v2-balao.v2c-balao .bts { display:flex !important; flex-wrap:wrap; gap:10px; margin-top:12px; }
+  html.v2toque .v2-balao.v2c-balao .bts button { min-height:48px !important; height:auto !important; flex:1 1 0; font-size:16px !important; white-space:normal; }
+  html.v2toque .v2-balao.v2c-balao :is(textarea, input[type=text]) { font-size:16px !important; min-height:48px; }
+  html.v2toque .v2-balao.v2c-balao :is(.v2-bt, .dica, label) { font-size:15px !important; line-height:21px !important; }
+  .v2 :is(#acessoOk, #ordemAutOk) { background:#dcfff1 !important; border:1px solid #1f845a !important; border-radius:8px !important; padding:10px 14px !important; margin-bottom:12px !important; color:#164b35 !important; }
+  .v2 .v2-balao .v2-balerro.feito { background:#dcfff1 !important; border-color:#1f845a !important; color:#164b35 !important; }
+  .v2 .v2-balao textarea { border-color:#7a869a !important; } .v2 .v2-balao textarea[aria-invalid=true] { border-color:#c62828 !important; }
+  .v2 .v2-balao .v2-balerro { margin:8px 0 0; padding:8px 10px; background:#ffeceb; border:1px solid #c9372c; border-radius:6px; color:#ae2e24; font-weight:600; font-size:14px; line-height:20px; }
   html.v2toque #v2dirBal { position:fixed !important; left:0 !important; right:0 !important; bottom:0 !important; top:auto !important; transform:none !important; width:auto !important; max-width:none !important; margin:0 !important; border-radius:14px 14px 0 0 !important; padding:16px !important; z-index:70; box-sizing:border-box; }
   html.v2toque #v2dirBal .bts { display:flex !important; gap:10px; margin-top:12px; }
   html.v2toque #v2dirBal .bts button { min-height:48px !important; height:auto !important; flex:1 1 0; font-size:16px !important; }
@@ -11109,12 +11314,14 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
       + '<div class="bts"><button type="button" class="secundario" id="v2dirNao">Voltar</button><button type="button" class="principal" id="v2dirSim">Enviar para a diretoria</button></div>', 'v2dirNao');
     document.getElementById('v2dirNao').onclick = function () { V2_BALAO.fechar(bal, true); };
     document.getElementById('v2dirSim').onclick = function () {
-      var sim = this, m = (document.getElementById('v2dirMotivo').value || '').trim(); sim.disabled = true; sim.textContent = 'Enviando…';
+      var sim = this, m = (document.getElementById('v2dirMotivo').value || '').trim(); sim.dataset.rot = sim.textContent; sim.disabled = true; sim.textContent = 'Enviando…';
+      travarAut(true);
       chamar('vdf_enviarDiretoria', TOKEN, { shortLink: CARD_EDICAO, motivo: m }).then(function (r) {
+        travarAut(false);
+        if (!r.ok) return V2_BALAO.falhou(bal, sim, r.faltas);
         V2_BALAO.fechar(bal, false);
-        if (!r.ok) return errosComprador(r.faltas);
         sucesso('📨 Card <b>' + esc(r.nome) + '</b> enviado para a diretoria autorizar.<br>O card está em <b>' + esc(r.lista) + '</b>.', r.url, 'Voltar ao card');
-      }).catch(function (x) { V2_BALAO.fechar(bal, false); errosComprador([x.message]); });
+      }).catch(function (x) { travarAut(false); V2_BALAO.falhou(bal, sim, [x.message]); });
     };
   }
   function montar() {
@@ -11763,7 +11970,13 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     h += '<button type="button" class="secundario" id="v2chNao">Cancelar</button></div>';
     cx.innerHTML = h; cx.classList.remove('oculto');
     var fechar = function () { cx.classList.add('oculto'); };
-    document.getElementById('v2chOk').onclick = function () { x.payload.chassiConfirmado = true; fechar(); window.enviarPayload(x.payload); };
+    document.getElementById('v2chOk').onclick = function () { 
+      x.payload.chassiConfirmado = true; fechar();
+      var n = payloadDaTela(x.payload); if (!n) return;
+      // peça mudada depois da pergunta, num card que já andou: a tela pergunta de novo se precisa cotar
+      if (CARD_EDICAO && POS && JSON.stringify(n.pecas) !== JSON.stringify(x.payload.pecas)) { var alt = pecasAlteradas(); if (alt.length) { delete n.manterCotacao; return perguntarRecotar(alt, n); } }
+      window.enviarPayload(n);
+    };
     document.getElementById('v2chNao').onclick = fechar;
     Array.prototype.forEach.call(cx.querySelectorAll('button[data-ch]'), function (b) {
       b.onclick = function () { var c = document.getElementById('chassi'); if (c) { c.value = b.getAttribute('data-ch'); try { c.dispatchEvent(new Event('input', { bubbles: true })); } catch (z) {} c.focus(); } fechar(); };
@@ -12113,9 +12326,9 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   function sitDaPeca(c, p) {
     if (!p) return 'nova';
     if (p.naoComprar) return 'nao';
-    var rv = ((c && c.recebiveis) || []).filter(function (r) { return /^PAGAS/.test(r.lista || '') && sa(r.nome).indexOf(p.chave) >= 0; })[0];
+    var rv = ((c && c.recebiveis) || []).filter(function (r) { return /^PAGAS/.test(r.lista || '') && casaPaga(r.nome, p.chave); })[0];
     if (rv) return rv.ok ? 'chegou' : 'comprada';
-    if (String(p.travada || '').toUpperCase() === 'COMPRADA' || ((c && c.pagas) || []).some(function (it) { return sa(it.nome).indexOf(p.chave) >= 0; })) return 'comprada';
+    if (String(p.travada || '').toUpperCase() === 'COMPRADA' || ((c && c.pagas) || []).some(function (it) { return casaPaga(it.nome, p.chave); })) return 'comprada';
     if (((c && c.autorizadas) || []).some(function (x) { return x.chave === p.chave; })) return 'autorizada';
     if ((((c && c.cotacoes) || {}).cotacoes || []).some(function (q) { return q.chave === p.chave; })) return 'cotada';
     return 'semcot';
@@ -12757,6 +12970,33 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   }, true);
   document.addEventListener('submit', function () { try { colher(); } catch (x) {} }, true);
   agendar();
+})();
+</script>
+<script>
+/* ================= ARQUIVO SUBINDO (23/12/2026, revisão do formulário) =================
+ * Nenhuma gravação sai com arquivo ainda subindo: antes ela ia sem ele e ninguém ficava sabendo. É a última camada de chamar():
+ * conta os envios de arquivo e recusa a gravação com o nome do que falta. Arquivo preso há mais de 2 min: a tela avisa, e o clique
+ * seguinte grava sem ele. */
+(function () {
+  if (typeof window.chamar !== 'function') return;
+  var ENVIA = { vdf_subirArquivo: 3, vdf_lerDocumento: 3, vdf_lerFornecimento: 4 };   // fn -> posição do nome do arquivo nos argumentos
+  var LEVA = { vdf_salvar: 1, vdf_salvarCotacao: 1, vdf_salvarCompra: 1, vdf_salvarRecebimento: 1, vdf_salvarDevolucao: 1, vdf_atualizarFornecimento: 1, vdf_cotacaoIndisponivel: 1 };
+  var orig = window.chamar;
+  window.ARQ_PRESO_MS = 120000;
+  window.chamar = function (fn) {
+    var ok = $('acessoOk'); if (ok && /^vdf_(salvar|autorizar|cotacaoIndisponivel|devolver|cancelar|dispensar|enviar|indicar|atualizar)/.test(fn)) ok.remove();
+    if (ENVIA[fn]) {
+      var sai = subindoEntra(arguments[ENVIA[fn] + 1]), pr = orig.apply(this, arguments);
+      pr.then(sai, sai);
+      var ger = GER_PEDIDO;
+      return pr.then(function (v) { if (ger !== GER_PEDIDO) throw new Error('O arquivo era do pedido anterior e não entrou neste.'); return v; });
+    }
+    var x = LEVA[fn] && arquivoSubindo();
+    if (!x) return orig.apply(this, arguments);
+    if (Date.now() - x.t0 < window.ARQ_PRESO_MS) return Promise.reject(new Error('Espere o arquivo "' + x.nome + '" terminar de subir e envie de novo. Nada foi gravado ainda.'));
+    SUBINDO.forEach(function (y) { if (Date.now() - y.t0 >= window.ARQ_PRESO_MS) y.liberado = true; });
+    return Promise.reject(new Error('O arquivo "' + x.nome + '" está há mais de 2 minutos subindo. Nada foi gravado ainda. Se enviar de novo agora, o card é gravado SEM ele.'));
+  };
 })();
 </script>
 </body>

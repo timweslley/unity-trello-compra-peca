@@ -3139,7 +3139,8 @@ function vd_vitrine_(desc, nome, pagas) {
     var obsPeca = String(p.obs || '').replace(/\s*\n\s*/g, ' ').trim();
     if (obsPeca) sub.push('📝 ' + vd_md_(obsPeca));
     // compra: checklist PAGAS ou linha COMPRADO
-    var pg = (pagas || []).filter(function (it) { return k && vd_semAcento_(it.name).indexOf(k) >= 0; }).pop();
+    // 23/12/2026 (revisão): casamento exato — "FAROL" sem código aparecia 🛒 comprado quando só o "FAROL AUXILIAR" tinha sido
+    var pg = (pagas || []).filter(function (it) { return vd_casaPaga_(it.name, k); }).pop();
     var cp = pg ? null : compras.filter(function (c) {
       var ck = vd_semAcento_((c.codigo || '').replace(/\s+/g, '') || c.descricao);
       return ck && (ck === k || (p.codigo && vd_semAcento_(c.codigo) === vd_semAcento_(p.codigo)) || (!p.codigo && vd_semAcento_(c.descricao).indexOf(vd_semAcento_(p.descricao)) >= 0));
