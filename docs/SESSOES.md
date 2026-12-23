@@ -12,6 +12,8 @@ da outra, deixar um recado aqui e no commit.
 | Leitura do principal pelo servidor | combinada | `tools/estatico_chamar.js` (cliente) × `servidor/src/index.ts` `/api?quadro=principal` | ver `docs/LEITURA-PELO-SERVIDOR.md` |
 
 ## Em andamento
+- 23/12 — **sessão "principal"** (SEB0J49): gravação da memória do robô que falhou e é refeita não passa mais por cima de gravação mais nova da
+  mesma chave (`servidor/src/gas/propsPendentes.ts`). Teste em `servidor/test/propsPendentes.test.ts`.
 - 23/12 — **sessão "principal"** (Weslley: a leitura do servidor mostrava "nenhuma nota ligada à peça" mesmo havendo): a leitura do principal passa
   a usar a memória completa do robô, a mesma das gravações; sem ela, dá erro e a tela vai ao Google (`servidor/src/gas/leituraProps.ts`). Teste em `servidor/test/leituraProps.test.ts`.
 - 23/12 — **sessão "principal"**: compra sem nota (EDSON sempre; demais pela diretoria), ligação nota ↔ peça que acompanha a troca do anexo
