@@ -2988,6 +2988,7 @@ function rel_enviarAgora() { Logger.log('exceções: ' + rel_enviar_()); }
  *  - Card fora do padrão (sem "PEÇAS:"), AVISO e card fixo: gravados como vieram, sem vitrine.
  *  - Liga/desliga: propriedade VD_VITRINE (padrão SIM; NAO volta a gravar a descrição completa).
  */
+var VD_CMP_FALHA = {};   // id -> a última leitura da completa deu erro (23/12/2026; ver vdf_comCompleta_)
 var VD_CMP_MEM = null;   // id -> descrição completa (lida uma vez por execução)
 
 function vd_vitrineLigada_() { return vd_prop_('VD_VITRINE', 'SIM') !== 'NAO'; }
@@ -3001,6 +3002,7 @@ function vd_ehVitrineSemCompleta_(desc) {
 
 function vd_completa_(cardId, vitrine) {
   if (!cardId) return '';
+  VD_CMP_FALHA[cardId] = false;
   if (VD_CMP_MEM && Object.prototype.hasOwnProperty.call(VD_CMP_MEM, cardId)) return VD_CMP_MEM[cardId];
   // 09/10/2026 (TBU8D71): o cache guarda também o hash da vitrine a que a completa corresponde. Se a vitrine que veio do
   // Trello é outra (o card mudou depois — cotação lançada pelo Apps Script enquanto o servidor próprio guardava a cópia
@@ -3024,6 +3026,7 @@ function vd_completa_(cardId, vitrine) {
       if (!txt && t1) { h = h1; txt = t1; }
     }
   } catch (e) { falhou = true; console.log('vitrine/ler: ' + e); }
+  VD_CMP_FALHA[cardId] = falhou;
   try { if (!falhou && txt.length < 90000) cache.put(k, '#' + h + '|' + txt, 21600); } catch (e) {}
   return txt;
 }

@@ -528,10 +528,23 @@ function vdf_carregarCard(token, shortLink) {
   return vdf_montarCard_(c, lista, me);
 }
 
+/** 23/12/2026 (revisão do formulário): a leitura da aba TRAVA (descrição completa) falhou → o que veio é só a vitrine. Gravar por
+ *  cima dela apagava cotações e autorizações com "ok". Tenta de novo uma vez; se não der, recusa e nada é gravado. */
+function vdf_comCompleta_(card) {
+  if (!card || !card.id) return card;
+  var ruim = function () { return VD_CMP_FALHA[card.id] && !/(^|\n)\s*\**\s*PE[ÇC]AS\s*\**\s*:/i.test(String(card.desc || '')); };
+  if (ruim()) { Utilities.sleep(1500); var t = vd_completa_(card.id, card.desc); if (t) card.desc = t; }
+  if (ruim()) throw new Error('Não consegui ler o pedido completo deste card agora (planilha do Google fora do ar ou lenta). Nada foi alterado — espere alguns segundos e tente de novo.');
+  return card;
+}
+/** Chaves das peças que estão no pedido (para saber, ao salvar, se alguém mexeu depois que a tela abriu). */
+function vdf_basePecas_(an) { return (an.pecas || []).concat(an.naoComprar || []).map(vd_chavePeca_).filter(Boolean); }
+
 /* monta a resposta do card a partir do card já lido (com checklists=all) */
 function vdf_montarCard_(c, lista, me) {
   if (vdf_cardProtegido_(c.name)) throw new Error('Este é o card fixo do quadro — não pode ser usado como pedido. Faça um pedido novo.');
   try { var cmp = vd_completa_(c.id); if (cmp) c.desc = cmp; } catch (e) {}   // vitrine -> descrição completa
+  vdf_comCompleta_(c);
   var an = vd_analisar_(c.desc, c.name);
   var autorizadas = [];
   try { autorizadas = vd_autorizacoesDaDescricao_(c.desc, an.pecas); } catch (e) {}
@@ -539,7 +552,7 @@ function vdf_montarCard_(c, lista, me) {
   var criador; try { criador = vd_criador_(c.id); } catch (e) { criador = ''; }
   return {
     shortLink: c.shortLink, url: c.shortUrl, nome: c.name, lista: lista, posCotacao: vdf_ehPosCotacao_(lista),
-    dados: an.dados, obs: obs,
+    dados: an.dados, obs: obs, basePecas: vdf_basePecas_(an),
     pecas: (function () {
       return an.pecas.map(function (p) { return { pneu: p.pneu, codigo: p.codigo, acessorio: !!p.acessorio, descricao: p.descricao, tipos: p.tipos, medida: p.medida, categoria: p.categoria, marca: p.marca, qtd: p.qtd, particular: vdf_pecaParticular_(p, c, an), partPor: p.partPor || '', complemento: !!p.complemento, compData: p.compData || '', compStatus: p.compStatus || '', compPor: p.compPor || '', valorOrc: vd_valorOrcTxt_(p.valorOrc), obs: p.obs || '', foto: !!p.foto, travada: vdf_travaPeca_(p, autorizadas, c), podeAut: vdf_podeAutorizarPeca_(me, c, an, p, criador), chave: vd_chavePeca_(p), nome: vd_nomePeca_(p) }; })
         // peças "não comprar": o formulário de edição mostra (chip marcado); cotação/autorização/compra não (sem chave)
@@ -806,7 +819,7 @@ function vdf_textoAnexo(token, shortLink, idAnexo) {
  */
 function vdf_valoresOrcamento(token, shortLink) {
   var me = vdf_usuario_(token);
-  var card = vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,idBoard,shortLink', attachments: 'true', attachment_fields: 'name,mimeType,isUpload,bytes,url,date' } });
+  var card = vdf_comCompleta_(vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,idBoard,shortLink', attachments: 'true', attachment_fields: 'name,mimeType,isUpload,bytes,url,date' } }));
   var an = vd_analisar_(card.desc, card.name);
   var todas = (an.pecas || []).concat(an.naoComprar || []);
   var faltam = todas.filter(function (p) { return !p.pneu && !vd_valorOrcTxt_(p.valorOrc); });
@@ -828,6 +841,14 @@ function vdf_valoresOrcamento(token, shortLink) {
       feitas[k] = 1; atual.push({ chave: k, codigoAntigo: p.codigo || '', valorOrc: vd_valorOrcTxt_(it.valorOrc) });
     });
   }
+  if (!atual.length) return { ok: true, preenchidas: 0 };
+  /* 23/12/2026 (revisão do formulário): ler os PDFs leva muitos segundos e a descrição gravada era a de ANTES — a autorização ou a
+   * cotação salva nesse meio-tempo sumia. Agora trava o card, relê e só acrescenta o valor nas peças que continuam sem ele. */
+  if (!SG_TRAVADO) sg_travarCard_(String(card.shortLink || shortLink));
+  card = vdf_comCompleta_(vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,idBoard,shortLink' } }));
+  var anAgora = vd_analisar_(card.desc, card.name), semValorAgora = {};
+  (anAgora.pecas || []).concat(anAgora.naoComprar || []).forEach(function (x) { if (!x.pneu && !vd_valorOrcTxt_(x.valorOrc)) semValorAgora[vd_chavePeca_(x)] = 1; });
+  atual = atual.filter(function (u) { return semValorAgora[u.chave]; });
   if (!atual.length) return { ok: true, preenchidas: 0 };
   var div = vd_dividir_(card.desc);
   var bloco = cp_atualizarNoBloco_(div.bloco, atual);
@@ -1487,7 +1508,7 @@ function vdf_salvarCotacao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
   if (!vdf_podeComprar_(me)) return { ok: false, faltas: ['Só o setor de compras (ou a diretoria) corrige o código na cotação — sua conta: ' + me.username + '.'] };
-  var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl', checklists: 'all', checkItem_fields: 'name' } });
+  var card = vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl', checklists: 'all', checkItem_fields: 'name' } }));
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro.'] };
   var an0 = vd_analisar_(card.desc, card.name);
   var v = vdf_validarCodigos_(p.codigos, card, an0);
@@ -1516,7 +1537,7 @@ function vdf_corrigirPeca(token, p) {
   p = vdf_entrada_(p);
   if (!vdf_autCorrigirLigada_()) return { ok: false, faltas: ['A correção de peça pela aba Autorizar ainda não está ligada neste quadro.'] };
   if (!vdf_ehAutorizador_(me)) return { ok: false, faltas: ['Só a diretoria corrige a peça pela aba Autorizar — sua conta: ' + me.username + '.'] };
-  var ler = function () { return vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl', checklists: 'all', checkItem_fields: 'name' } }); };
+  var ler = function () { return vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl', checklists: 'all', checkItem_fields: 'name' } })); };
   var card = ler();
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro.'] };
   var an = vd_analisar_(card.desc, card.name);
@@ -1631,7 +1652,7 @@ function vdf_validarCodigos_(lista, card, an) {
 /** Aplica as trocas de código no card (relido): linha da peça no pedido + linhas do card dessa peça; base de peça nova; evento; comentário. */
 function vdf_trocarCodigosCard_(token, me, shortLink, trocas) {
   if (!trocas || !trocas.length) return { n: 0, txt: [] };
-  var card = vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,shortLink,shortUrl,idList' } });
+  var card = vdf_comCompleta_(vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,shortLink,shortUrl,idList' } }));
   var an = vd_analisar_(card.desc, card.name);
   var chaves = vdf_chavesPecas_(an.pecas);
   var div = vd_dividir_(card.desc), bloco = div.bloco, resto = div.temMarcador ? div.resto : VD.MARCADOR;
@@ -1755,7 +1776,7 @@ function vdf_salvarCotacaoBase_(token, p) {
   p = vdf_entrada_(p);
   if (!vdf_podeComprar_(me)) return { ok: false, faltas: ['Só o setor de compras (ou a diretoria) lança cotação — sua conta: ' + me.username + '.'] };
   var ctx = vd_contexto_();
-  var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels', checklists: 'all', checkItem_fields: 'name,state' } });   // 27/10/2026: checklists para saber o que já foi comprado (quem decide)
+  var card = vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels', checklists: 'all', checkItem_fields: 'name,state' } }));   // 27/10/2026: checklists para saber o que já foi comprado (quem decide)
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro — não recebe cotação nem compra.'] };
   var an = vd_analisar_(card.desc, card.name);
   var porChave = {};
@@ -1834,7 +1855,8 @@ function vdf_salvarCotacaoBase_(token, p) {
    * como a "cotação indisponível" da aba Compra) e o card volta para o autorizador. Só no "Enviar"; peça já comprada não entra. */
   var reaut = {}; var pagosR = [];
   if (!parcial && (p.reautorizar || []).length) {
-    try { (vd_api_('/cards/' + card.id + '/checklists', { query: { checkItems: 'all', checkItem_fields: 'name' } }) || []).forEach(function (k) { if (/^PAGAS/i.test(String(k.name || '').trim())) (k.checkItems || []).forEach(function (i) { pagosR.push(vd_semAcento_(i.name)); }); }); } catch (e) {}
+    try { (vd_api_('/cards/' + card.id + '/checklists', { query: { checkItems: 'all', checkItem_fields: 'name' } }) || []).forEach(function (k) { if (/^PAGAS/i.test(String(k.name || '').trim())) (k.checkItems || []).forEach(function (i) { pagosR.push(vd_semAcento_(i.name)); }); }); }
+    catch (e) { return { ok: false, faltas: ['Não consegui conferir no Trello se a peça já está comprada. Nada foi alterado — envie de novo em alguns segundos.'] }; }
     (p.reautorizar || []).forEach(function (ch) {
       if (!porChave[ch] || !autsAntes.some(function (a) { return a.chave === ch; })) return;
       if (pagosR.some(function (n) { return n.indexOf(ch) >= 0; })) return;   // comprada: a compra tem de ser cancelada antes
@@ -2008,7 +2030,7 @@ function vdf_enviarDiretoria(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
   var ctx = vd_contexto_();
-  var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,idBoard,shortLink,shortUrl,labels' } });
+  var card = vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,idBoard,shortLink,shortUrl,labels' } }));
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro.'] };
   var an = vd_analisar_(card.desc, card.name), lista = vdf_nomeLista_(ctx, card.idList);
   if (lista === VDF_LISTA_PENDENTE) return { ok: false, faltas: ['Este card já está com a diretoria (PENDENTE AUTORIZAR).'] };
@@ -2089,7 +2111,7 @@ function vdf_arquivarRecusado_(card, an, naos, me, token) {
   if (!vdf_ncConsultorLigada_()) return false;
   if (!vdf_ehParticular_(card, an) || an.dados.tipo === 'RETORNO' || /\bRETORNO\b/i.test(card.name || '')) return false;
   if ((an.pecas || []).length || !(an.naoComprar || []).length) return false;              // sobrou peça para decidir/comprar
-  if (vd_autorizacoesDaDescricao_(vd_api_('/cards/' + card.id, { query: { fields: 'desc' } }).desc, (an.pecas || []).concat(an.naoComprar || [])).length) return false;
+  if (vd_autorizacoesDaDescricao_(vdf_comCompleta_(vd_api_('/cards/' + card.id, { query: { fields: 'desc' } })).desc, (an.pecas || []).concat(an.naoComprar || [])).length) return false;
   var ls = vd_api_('/cards/' + card.id, { query: { fields: 'id', checklists: 'all', checkItem_fields: 'name' } }).checklists || [];
   if (ls.some(function (k) { return (k.checkItems || []).length > 0; })) return false;      // algo comprado, fornecido ou em devolução
   var motivos = (an.naoComprar || []).map(function (x) { return x.naoMotivo; }).filter(function (t, i, a) { return t && a.indexOf(t) === i; });
@@ -2108,7 +2130,7 @@ function vdf_autorizar(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
   var ctx = vd_contexto_();
-  var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels' } });
+  var card = vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels' } }));
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro — não recebe autorização.'] };
   var an = vd_analisar_(card.desc, card.name);
   /* 01/12/2026 (Weslley, ATV4G70 F350 · O.S. 2802: "meu comprador deve poder marcar isso também, hoje isso só eu posso" — a compra
@@ -2149,15 +2171,16 @@ function vdf_autorizar(token, p) {
   }
   if (ncComp) {
     // comprador: 🚫 em qualquer peça da oficina, com motivo, desde que não esteja comprada (comprada: cancelar a compra antes)
-    var semMotC = [], compradasC = [], pagasC = null;
+    var semMotC = [], compradasC = [], pagasC = null, semLerPagas = false;
     var doComp = (p.marcas || []).filter(function (m) {
       var pc = m && m.naoComprar && porChave[m.chave];
       if (!pc || marcas.indexOf(m) >= 0) return false;
       if (String(m.motivo || '').replace(/[^A-Za-zÀ-ÿ]/g, '').length < 3) { semMotC.push(vd_nomePeca_(pc)); return false; }
-      if (pagasC === null) { try { pagasC = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } })); } catch (e) { pagasC = []; } }
+      if (pagasC === null) { try { pagasC = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } })); } catch (e) { pagasC = []; semLerPagas = true; } }
       if (pagasC.some(function (nm) { return nm.indexOf(m.chave) >= 0; })) { compradasC.push(vd_nomePeca_(pc)); return false; }
       return true;
     });
+    if (semLerPagas) return { ok: false, faltas: ['Não consegui conferir no Trello se a peça já está comprada. Nada foi alterado — envie de novo em alguns segundos.'] };
     var faltasC = semMotC.map(function (n) { return n + ': não comprar — escreva o motivo (ex.: peça incluída por engano).'; })
       .concat(compradasC.map(function (n) { return n + ': já está comprada — cancele a compra antes (aba Compra) e depois marque não comprar.'; }));
     if (faltasC.length) return { ok: false, faltas: faltasC };
@@ -2438,7 +2461,7 @@ function vdf_devolverCotacao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
   var ctx = vd_contexto_();
-  var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels' } });
+  var card = vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels' } }));
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro.'] };
   var an = vd_analisar_(card.desc, card.name);
   if (!vdf_podeDevolver_(me, card, an)) return { ok: false, faltas: ['Só a diretoria pode devolver a cotação' + (an.pecas.some(function (x) { return x.particular; }) ? ' deste card (tem peças da seguradora junto com as particulares)' : '') + ' — sua conta: ' + me.username + '. Escreva a observação na peça e autorize só o que estiver certo.'] };
@@ -2567,7 +2590,7 @@ function vdf_salvarCompra(token, p) {
   p = vdf_entrada_(p);
   if (!vdf_podeComprar_(me)) return { ok: false, faltas: ['Só o setor de compras (ou a diretoria) registra compra — sua conta: ' + me.username + '.'] };
   var ctx = vd_contexto_();
-  var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels' } });
+  var card = vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels' } }));
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro — não recebe cotação nem compra.'] };
   if (!vdf_temOrdemAut_(card)) return { ok: false, faltas: ['🏷️ FALTA A ETIQUETA ORDEM AUTORIZADA — confira no Databox se a ordem está autorizada e o orçamento importado. Se estiver tudo certo, coloque a etiqueta no card e envie de novo; se não, avise o solicitante no card.'] };
   // (revisão 07/10/2026, Weslley) autorização parcial é rascunho: compra só depois de a diretoria ENVIAR a autorização
@@ -2646,7 +2669,7 @@ function vdf_salvarCompra(token, p) {
     try {
       complMarcas.forEach(function (x) { x.peca.compStatus = x.status; x.peca.compPor = x.por; });
       vdf_regravarLinhasPeca_(card, complMarcas.map(function (x) { return x.peca; }), token);
-      card.desc = vd_api_('/cards/' + card.id, { query: { fields: 'desc' } }).desc;
+      card.desc = vdf_comCompleta_(vd_api_('/cards/' + card.id, { query: { fields: 'desc' } })).desc;
       txtCompl = '\n' + complMarcas.map(function (x) { return (x.status === 'AUTORIZADO' ? '✅ Complementar autorizado pela seguradora e importado no Databox: ' : '⚠️ **Comprado antes da autorização do complementar** — liberado por ' + x.por + ': ') + vd_nomePeca_(x.peca); }).join('\n');
     } catch (e) { console.log('compl/compra: ' + e); }
   }
@@ -2671,7 +2694,11 @@ function vdf_salvarCompra(token, p) {
       if (autChA.length && autChA.indexOf(k) < 0) return;
       if (!nomesA.some(function (nm) { return vd_casaItem_(nm, k); })) pendentesDepois.push(vd_nomePeca_(x));
     });
-  } catch (e) {}
+  } catch (e) {
+    console.log('compra/conferir PAGAS: ' + e);
+    // 23/12/2026 (revisão): sem conseguir ler o PAGAS, "nada pendente" levava o card a FALTA CHEGAR sem compra
+    if (!parcial) return { ok: false, faltas: ['Não consegui conferir no Trello o que ainda falta comprar. Nada foi alterado — envie de novo em alguns segundos.'] };
+  }
   if (!parcial && pendentesDepois.length) return { ok: false, faltas: ['Ainda falta comprar ' + pendentesDepois.length + ' peça(s): ' + pendentesDepois.join('; ') + '. Para guardar o que já tem, use **💾 Salvar parcial**.'] };
   if (!compras.length && !parcial) {
     // nada novo e nada pendente: só fecha (move) o que foi salvo parcialmente
@@ -3008,7 +3035,7 @@ function vdf_salvar(token, p) {
   if (p.shortLink) {
     // 26/10/2026 (velocidade): o card vem UMA vez com checklists e anexos — as conferências abaixo (peça travada, FORNECIMENTO
     // no checklist, orçamento anexado, anexo repetido, link 💰) reaproveitam esta leitura em vez de pedir o card de novo
-    card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard', checklists: 'all', checkItem_fields: 'name,state,due', attachments: 'true', attachment_fields: 'name,fileName,bytes,date,isUpload,url', customFieldItems: 'true' } });
+    card = vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard', checklists: 'all', checkItem_fields: 'name,state,due', attachments: 'true', attachment_fields: 'name,fileName,bytes,date,isUpload,url', customFieldItems: 'true' } }));
     if (!extra.origemOrc) {
       try { var mOrc = vd_limpar_(card.desc || '').match(/OR[ÇC]AMENTO IMPORTADO \(([^)]*)\)/i); if (mOrc) extra.origemOrc = mOrc[1]; } catch (e) {}
     }
@@ -3025,6 +3052,16 @@ function vdf_salvar(token, p) {
       pecas = pecas.filter(function (x) { if (x.particular || x.naoComprar) return true; paraFo2.push(vd_pecaParaFo_(x, nomeCss)); return false; });
       if (paraFo2.length) { fo = fo.concat(paraFo2); extra.fo = fo; orc = orc || { origem: 'CSS' }; }
       if (p.complemento && (p.complemento.oficina || []).length) { var cc2 = vd_orcCss_(p.complemento, nomeCss); p.complemento = { origem: p.complemento.origem, oficina: [], fo: cc2.fo }; }
+    }
+    /* 23/12/2026 (revisão do formulário): a tela manda a lista INTEIRA de peças. Peça que outra pessoa (ou o robô) incluiu depois que
+     * a tela abriu não está nela e era apagada com "ok". p.basePecas = o que a tela tinha ao abrir (tela antiga não manda: como antes). */
+    if (Array.isArray(p.basePecas) && !cssCard) {
+      var chN = function (k) { return vdf_limparTexto_(k).trim(); }, conhec = {};
+      p.basePecas.forEach(function (k) { conhec[chN(k)] = 1; });
+      pecas.concat(fo, (p.complemento && p.complemento.oficina) || [], (p.complemento && p.complemento.fo) || []).forEach(function (x) { if (x) conhec[chN(vd_chavePeca_(x))] = 1; });
+      var anB = vd_analisar_(card.desc, card.name);
+      var entrou = (anB.pecas || []).concat(anB.naoComprar || []).filter(function (x) { var k = chN(vd_chavePeca_(x)); return k && !conhec[k]; });
+      if (entrou.length) return { ok: false, mudouNoCard: true, faltas: ['O pedido mudou no card depois que você abriu esta tela: ' + entrou.map(vd_nomePeca_).join('; ') + '. Se salvasse agora, isso seria apagado — por isso nada foi alterado. Acrescente essa(s) peça(s) aqui com o mesmo código e descrição, ou abra o card de novo e refaça a sua mudança.'] };
     }
     lista = vd_api_('/lists/' + card.idList, { query: { fields: 'name' } }).name;
     posCot = vdf_ehPosCotacao_(lista);
@@ -3069,8 +3106,12 @@ function vdf_salvar(token, p) {
       var eraPart = vdf_ehParticular_(cardOr, anOr);
       var tNovo = vd_tipoNormPedido_(n.tipo);
       var tVelho = anOr.dados.tipo || (eraPart ? 'PARTICULAR' : 'SEGURADORA');
+      // 23/12/2026 (revisão): trocar a SEGURADORA para CARGLASS/PILKINGTON/AUTOGLASS/MAXPAR também vira particular — a trava olhava
+      // só o tipo e o consultor passava a autorizar sozinho. Vale o tipo que o pedido vai ter de fato, antes e depois.
+      if ((tNovo || 'SEGURADORA') === 'SEGURADORA' && vd_pagadorParticular_(n.seguradora)) tNovo = 'PARTICULAR';
+      if (tVelho === 'SEGURADORA' && vd_pagadorParticular_(anOr.dados.seguradora)) tVelho = 'PARTICULAR';
       if (anOr.pecas.length && tNovo && tVelho !== tNovo)
-        return { ok: false, faltas: ['Só a diretoria muda o tipo do pedido (seguradora / particular / retorno).'] };
+        return { ok: false, faltas: ['Só a diretoria muda o tipo do pedido (seguradora / particular / retorno).' + (vd_pagadorParticular_(n.seguradora) && vd_tipoNormPedido_(n.tipo) !== 'PARTICULAR' ? ' ' + vd_pagadorParticular_(n.seguradora) + ' é pedido particular.' : '')] };
       var orPor = {};
       anOr.pecas.forEach(function (x) { orPor[vd_chavePeca_(x)] = x; });
       // 30/10/2026 (UCN8F48, Jeziel): em pedido PARTICULAR toda peça é do cliente (vd_analisar_ marca todas particular) e o
@@ -3229,7 +3270,8 @@ function vdf_salvar(token, p) {
   // card NOVO com placa que já tem card aberto no quadro: só cria com confirmação explícita (criarMesmoAssim)
   if (!p.shortLink && !p.criarMesmoAssim) {
     var jaTem = [];
-    try { jaTem = vdf_buscarPlaca(token, d.placa, d.chassi).filter(function (c) { return !c.arquivado; }); } catch (e) { jaTem = []; }
+    try { jaTem = vdf_buscarPlaca(token, d.placa, d.chassi).filter(function (c) { return !c.arquivado; }); }
+    catch (e) { console.log('card novo/conferir placa: ' + e); return { ok: false, faltas: ['Não consegui conferir no Trello se esta placa já tem card aberto. Nada foi criado — envie de novo em alguns segundos.'] }; }   // 23/12/2026: falha virava card repetido
     if (jaTem.length) return { ok: false, duplicado: jaTem, placa: d.placa, faltas: ['Já existe card aberto com esta placa/chassi: ' + jaTem.map(function (c) { return c.nome + ' (' + c.lista + (c.porChassi ? ', mesmo chassi' : '') + ')'; }).join('; ') + '. Atualize esse card ou confirme que quer criar outro.'] };
   }
 
@@ -3305,7 +3347,7 @@ function vdf_salvar(token, p) {
     try { nPagas = vd_checklistPagas_(card.id, compras, token); } catch (e) {}
     // registra a compra na descrição, abaixo da linha de cotação
     try {
-      var cAtual = vd_api_('/cards/' + card.id, { query: { fields: 'desc' } });
+      var cAtual = vdf_comCompleta_(vd_api_('/cards/' + card.id, { query: { fields: 'desc' } }));
       var dv = vd_dividir_(cAtual.desc);
       var linhas = compras.map(function (c) {
         return 'COMPRADO: ' + String(c.fornecedor).trim().toUpperCase() + ' - ' + (c.codigo ? String(c.codigo).replace(/\s+/g, '').toUpperCase() + ' ' : '') + String(c.descricao || '').trim().toUpperCase() +
@@ -3543,7 +3585,8 @@ function vdf_salvar(token, p) {
       try { ev_registrar_('PEDIDO EDITADO', card, me.username, [], { detalhe: 'nota de refaturamento: ' + (refatAgora.sim ? 'SIM' + (refatAgora.cnpj ? ' (CNPJ ' + refatAgora.cnpj + ')' : '') : 'NÃO') }); } catch (e2) {}
     }
   } catch (e) { console.log('refaturamento/comentário: ' + e); }
-  return { ok: true, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn };
+  return { ok: true, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn,
+    basePecas: vdf_basePecas_({ pecas: pecas.concat(compOf) }) };
 }
 
 /** Sobe um arquivo do formulário para a pasta temporária (sem ler) — fotos, capa etc. */
@@ -3564,7 +3607,7 @@ function vdf_cotacaoIndisponivel(token, p) {
   p = vdf_entrada_(p);
   if (!vdf_podeComprar_(me)) return { ok: false, faltas: ['Só o setor de compras (ou a diretoria) registra cotação indisponível — sua conta: ' + me.username + '.'] };
   var ctx = vd_contexto_();
-  var card = vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels', checklists: 'all', checkItem_fields: 'name' } });
+  var card = vdf_comCompleta_(vd_api_('/cards/' + p.shortLink, { query: { fields: 'name,desc,idList,shortLink,shortUrl,idBoard,labels', checklists: 'all', checkItem_fields: 'name' } }));
   if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro.'] };
   var an = vd_analisar_(card.desc, card.name);
   var porChave = {}; an.pecas.forEach(function (x) { porChave[vd_chavePeca_(x)] = x; });

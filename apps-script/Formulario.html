@@ -2588,7 +2588,8 @@ function coletar() {
       arquivos: ANEXOS.map(function (a) { return { fileId: a.fileId, tipo: a.capa ? 'capa' : (a.tipo || ''), origem: a.origem || '' }; }),
       novo: { tipo: modoMisto() ? 'SEGURADORA' : tipoPedido(), carro: $('carro').value, cor: $('cor').value, seguradora: $('seguradora').value, sinistro: $('sinistro').value, unidade: $('unidade').value },
       orcamento: ORC,
-      complemento: COMP
+      complemento: COMP,
+      basePecas: (CARD_EDICAO && CARD && CARD.shortLink === CARD_EDICAO && CARD.basePecas) || undefined   // 23/12/2026: peças do card ao abrir (o servidor não deixa apagar a que entrou depois)
     }
   };
 }
@@ -2689,6 +2690,7 @@ function enviarPayload(payload) {
     $('btnEnviar').disabled = false; if ($('btnParcial')) $('btnParcial').disabled = false; mostrar('enviando', false);
     if (!r.ok && r.duplicado && r.duplicado.length) return confirmarDuplicado(r, payload);
     if (!r.ok) return mostrarErros(r.faltas);
+    if (r.basePecas && CARD && CARD.shortLink === r.shortLink) CARD.basePecas = r.basePecas;
     guardar('vd_card_pend', null);
     $('msgSucesso').innerHTML = (r.novo ? '✅ Card criado: ' : '✅ Card atualizado: ') + '<b>' + esc(r.nome) + '</b>'
       + (/EM COTA/.test(r.acao || '') && /volta/.test(r.acao || '') ? '<br>O card voltou para EM COTAÇÃO.' : '')
