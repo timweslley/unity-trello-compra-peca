@@ -18,6 +18,7 @@ import { trello } from '../trello/api.js';
 import { Adiantador } from './adiantar.js';
 import { MemoriaBanco } from './memoria.js';
 import { propsDaLeitura } from './leituraProps.js';
+import { UltimaEscrita, type Lote } from './propsPendentes.js';
 import { Pedidos, type Estado } from './pedidos.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -444,11 +445,13 @@ const escritasRecentes = new Map<string, { v: string | null; em: number }>();
 const MEMORIA = new MemoriaBanco((sql, params) => consulta(sql, params));
 const memoriaLigada = (): boolean => !!CFG.bancoUrl && !!URL_APP && process.env.MEMORIA_BANCO !== 'NAO';
 export async function resumoMemoria(): Promise<unknown> { return memoriaLigada() ? MEMORIA.resumo() : { ok: true, desligada: true }; }
-function lembrarEscritas(set: Record<string, string>, del: string[]): void {
+const ULTIMA_ESCRITA = new UltimaEscrita();
+function lembrarEscritas(set: Record<string, string>, del: string[]): number {
   if (memoriaLigada()) MEMORIA.anotar(set, del);
   const agora = Date.now();
   for (const [k, v] of Object.entries(set)) escritasRecentes.set(k, { v, em: agora });
   for (const k of del) escritasRecentes.set(k, { v: null, em: agora });
+  return ULTIMA_ESCRITA.anotar(set, del);
 }
 function renovarProps(): Promise<void> {
   const inicio = Date.now();
@@ -896,10 +899,10 @@ class Contexto {
     const set = this.pend.set, del = [...this.pend.del];
     if (!Object.keys(set).length && !del.length) return;
     if (espelhoProps) { Object.assign(espelhoProps.v, set); del.forEach((k) => delete espelhoProps!.v[k]); }
-    lembrarEscritas(set, del);
-    filaDevolver = filaDevolver.then(() => this.enviarProps(ex, set, del)).catch(() => null);
+    const em = lembrarEscritas(set, del);
+    filaDevolver = filaDevolver.then(() => this.enviarProps(ex, set, del, em)).catch(() => null);
   }
-  private async enviarProps(ex: Execucao, set: Record<string, string>, del: string[]): Promise<void> {
+  private async enviarProps(ex: Execucao, set: Record<string, string>, del: string[], em: number): Promise<void> {
     let erro = '';
     for (let i = 0; i < 3; i++) {
       try { await chamarAppsScript('vdf_servidorProps', [CFG.trello.token, { set, del }], 40_000); await refazerPropsPendentes(); return; }
@@ -908,7 +911,7 @@ class Contexto {
     ex.erro = ('propriedades não devolvidas ao Apps Script: ' + erro).slice(0, 200);
     console.error('[gravação do principal] ' + ex.erro, Object.keys(set), del);
     await consulta(`INSERT INTO guardado (nome, valor, em) VALUES ($1, $2, now()) ON CONFLICT (nome) DO UPDATE SET valor = EXCLUDED.valor, em = now()`,
-      ['props_pendentes_' + Date.now(), JSON.stringify({ set, del })]).catch(() => null);
+      ['props_pendentes_' + Date.now(), JSON.stringify({ set, del, em })]).catch(() => null);
   }
   chamar(fn: string, args: unknown[]): Promise<unknown> { return this.enviar({ tipo: 'chamar', fn, args }); }
   /** Liga o trabalhador antes da primeira chamada (partida a frio fora do caminho do usuário). */
@@ -923,8 +926,9 @@ async function refazerPropsPendentes(): Promise<number> {
   try {
     const linhas = await consulta<{ nome: string; valor: string }>(`SELECT nome, valor FROM guardado WHERE nome LIKE 'props_pendentes_%' ORDER BY nome LIMIT 10`);
     for (const l of linhas) {
-      const v = (typeof l.valor === 'string' ? JSON.parse(l.valor) : l.valor) as { set: Record<string, string>; del: string[] };
-      await chamarAppsScript('vdf_servidorProps', [CFG.trello.token, { set: v.set || {}, del: v.del || [] }], 40_000);
+      const v = (typeof l.valor === 'string' ? JSON.parse(l.valor) : l.valor) as Lote;
+      const vale = ULTIMA_ESCRITA.aindaVale(v, v.em ?? (Number(l.nome.replace('props_pendentes_', '')) || 0));   // o que foi gravado de novo depois não volta
+      if (Object.keys(vale.set).length || vale.del.length) await chamarAppsScript('vdf_servidorProps', [CFG.trello.token, vale], 40_000);
       await consulta(`DELETE FROM guardado WHERE nome = $1`, [l.nome]); n++;
     }
   } catch (e) { console.error('[gravação do principal] refazer propriedades', (e as Error).message); }
