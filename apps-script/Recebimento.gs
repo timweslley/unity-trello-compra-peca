@@ -861,12 +861,37 @@ function rc_nfNumeroDoNome_(nome) {
 /* 23/12/2026 (Weslley): a ligação nota ↔ peça ficava presa ao anexo — trocar o arquivo por outro da MESMA nota (nota crua pela
  * batizada, cópia repetida apagada) deixava a compra "sem nota" e o card voltava de coluna. O anexo ligado saiu do card e existe
  * UMA nota de compra com o mesmo número: a ligação vale para ela. Devolve uma cópia das ligações com o anexo certo. */
+/** 23/12/2026 (AYI7B07, AOA0H08, BCK3G37): número e emitente de uma nota — do nome ou, se o nome não traz o número ("NF ML + resumo - …",
+ *  "scan.pdf"), da leitura já guardada. Não lê o arquivo; sem leitura guardada, vem vazio. */
+function rc_nfDadosNota_(a) {
+  var n = rc_nfNumeroDoNome_(a.name), e = rc_nfEmitenteDoNome_(a.name);
+  if (!n) try { var r = JSON.parse(vd_anxGet_(a.id) || 'null'); if (r && r.nf && +r.nf.numero) { n = String(+r.nf.numero); e = r.nf.emitente || ''; } } catch (x) {}
+  return { n: n, e: e };
+}
+/** Ligação cujo anexo saiu do card (número conhecido, e nenhuma nota do card provou ser a mesma). */
+function rc_nfQuebradas_(card, ligas) {
+  var tem = {}; (card.attachments || []).forEach(function (a) { tem[a.id] = 1; });
+  return Object.keys(ligas).filter(function (k) { return ligas[k] && ligas[k].a && !tem[ligas[k].a] && +ligas[k].n; });
+}
+/** Lê as notas sem número no nome quando há ligação quebrada: a nota trocada pode ser uma delas. Devolve quantas faltam ler. */
+function rc_lerNotasTrocadas_(card, fim) {
+  var faltam = 0;
+  if (!rc_nfQuebradas_(card, rc_nfPecasCard_(card)).length) return 0;
+  (card.attachments || []).forEach(function (a) {
+    if (!rc_nfDeCompra_(a) || rc_nfNumeroDoNome_(a.name) || !a.url || !vd_anexoLegivel_(a) || vd_anxTem_(a.id)) return;
+    if (RC_NF_LEITURAS.feitas >= RC_NF_LEITURAS.max || (fim && Date.now() > fim - 12 * 1000)) { faltam++; return; }
+    RC_NF_LEITURAS.feitas++;
+    try { if (!vd_lerAnexoTrello_(a, { nfCods: true })) faltam++; } catch (e) { faltam++; console.log('nota trocada ' + card.shortLink + ': ' + e); }
+  });
+  return faltam;
+}
 function rc_nfPecasCard_(card) {
   var o = rc_nfPecas_(card.id), out = {}, tem = {}, porNum = {}, base = {};
   var chE = function (e) { return rc_nfPalavras_(e).sort().join(' ') || String(e || ''); };   // "IMPERIAL" = "IMPERIAL COM DE PECAS LTDA"
+  var quebrou = rc_nfQuebradas_(card, o).length > 0;   // só então vale a pena abrir a leitura guardada das notas
   (card.attachments || []).forEach(function (a) {
-    tem[a.id] = 1; if (!rc_nfDeCompra_(a) || /^\s*NFS-?e\b/i.test(String(a.name || ''))) return;
-    var n = rc_nfNumeroDoNome_(a.name); if (n) (porNum[n] = porNum[n] || []).push({ id: a.id, e: chE(rc_nfEmitenteDoNome_(a.name)) });
+    tem[a.id] = 1; if (!quebrou || !rc_nfDeCompra_(a) || /^\s*NFS-?e\b/i.test(String(a.name || ''))) return;
+    var d = rc_nfDadosNota_(a); if (d.n) (porNum[d.n] = porNum[d.n] || []).push({ id: a.id, e: chE(d.e) });
   });
   (card.checklists || []).forEach(function (k) { (k.checkItems || []).forEach(function (i) { base[i.id] = String(i.name || ''); }); });
   Object.keys(o).forEach(function (k) {
@@ -938,10 +963,10 @@ function vdf_indicarNota(token, p) {
   if (!(rc_nfDeCompra_(at) || rc_nfCandidata_(at))) return { ok: false, faltas: ['Este anexo não é nota fiscal de compra da oficina.'] };
   var pagas = vdf_itensRecebimento_(card).filter(function (i) { return /^PAGAS/.test(i.lista); });
   var ids = (p.ids || []).map(String), liga = rc_nfPecasCard_(card), nv = {}, entrou = [], saiu = [];
-  var numero = rc_nfNumeroDoNome_(at.name);
+  var dadosNf = rc_nfDadosNota_(at);
   pagas.forEach(function (i) {
     var sel = ids.indexOf(i.id) >= 0, ja = liga[i.id] && liga[i.id].a === at.id, nomeP = String(i.base || i.nome).split(/\s+-\s+/)[0];
-    if (sel && !ja) { nv[i.id] = { a: at.id, n: numero, q: me.username, e: rc_nfEmitenteDoNome_(at.name) }; entrou.push(nomeP + (liga[i.id] && liga[i.id].s ? ' (estava autorizada sem nota)' : '')); }
+    if (sel && !ja) { nv[i.id] = { a: at.id, n: dadosNf.n, q: me.username, e: dadosNf.e }; entrou.push(nomeP + (liga[i.id] && liga[i.id].s ? ' (estava autorizada sem nota)' : '')); }
     else if (!sel && ja) { nv[i.id] = null; saiu.push(nomeP); }
   });
   if (!entrou.length && !saiu.length) return { ok: true, nada: true, n: 0 };
@@ -1198,7 +1223,7 @@ function rc_varrerEncerrado_() {
     if (Date.now() > fim) return;
     try {
       // nota anexada à mão: confere o conteúdo e batiza antes de decidir (só com tudo recebido — senão a nota ainda não segura nada)
-      if (!vdf_cardProtegido_(c.name || '') && !vdf_itensRecebimento_(c).some(function (i) { return !i.ok; })) { rc_lerNotasMao_(c, fim); rc_lerCodsNotas_(c, fim); }
+      if (!vdf_cardProtegido_(c.name || '') && !vdf_itensRecebimento_(c).some(function (i) { return !i.ok; })) { rc_lerNotasMao_(c, fim); rc_lerCodsNotas_(c, fim); rc_lerNotasTrocadas_(c, fim); }
       var lib = rc_liberarEncerrado_(c, ctx, null, 'robô', { comentar: true });
       if (lib.movido) { n++; return; }
       // 06/11/2026 (AAZ0E84 Cherokee: em ENCERRADO desde 22/10 com devolução aguardando NF — a regra de 05/11 leva para FALTA
@@ -1274,6 +1299,7 @@ function rc_devolverEntregues_(ctx, fim) {
     // 13/11/2026: antes de devolver, lê os PDFs anexados à mão (nota de verdade é batizada e passa a contar); enquanto houver
     // candidato por ler o card fica — só volta para ENCERRADO depois de conferido o conteúdo de todos
     if (rc_lerNotasMao_(c, fim) > 0) return;
+    if (rc_lerNotasTrocadas_(c, fim) > 0) return;   // 23/12/2026: a nota ligada foi trocada por outro arquivo — confere antes de devolver
     nf = rc_notasOficina_(c);
     if (!nf.faltamN) return;
     var movido = vdf_moverPara_(c, ctx, RC.LISTA_FIM, null, 'robô');
