@@ -59,6 +59,21 @@ describe('orçamentos', () => {
     const pn = R.vd_lerOrcamento_('OPERAÇÕES QTD. CÓDIGO TIPO TÍTULO FORNECIMENTO PREÇO DESCONTO PREÇO LÍQUIDO T 1,00 1 00000010 205/55R16 PNEU DUNLOP Oficina R$ 500,00 - R$ 500,00 R I 0,50 1 BANCO DIANTEIRO DIR Oficina - - -');
     expect(pn.oficina.map((p: any) => [p.pneu, p.medida, p.codigoAntigo || ''])).toEqual([[true, '205/55R16', '']]);
   });
+  it('Cilia: número ou letra colados entre o código e a descrição (23/12/2026, BAC4C86 e UBF2C91)', () => {
+    const cab = 'OPERAÇÕES QTD. CÓDIGO TIPO TÍTULO FORNECIMENTO PREÇO DESCONTO PREÇO LÍQUIDO ';
+    const r = R.vd_lerOrcamento_(cab + 'T 0,50 1 921021S000 11FAROL DIREITO \n(MÁSCARA NEGRA)Seguradora R$ 1.000,00 50,00 R$ 500,00 T 0,50 1 921011S000 10FAROL ESQUERDO \n(MÁSCARA NEGRA)Seguradora R$ 1.000,00 50,00 R$ 500,00 T 2,00 1 727127804RPARABRISA \n(CONSULTAR VIN) Oficina R$ 1.000,00 20,00 R$ 800,00 T 1,00 1 52181025PARACHOQUE DIANT Oficina R$ 100,00 - R$ 100,00');
+    expect(r.fo.map((p: any) => [p.codigo, p.descricao, p.codigoAntigo || '', p.valorOrc])).toEqual([['921021S000', 'FAROL DIREITO MASCARA NEGRA', '', 500], ['921011S000', 'FAROL ESQUERDO MASCARA NEGRA', '', 500]]);
+    expect(r.oficina.map((p: any) => [p.codigo, p.descricao, p.valorOrc])).toEqual([['727127804R', 'PARABRISA CONSULTAR VIN', 800], ['52181025', 'PARACHOQUE DIANT', 100]]);
+  });
+  it('Cilia: PG = genuína e PO = original, também coladas na descrição (23/12/2026, BDQ4E27)', () => {
+    const r = R.vd_lerOrcamento_('OPERAÇÕES QTD. CÓDIGO TIPO TÍTULO FORNECIMENTO PREÇO DESCONTO PREÇO LÍQUIDO T - 1 525760D110 PG GUIA ESQ DO PARACHOQUE TRAS Oficina R$ 66,96 10,00 R$ 60,26 T 0,30 1 8156198010 PGLANTERNA TRASEIRA ESQ Oficina R$ 100,00 10,00 R$ 90,00 T 0,30 1 8156198011 PO LANTERNA TRASEIRA DIR Oficina R$ 100,00 10,00 R$ 90,00');
+    expect(r.oficina.map((p: any) => [p.descricao, p.dica])).toEqual([['GUIA ESQ DO PARACHOQUE TRAS', 'GENUÍNA'], ['LANTERNA TRASEIRA ESQ', 'GENUÍNA'], ['LANTERNA TRASEIRA DIR', 'ORIGINAL']]);
+  });
+  it('cor azul do carro não vira seguradora AZUL (23/12/2026, RWE9J76)', () => {
+    const l = R.vd_lerOrcamento_('Placa \nABC-1D23 Seguradora \nCor \nazul \nFORNECIMENTO T - 1 5U0807221 GENUINA PARACHOQUE Oficina R$ 10,00');
+    expect([l.seguradora, l.cor]).toEqual(['', 'AZUL']);
+    expect(R.vd_lerOrcamento_('Azul Seguros Cor azul FORNECIMENTO T - 1 5U0807221 GENUINA PARACHOQUE Oficina R$ 10,00').seguradora).toBe('AZUL');
+  });
   it('Websoma/Soma: compra pela oficina × lista das fornecidas pela seguradora', () => {
     const t = `PEÇAS - TROCA (COMPRA PELA OFICINA) Código Descrição Tipo Qde Vlr Desc Vlr PINTURA
       5U0807221 PARACHOQUE DIANT GENUINO 1 1.000,00 10,00 900,00
