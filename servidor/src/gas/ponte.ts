@@ -512,7 +512,10 @@ async function atenderRemoto(op: string, d: any, ctx: Contexto): Promise<unknown
     case 'aba.ler': {
       ctx.abasLidas.add(d);
       // 26/10/2026: a aba pode já estar vindo (pré-leitura em paralelo no começo da chamada) — senão lê agora
-      const v = await (ctx.pre.get(d) || lerAbaRemota(d));
+      // 22/12/2026: a pré-leitura que falhou ficava guardada e toda leitura da aba falhava até o fim do ciclo (77 vezes às 23h38):
+      // descarta e lê de novo
+      const pre = ctx.pre.get(d);
+      const v = await (pre ? pre.catch(() => { ctx.pre.delete(d); return lerAbaRemota(d); }) : lerAbaRemota(d));
       ctx.tam[d] = v.length;
       return v;
     }
