@@ -87,6 +87,12 @@ function postServidor(corpo, ms) {
   return fetch(PU_CFG.URL_SERVIDOR + '?quadro=principal&grava=1', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo), signal: ctl ? ctl.signal : undefined })
     .then(function (r) { return r.text().then(function (t) { clearTimeout(rel); return { status: r.status, texto: t }; }); }, function (e) { clearTimeout(rel); throw e; });
 }
+/* acesso ao Trello vencido abre a tela de entrar, venha a resposta do Google ou do servidor (23/12/2026: na gravação pelo
+ * servidor a pessoa só via "seu acesso expirou", sem ter onde entrar) */
+function erroDaChamada(msg) {
+  if (/^(Error:\s*)?LOGIN:/.test(msg)) { guardar('vd_token', null); TOKEN = ''; if (PU) avisarPai({ vd: 'login' }); telaLogin(); }
+  return new Error(msg.replace(/^(Error:\s*)?(LOGIN:\s*)?/, ''));
+}
 function chamarServidorGravacao(fn, args) {
   var t0 = Date.now(), rid = novoRid();
   function google() { anotarTempo(fn, 'srv-grava→google', Date.now() - t0, false); return chamarGoogle(fn, args); }
@@ -96,7 +102,7 @@ function chamarServidorGravacao(fn, args) {
     anotarTempo(fn, 'srv-grava', Date.now() - t0, !!j.ok);
     if (j.ok) return Promise.resolve(j.r);
     if (/nada gravado/i.test(j.erro || '')) return google();
-    return Promise.reject(new Error(String(j.erro || 'erro').replace(/^Error:\s*/, '')));
+    return Promise.reject(erroDaChamada(String(j.erro || 'erro')));
   }
   function perguntar() {
     var ini = Date.now(), ultima = Date.now();
@@ -172,8 +178,7 @@ function chamarGoogle(fn, args) {
     }
     function erroFinal(msg) {
       if (fim) return; encerrar();
-      if (/^(Error: )?LOGIN:/.test(msg)) { guardar('vd_token', null); TOKEN = ''; if (PU) avisarPai({ vd: 'login' }); telaLogin(); }
-      rejeitar(new Error(msg.replace(/^(Error: )?(LOGIN: )?/, '')));
+      rejeitar(erroDaChamada(msg));
     }
     function falhaDeRede(e) {
       falhas++; ultimoErro = e;
