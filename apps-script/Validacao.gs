@@ -1263,9 +1263,10 @@ function vd_orcCompacto_(lista) {
 /* 12/11/2026 (Weslley: "Zacarias é CSS, toda concessionária que atendemos desta forma igual, não só ela"): a regra vale para
  * a lista de concessionárias abaixo — FANCAR e GERMANO confirmadas por ele; o fornecedor do item FO é o nome que está no título. */
 var VD_CSS = /\b(ZACARIAS|FANCAR|GERMANO)\b/i;
-function vd_cardCss_(nomeCard) { return VD_CSS.test(String(nomeCard || '')); }
+/* 23/12/2026 (Weslley, AWN1H12: "retorno é sempre a oficina que paga, erro operacional"): card de RETORNO nunca é CSS, nem de concessionária. */
+function vd_cardCss_(nomeCard) { return !!vd_nomeCss_(nomeCard); }
 /** Nome da concessionária (CSS) achado no texto, em maiúsculas; '' quando não é card CSS. */
-function vd_nomeCss_(texto) { var m = VD_CSS.exec(String(texto || '')); return m ? m[1].toUpperCase() : ''; }
+function vd_nomeCss_(texto) { if (/\bRETORNO\b/i.test(String(texto || ''))) return ''; var m = VD_CSS.exec(String(texto || '')); return m ? m[1].toUpperCase() : ''; }
 /** Peça no formato da oficina (formulário/orçamento) -> item FO do checklist FORNECIMENTO. */
 function vd_pecaParaFo_(x, forn) {
   return x.pneu ? { pneu: true, medida: x.medida || '', marca: x.marca || x.categoria || '', qtd: x.qtd || '', fornecedor: forn || '' }

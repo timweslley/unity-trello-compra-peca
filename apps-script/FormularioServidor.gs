@@ -3111,7 +3111,8 @@ function vdf_salvar(token, p) {
   var fo = orc && orc.fo ? orc.fo : [];
   /* 08/10/2026 (Weslley, regra fixa): card CSS (ZACARIAS no título / nome do carro) -> toda peça da seguradora é FO:
    * sai da lista da oficina e entra no checklist FORNECIMENTO (fornecedor ZACARIAS). Peça particular continua na oficina. */
-  var nomeCss = vd_nomeCss_((card && card.name) || '') || vd_nomeCss_(n.carro);   // 12/11/2026: lista de concessionárias, não só ZACARIAS
+  var ehRetorno = vd_tipoNormPedido_(n.tipo) === 'RETORNO';   // 23/12/2026 (Weslley): retorno é sempre a oficina que paga — não vira FO
+  var nomeCss = ehRetorno ? '' : vd_nomeCss_(n.carro);   // 12/11/2026: lista de concessionárias, não só ZACARIAS
   var cssCard = !!nomeCss;
   if (cssCard) {
     var paraFo = [];
@@ -3151,7 +3152,7 @@ function vdf_salvar(token, p) {
     } catch (e) { pecasAntes = null; }
     if (vdf_cardProtegido_(card.name)) return { ok: false, faltas: ['Este é o card fixo do quadro — não pode ser usado como pedido. Clique em "Fazer pedido novo em vez disso".'] };
     // CSS pelo título do card (quando o nome do carro não trouxe ZACARIAS): mesma conversão para FO
-    if (!cssCard && vd_cardCss_(card.name)) {
+    if (!cssCard && !ehRetorno && vd_cardCss_(card.name)) {
       cssCard = true; nomeCss = vd_nomeCss_(card.name);
       var paraFo2 = [];
       pecas = pecas.filter(function (x) { if (x.particular || x.naoComprar) return true; paraFo2.push(vd_pecaParaFo_(x, nomeCss)); return false; });
