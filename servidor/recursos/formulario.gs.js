@@ -251,15 +251,27 @@ var SLA = { INTERVALO_MS: 55 * 60 * 1000, REPETIR_DU: 2, REPETIR_FATURAR_DU: 5, 
 var VDF_API = ['vdf_servidorProps', 'vdf_limparCardRotina', 'vdf_rotinaPecasBase', 'vdf_abrir', 'vdf_iniciar', 'vdf_buscarPlaca', 'vdf_carregarCard', 'vdf_lerDocumento',
   'vdf_salvarCotacao', 'vdf_salvarCompra', 'vdf_salvar', 'vdf_subirArquivo', 'vdf_lerAnexoCard', 'vdf_autorizar', 'vdf_devolverCotacao', 'vdf_salvarRecebimento', 'vdf_indicarNota', 'vdf_compraSemNota', 'vdf_cotacaoIndisponivel', 'vdf_compararComplemento', 'vdf_alterarPrevisao', 'vdf_atualizarFornecimento', 'vdf_lerFornecimento', 'vdf_lerFornecimentoAnexo', 'vdf_avisarSolicitante', 'vdf_marcarOrdemAutorizada', 'vdf_padronizarAnexos', 'vdf_padronizarQuadro', 'vdf_padronizarQuadroStatus', 'vdf_textoAnexo', 'vdf_removerRepetidos', 'vdf_consumo', 'vdf_valoresOrcamento', 'vdf_treinoLeitor', 'vdf_treinoResumo', 'vdf_treinoAmostrar', 'vdf_treinoAvaliar', 'vdf_treinoAssinatura', 'vdf_cancelarCompra', 'vdf_salvarRetirada', 'vdf_testeMarcar', 'vdf_propsServidor', 'vdf_anexosAntigosCard', 'vdf_previaFornecimento', 'vdf_foRevertidas', 'vdf_foRevertidaDevolvida', 'vdf_incluirColetaFo', 'vdf_corrigirPeca', 'vdf_fotosCard', 'vdf_fotoCard', 'vdf_definirCapa', 'vdf_ocrServidor', 'vdf_renomearPagas', 'vdf_encerrarSemPecas', 'vdf_salvarDevolucao', 'vdf_cancelarDevolucao', 'vdf_dispensarNfDevolucao', 'vdf_enviarDiretoria', 'vdf_incluirDevolucao', 'vdf_reavaliarColuna', 'vdf_varrerTrocasCodigo'];
 
-// FormularioServidor.gs:71
+// FormularioServidor.gs:35
+var VDF_SERVIDOR = 'https://compra-peca-858550421734.southamerica-east1.run.app/api?quadro=principal&grava=1';
+
+// FormularioServidor.gs:36
+var VDF_REPASSE = { passo: 3000, mudo: 40000, total: 200000 };
+
+// FormularioServidor.gs:38
+var VDF_SO_GOOGLE = ['vdf_servidorProps', 'vdf_propsServidor', 'vdf_ocrServidor', 'vdf_iniciar', 'vdf_abrir', 'vdf_buscarPlaca', 'vdf_carregarCard',
+  'vdf_lerDocumento', 'vdf_lerAnexoCard', 'vdf_lerFornecimento', 'vdf_lerFornecimentoAnexo', 'vdf_textoAnexo', 'vdf_valoresOrcamento', 'vdf_previaFornecimento',
+  'vdf_compararComplemento', 'vdf_fotosCard', 'vdf_fotoCard', 'vdf_foRevertidas', 'vdf_consumo', 'vdf_padronizarQuadro', 'vdf_padronizarQuadroStatus',
+  'vdf_treinoLeitor', 'vdf_treinoResumo', 'vdf_treinoAmostrar', 'vdf_treinoAvaliar', 'vdf_treinoAssinatura'];
+
+// FormularioServidor.gs:118
 var VDF_PROPS_SERVIDOR = ['RC_LOCAIS', 'RC_QUEM', 'VD_COMPRADORES', 'VD_AUTORIZADORES', 'FAT_USUARIOS', 'DU_EXTRAS', 'DU_REMOVER',
   'VD_DIAS_UTEIS', 'SLA_DIAS_COTAR', 'SLA_DIAS_AUTORIZAR', 'SLA_DIAS_RECEBER', 'SLA_DIAS_FATURAR', 'SLA_REPETIR_DU', 'TST_CARDS',
   'VD_FIXO', 'VD_VITRINE', 'VD_TRAVA_DESC'];
 
-// FormularioServidor.gs:158
+// FormularioServidor.gs:205
 var VDF_ME = null;
 
-// FormularioServidor.gs:159
+// FormularioServidor.gs:206
 var VDF_ACOES = [
   [/CÓDIGO CORRIGIDO/, 'corrigiu o código'], [/COTAÇÃO DE REGISTRO/, 'registrou cotação (só registro)'],
   [/COTAÇÃO INDISPONÍVEL/, 'marcou cotação indisponível'], [/COTAÇÃO DEVOLVIDA/, 'devolveu para cotação'], [/^COTAÇÃO$/, 'lançou a cotação'],
@@ -274,64 +286,64 @@ var VDF_ACOES = [
   [/^PEÇAS — local/, 'registrou local/devolução de peça'], [/Encerrado sem peças/i, 'encerrou sem peças'], [/Compras do card antigo/i, 'passou as compras para o padrão novo']
 ];
 
-// FormularioServidor.gs:187
+// FormularioServidor.gs:234
 var VDF_COMPRADORES_PADRAO = 'comprasunity,timweslley,christianfarias23';
 
-// FormularioServidor.gs:194
+// FormularioServidor.gs:241
 var VDF_AUTORIZADORES_PADRAO = 'timweslley,comercialunity,christianfarias23';
 
-// FormularioServidor.gs:212
+// FormularioServidor.gs:259
 var VDF_EQUIPES_PADRAO = 'RONDON: jeziel, edilsontibes1; CASCAVEL: laisalmeida9, lucasmoreira50';
 
-// FormularioServidor.gs:221
+// FormularioServidor.gs:268
 var VDF_EQUIPE_MEM = {};
 
-// FormularioServidor.gs:242
+// FormularioServidor.gs:289
 var VDF_AVISO_PADRAO = 'TOLEDO: marimatos26, sidcleimalmann1; RONDON: jeziel, edilsontibes1; CASCAVEL: cascavelunity; MOURAO: campomouraounitycarservice';
 
-// FormularioServidor.gs:404
+// FormularioServidor.gs:451
 var VD_MARCAS = ['CHEVROLET', 'CHEV', 'GM', 'VOLKSWAGEN', 'VW', 'FORD', 'FIAT', 'TOYOTA', 'HONDA', 'HYUNDAI', 'RENAULT', 'NISSAN',
   'JEEP', 'PEUGEOT', 'CITROEN', 'MITSUBISHI', 'KIA', 'BMW', 'AUDI', 'MERCEDES-BENZ', 'MERCEDES', 'BENZ', 'M.BENZ', 'LAND', 'ROVER',
   'VOLVO', 'CAOA', 'CHERY', 'BYD', 'GWM', 'RAM', 'DODGE', 'SUZUKI', 'SUBARU', 'JAC', 'LIFAN', 'PORSCHE', 'MINI', 'IVECO', 'SCANIA', 'I', 'IMP'];
 
-// FormularioServidor.gs:461
+// FormularioServidor.gs:508
 var VDF_ETIQ_ORDEM = 'ORDEM AUTORIZADA';
 
-// FormularioServidor.gs:476
+// FormularioServidor.gs:523
 var VDF_CAMPO_ORDEM = 'Nº Ordem';
 
-// FormularioServidor.gs:638
+// FormularioServidor.gs:685
 var VD_CORES = ['BRANCO', 'BRANCA', 'PRETO', 'PRETA', 'PRATA', 'CINZA', 'VERMELHO', 'VERMELHA', 'AZUL', 'VERDE', 'AMARELO', 'AMARELA',
   'BEGE', 'MARROM', 'DOURADO', 'DOURADA', 'LARANJA', 'VINHO', 'GRAFITE', 'ROXO', 'ROXA', 'BRONZE', 'CHAMPAGNE'];
 
-// FormularioServidor.gs:642
+// FormularioServidor.gs:689
 var VD_LIXO_TITULO = ['TOL', 'TOLEDO', 'MCR', 'RONDON', 'MARECHAL', 'CVEL', 'CASCAVEL', 'CM', 'CMO', 'MOURAO', 'CAMPO', 'IMAGE', 'PNG', 'JPG', 'JPEG', 'PDF', 'RETORNO', 'INTERNO', 'RETRABALHO', 'GARANTIA'];
 
-// FormularioServidor.gs:961
+// FormularioServidor.gs:1008
 var VDF_FO_TROCAS = [];
 
-// FormularioServidor.gs:1232
+// FormularioServidor.gs:1279
 var VDF_LISTA_PENDENTE = 'PENDENTE AUTORIZAR';
 
-// FormularioServidor.gs:1233
+// FormularioServidor.gs:1280
 var VDF_LISTA_FINALIZADA = 'COTAÇÃO FINALIZADA';
 
-// FormularioServidor.gs:1234
+// FormularioServidor.gs:1281
 var VDF_LISTA_CHEGAR = 'FALTA CHEGAR';
 
-// FormularioServidor.gs:1265
+// FormularioServidor.gs:1312
 var VDF_RX_REMOVE = /^(REMOVIDA|INDISPON[IÍ]VEL)\s*:\s*(.+?)\s+-\s+(.+)\s+-\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)(?:\s+-\s+(.*))?\s*$/i;
 
-// FormularioServidor.gs:1325
+// FormularioServidor.gs:1372
 var VDF_RX_CUSTO = /^(.*?)\s+-\s+🧾\s*PE[ÇC]A\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*FRETE\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*\+\s*IMP[A-Z.]*\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)(?:\s*·\s*🚚\s*PEDIDO\s+([A-Z0-9]{2,10})\s+R?\$?\s*([\d.]+(?:,\d{1,2})?))?\s*$/i;
 
-// FormularioServidor.gs:2071
+// FormularioServidor.gs:2118
 var VDF_ETIQUETA_DIRETORIA = 'APROVAÇÃO DIRETORIA';
 
-// FormularioServidor.gs:2111
+// FormularioServidor.gs:2158
 var VDF_ETIQUETA_PARCIAL = 'COTAÇÃO PARCIAL';
 
-// FormularioServidor.gs:2149
+// FormularioServidor.gs:2196
 var VDF_LISTA_AUTORIZADO = 'AUTORIZADO COMPRA';
 
 // Fornecedores.gs:10
@@ -4396,7 +4408,40 @@ function exc_comprasDoCard_(shortLink) {
   } catch (e) { return []; }
 }
 
-// FormularioServidor.gs:29
+// FormularioServidor.gs:42
+function vdf_postServidor_(corpo) {
+  var r = qt_fetch_(VDF_SERVIDOR, { method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify(corpo), muteHttpExceptions: true });
+  var j = null; try { j = JSON.parse(r.getContentText()); } catch (e) {}
+  return { status: r.getResponseCode(), j: j && typeof j === 'object' && 'ok' in j ? j : null };
+}
+
+// FormularioServidor.gs:48
+function vdf_repassar_(fn, args, rid) {
+  if (VDF_SO_GOOGLE.indexOf(fn) >= 0 || !vd_roboNoServidor_() || vd_prop_('VD_REPASSE', 'SIM') === 'NAO') return null;
+  try {   // sonda sem número de pedido: só vê se o servidor responde, não registra nada
+    var s = vdf_postServidor_({ fn: 'vdf_estadoPedido' });
+    if (s.status !== 200 || !s.j || !s.j.ok) return null;
+  } catch (e) { return null; }
+  rid = rid || Utilities.getUuid();
+  var nada = function (j) { return !j.ok && /nada gravado/i.test(j.erro || ''); };
+  try {
+    var x = vdf_postServidor_({ fn: fn, args: args, rid: rid });
+    if (x.status === 413) return null;
+    if (x.status < 500 && x.j && (x.j.ok || !/^Erro no servidor/.test(x.j.erro || ''))) return nada(x.j) ? null : x.j;
+  } catch (e) { console.log('repasse ' + fn + ': ' + e); }
+  var ini = Date.now(), ultima = ini;
+  while (Date.now() - ultima < VDF_REPASSE.mudo && Date.now() - ini < VDF_REPASSE.total) {
+    var est = null;
+    try { var q = vdf_postServidor_({ fn: 'vdf_estadoPedido', rid: rid }); est = q.j && q.j.ok && q.j.r; } catch (e) {}
+    if (est && est.estado === 'nada') return null;
+    if (est && est.estado === 'feito') { try { var f = JSON.parse(est.resposta); return nada(f) ? null : f; } catch (e) {} }
+    if (est && est.estado === 'rodando') ultima = Date.now();
+    Utilities.sleep(VDF_REPASSE.passo);
+  }
+  return { ok: false, erro: 'Não consegui confirmar se a gravação entrou (servidor sem resposta). Confira o card no Trello antes de enviar de novo.' };
+}
+
+// FormularioServidor.gs:73
 function doPost(e) {
   var out, rid = '', cache = null;
   try {
@@ -4418,9 +4463,12 @@ function doPost(e) {
       cache.put(rid, 'RODANDO', 300);
     }
     VD_NO_FORM = true; VD_COMENT_FALHOU = []; VD_COMENT_DUVIDA = false;
-    var r = globalThis[fn].apply(null, req.args || []);
-    if (VD_COMENT_FALHOU.length && r && typeof r === 'object' && !Array.isArray(r) && r.ok !== false) { r.semComentario = VD_COMENT_FALHOU.join('\n\n').slice(0, 15000); if (VD_COMENT_DUVIDA) r.comentarioIncerto = true; }   // gravou, mas a equipe não foi avisada no card (23/12/2026)
-    out = { ok: true, r: r === undefined ? null : r };
+    out = vdf_repassar_(fn, req.args || [], rid ? String(req.rid) : '');   // 23/12/2026: quem grava é o servidor; null = grava aqui mesmo
+    if (!out) {
+      var r = globalThis[fn].apply(null, req.args || []);
+      if (VD_COMENT_FALHOU.length && r && typeof r === 'object' && !Array.isArray(r) && r.ok !== false) { r.semComentario = VD_COMENT_FALHOU.join('\n\n').slice(0, 15000); if (VD_COMENT_DUVIDA) r.comentarioIncerto = true; }   // gravou, mas a equipe não foi avisada no card (23/12/2026)
+      out = { ok: true, r: r === undefined ? null : r };
+    }
   } catch (err) {
     out = { ok: false, erro: String((err && err.message) || err) };
   } finally {
@@ -4435,7 +4483,7 @@ function doPost(e) {
   return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON);
 }
 
-// FormularioServidor.gs:80
+// FormularioServidor.gs:127
 function vdf_servidorProps(token, op) {
   var me = vdf_usuario_(token), dono = vd_api_('/members/me', { query: { fields: 'id' } });
   if (!me || !dono || me.id !== dono.id) throw new Error('Só o servidor (conta do robô).');
@@ -4478,7 +4526,7 @@ function vdf_servidorProps(token, op) {
   } finally { if (travou) lock.releaseLock(); }
 }
 
-// FormularioServidor.gs:122
+// FormularioServidor.gs:169
 function vdf_propsServidor(token) {
   vdf_usuario_(token);
   var p = PropertiesService.getScriptProperties(), out = {};
@@ -4486,7 +4534,7 @@ function vdf_propsServidor(token) {
   return out;
 }
 
-// FormularioServidor.gs:131
+// FormularioServidor.gs:178
 function vdf_usuario_(token) {
   if (!token) throw new Error('LOGIN: entre com sua conta do Trello.');
   var me;
@@ -4509,7 +4557,7 @@ function vdf_usuario_(token) {
   return me;
 }
 
-// FormularioServidor.gs:172
+// FormularioServidor.gs:219
 function vdf_assinarComentario_(texto, token) {
   if (!VDF_ME || !token || token !== VDF_ME.token || !VDF_ME.username || vd_prop_('VD_ASSINAR_COMENT', 'SIM') === 'NAO') return texto;
   var t = String(texto || ''), u = String(VDF_ME.username), nome = String(VDF_ME.fullName || '');
@@ -4524,30 +4572,30 @@ function vdf_assinarComentario_(texto, token) {
   return (m[1] || '') + '@' + u + ' ' + acao + ' — ' + (m[2] || '') + '**' + titulo + '**' + resto;
 }
 
-// FormularioServidor.gs:188
+// FormularioServidor.gs:235
 function vdf_ehComprador_(me) {
   var lista = String(vd_prop_('VD_COMPRADORES', VDF_COMPRADORES_PADRAO)).toLowerCase().split(/[,;\s]+/).filter(String);
   return lista.indexOf(String(me.username || '').toLowerCase()) >= 0;
 }
 
-// FormularioServidor.gs:195
+// FormularioServidor.gs:242
 function vdf_ehAutorizador_(me) {
   var lista = String(vd_prop_('VD_AUTORIZADORES', VDF_AUTORIZADORES_PADRAO)).toLowerCase().split(/[,;\s]+/).filter(String);
   return lista.indexOf(String(me.username || '').toLowerCase()) >= 0;
 }
 
-// FormularioServidor.gs:200
+// FormularioServidor.gs:247
 function vdf_podeComprar_(me) { return !!me && (vdf_ehComprador_(me) || vdf_ehAutorizador_(me)); }
 
-// FormularioServidor.gs:201
+// FormularioServidor.gs:248
 function vdf_ehParticular_(card, an) {
   return (an.dados.tipo === 'PARTICULAR') || /PARTICULAR/i.test((card.labels || []).map(function (l) { return l.name; }).join(' ')) || /\bPARTICULAR\b/i.test(card.name || '');
 }
 
-// FormularioServidor.gs:205
+// FormularioServidor.gs:252
 function vdf_pecaParticular_(peca, card, an) { return !!(peca && peca.particular) || vdf_ehParticular_(card, an); }
 
-// FormularioServidor.gs:213
+// FormularioServidor.gs:260
 function vdf_equipes_() {
   var out = {};
   String(vd_prop_('VD_EQUIPES', VDF_EQUIPES_PADRAO)).split(';').forEach(function (bloco) {
@@ -4557,7 +4605,7 @@ function vdf_equipes_() {
   return out;
 }
 
-// FormularioServidor.gs:223
+// FormularioServidor.gs:270
 function vdf_equipeDoCard_(card) {
   if (!card || !card.id) return [];
   if (VDF_EQUIPE_MEM[card.id]) return VDF_EQUIPE_MEM[card.id];
@@ -4575,13 +4623,13 @@ function vdf_equipeDoCard_(card) {
   return eq;
 }
 
-// FormularioServidor.gs:243
+// FormularioServidor.gs:290
 function vdf_casaChave_(nome) {
   var n = vd_semAcento_(nome).trim();
   return /MOUR/.test(n) ? 'MOURAO' : /RONDON|MARECHAL/.test(n) ? 'RONDON' : /CASCAVEL/.test(n) ? 'CASCAVEL' : /TOLEDO/.test(n) ? 'TOLEDO' : n;
 }
 
-// FormularioServidor.gs:248
+// FormularioServidor.gs:295
 function vdf_avisarCasa_(card, idOpcao) {
   try {
     var nome = '';
@@ -4597,7 +4645,7 @@ function vdf_avisarCasa_(card, idOpcao) {
   } catch (e) { console.log('avisar a casa: ' + e); return []; }
 }
 
-// FormularioServidor.gs:263
+// FormularioServidor.gs:310
 function vdf_cardDaRotina_(card, criador, props) {
   try { if (props.getProperty('VD_ROTINA_' + card.id)) return true; } catch (e) {}
   if (!criador || !vdf_ehAutorizador_({ username: criador })) return false;
@@ -4607,7 +4655,7 @@ function vdf_cardDaRotina_(card, criador, props) {
   } catch (e) { return false; }
 }
 
-// FormularioServidor.gs:272
+// FormularioServidor.gs:319
 function vdf_donosPart_(card, peca, criador) {
   var eq = vdf_equipeDoCard_(card);
   if (eq.length) return eq.slice();
@@ -4615,7 +4663,7 @@ function vdf_donosPart_(card, peca, criador) {
   return u ? [u] : [];
 }
 
-// FormularioServidor.gs:281
+// FormularioServidor.gs:328
 function vdf_podeAutorizarPeca_(me, card, an, peca, criador) {
   if (!me) return false;
   if (vdf_ehAutorizador_(me)) return true;
@@ -4629,7 +4677,7 @@ function vdf_podeAutorizarPeca_(me, card, an, peca, criador) {
   return String(criador || '').toLowerCase() === u;
 }
 
-// FormularioServidor.gs:295
+// FormularioServidor.gs:342
 function vdf_podeAutorizar_(me, card, an) {
   if (!me) return false;
   if (vdf_ehAutorizador_(me)) return true;
@@ -4639,7 +4687,7 @@ function vdf_podeAutorizar_(me, card, an) {
   return an.pecas.some(function (x) { return vdf_podeAutorizarPeca_(me, card, an, x, criador); });
 }
 
-// FormularioServidor.gs:305
+// FormularioServidor.gs:352
 function vdf_podeDevolver_(me, card, an) {
   if (!me) return false;
   if (vdf_ehAutorizador_(me)) return true;
@@ -4647,7 +4695,7 @@ function vdf_podeDevolver_(me, card, an) {
   return an.pecas.length > 0 && an.pecas.every(function (x) { return vdf_podeAutorizarPeca_(me, card, an, x, criador); });
 }
 
-// FormularioServidor.gs:312
+// FormularioServidor.gs:359
 function vdf_iniciar(token) {
   var me = vdf_usuario_(token);
   var board = vd_api_('/boards/' + vd_board_(), { query: { fields: 'name,shortUrl' } });
@@ -4658,7 +4706,7 @@ function vdf_iniciar(token) {
   };
 }
 
-// FormularioServidor.gs:324
+// FormularioServidor.gs:371
 function vdf_abrir(token, shortLink) {
   if (!token) throw new Error('LOGIN: entre com sua conta do Trello.');
   var base = 'https://api.trello.com/1', b = vd_board_();
@@ -4705,17 +4753,17 @@ function vdf_abrir(token, shortLink) {
   return { info: info, card: card };
 }
 
-// FormularioServidor.gs:371
+// FormularioServidor.gs:418
 function vd_temOrcAnexo_(atts) { return (atts || []).some(function (a) { return /^📄 ORÇ\+? · /.test(String((a && a.name) || '')); }); }
 
-// FormularioServidor.gs:374
+// FormularioServidor.gs:421
 function vdf_itensPagas_(c) {
   var out = [];
   (c.checklists || []).forEach(function (k) { if (/^PAGAS/i.test(String(k.name || '').trim())) (k.checkItems || []).forEach(function (i) { out.push(vd_semAcento_(i.name)); }); });
   return out;
 }
 
-// FormularioServidor.gs:380
+// FormularioServidor.gs:427
 function vdf_pecasAguardandoDecisao_(c, an, auts) {
   var pagas = vdf_itensPagas_(c);
   return ((an && an.pecas) || []).filter(function (x) {
@@ -4724,7 +4772,7 @@ function vdf_pecasAguardandoDecisao_(c, an, auts) {
   });
 }
 
-// FormularioServidor.gs:388
+// FormularioServidor.gs:435
 function vdf_travaPeca_(p, auts, c) {
   var k = vd_chavePeca_(p);
   if (!k) return '';
@@ -4733,14 +4781,14 @@ function vdf_travaPeca_(p, auts, c) {
   return '';
 }
 
-// FormularioServidor.gs:396
+// FormularioServidor.gs:443
 function vdf_sigTrava_(p) {
   return [p.pneu ? 'P' : '', String(p.codigo || '').replace(/\s+/g, '').toUpperCase(),
     p.pneu ? vd_semAcento_(p.medida).replace(/\s+/g, '') : vd_semAcento_(p.descricao).replace(/\s+/g, ' ').trim(),
     p.pneu ? '' : (p.tipos || []).join('/'), String(+(p.qtd || 1) || 1)].join('|');
 }
 
-// FormularioServidor.gs:408
+// FormularioServidor.gs:455
 function vd_carroCurto_(modelo) {
   var ps = vd_semAcento_(modelo).replace(/[\/]/g, ' ').split(/\s+/).filter(String);
   // "VOLKSWAGEN NOVO GOL RALLYE" -> GOL, não NOVO (ATP5105, 08/10/2026)
@@ -4748,12 +4796,12 @@ function vd_carroCurto_(modelo) {
   return '';
 }
 
-// FormularioServidor.gs:415
+// FormularioServidor.gs:462
 function vd_titulo_(placa, carro, cor, seguradora) {
   return [placa, carro, cor, seguradora].map(function (s) { return String(s || '').trim().toUpperCase(); }).filter(String).join(' ');
 }
 
-// FormularioServidor.gs:422
+// FormularioServidor.gs:469
 function vdf_buscarPlaca(token, placa, chassi) {
   vdf_usuario_(token);
   chassi = vd_normChassi_(chassi || '');
@@ -4779,7 +4827,7 @@ function vdf_buscarPlaca(token, placa, chassi) {
   }).concat(vdf_arquivadosDaPlaca_(placa));
 }
 
-// FormularioServidor.gs:449
+// FormularioServidor.gs:496
 function vdf_arquivadosDaPlaca_(placa) {
   if (!vd_placaValida_(placa)) return [];
   try {
@@ -4791,22 +4839,22 @@ function vdf_arquivadosDaPlaca_(placa) {
   } catch (e) { console.log('busca arquivados: ' + e); return []; }
 }
 
-// FormularioServidor.gs:462
+// FormularioServidor.gs:509
 function vdf_temOrdemAut_(card) {
   return (card.labels || []).some(function (l) { return vd_semAcento_(String(l.name || '')).toUpperCase().indexOf(VDF_ETIQ_ORDEM) >= 0; });
 }
 
-// FormularioServidor.gs:466
+// FormularioServidor.gs:513
 function vdf_ehPosCotacao_(nomeLista) {
   return VD.LISTAS_FORA.indexOf(vd_nomeColuna_(nomeLista)) < 0;
 }
 
-// FormularioServidor.gs:471
+// FormularioServidor.gs:518
 function vdf_cardProtegido_(nome) {
   return /NOVO PEDIDO DE PE[ÇC]A/i.test(nome || '') || /^\s*AVISO\b/i.test(nome || '');
 }
 
-// FormularioServidor.gs:477
+// FormularioServidor.gs:524
 function vdf_ordemDoCard_(c) {
   try {
     var d = cf_defs_()[VDF_CAMPO_ORDEM]; if (!d) return '';
@@ -4815,7 +4863,7 @@ function vdf_ordemDoCard_(c) {
   } catch (e) { return ''; }
 }
 
-// FormularioServidor.gs:485
+// FormularioServidor.gs:532
 function vdf_gravarOrdem_(cardId, ordem, card) {
   ordem = String(ordem || '').replace(/\D/g, '');
   if (!ordem) return false;
@@ -4831,7 +4879,7 @@ function vdf_gravarOrdem_(cardId, ordem, card) {
   return true;
 }
 
-// FormularioServidor.gs:500
+// FormularioServidor.gs:547
 function vdf_unidadeDoCard_(c) {
   try {
     var d = cf_defs_()['Unidade']; if (!d) return '';
@@ -4840,13 +4888,13 @@ function vdf_unidadeDoCard_(c) {
   } catch (e) { return ''; }
 }
 
-// FormularioServidor.gs:508
+// FormularioServidor.gs:555
 function vdf_gravarUnidade_(card, idOpcao) {
   if (!idOpcao || vdf_unidadeDoCard_(card) === idOpcao) return false;
   return cf_gravarUnidade_(card.id, idOpcao);
 }
 
-// FormularioServidor.gs:519
+// FormularioServidor.gs:566
 function vdf_limparCardRotina(token, p) {
   var me = vdf_usuario_(token);
   if (!vdf_ehAutorizador_(me)) throw new Error('Só a diretoria.');
@@ -4884,7 +4932,7 @@ function vdf_limparCardRotina(token, p) {
   return { ok: !!(r && r.ok !== false), tirar: tirar, acentos: acento, ficam: pecas.length, resultado: r && r.ok === false ? r.faltas : (r && r.lista) };
 }
 
-// FormularioServidor.gs:556
+// FormularioServidor.gs:603
 function vdf_carregarCard(token, shortLink) {
   var me = vdf_usuario_(token);
   var board = vd_api_('/boards/' + vd_board_(), { query: { fields: 'id' } });
@@ -4895,7 +4943,7 @@ function vdf_carregarCard(token, shortLink) {
   return vdf_montarCard_(c, lista, me);
 }
 
-// FormularioServidor.gs:568
+// FormularioServidor.gs:615
 function vdf_comCompleta_(card) {
   if (!card || !card.id) return card;
   var ruim = function () { return VD_CMP_FALHA[card.id] && !/(^|\n)\s*\**\s*PE[ÇC]AS\s*\**\s*:/i.test(String(card.desc || '')); };
@@ -4904,10 +4952,10 @@ function vdf_comCompleta_(card) {
   return card;
 }
 
-// FormularioServidor.gs:576
+// FormularioServidor.gs:623
 function vdf_basePecas_(an) { return (an.pecas || []).concat(an.naoComprar || []).map(vd_chavePeca_).filter(Boolean); }
 
-// FormularioServidor.gs:579
+// FormularioServidor.gs:626
 function vdf_montarCard_(c, lista, me) {
   if (vdf_cardProtegido_(c.name)) throw new Error('Este é o card fixo do quadro — não pode ser usado como pedido. Faça um pedido novo.');
   try { var cmp = vd_completa_(c.id); if (cmp) c.desc = cmp; } catch (e) {}   // vitrine -> descrição completa
@@ -4967,7 +5015,7 @@ function vdf_montarCard_(c, lista, me) {
   };
 }
 
-// FormularioServidor.gs:644
+// FormularioServidor.gs:691
 function vdf_partesTitulo_(nome, dados) {
   dados = dados || {};
   var estrIni = /^\s*([A-Z]{4}\d{3}|[A-Z]{2}\d{3}[A-Z]{2})\b/.exec(vd_semAcento_(nome));   // placa estrangeira no começo do título (13/10/2026)
@@ -5010,14 +5058,14 @@ function vdf_partesTitulo_(nome, dados) {
   return r;
 }
 
-// FormularioServidor.gs:689
+// FormularioServidor.gs:736
 function vdf_ocrServidor(token, base64, mime, nome) {
   vdf_usuario_(token);
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime || 'application/pdf', nome || 'arquivo');
   return { texto: vd_ocr_(blob, nome || 'arquivo') };
 }
 
-// FormularioServidor.gs:698
+// FormularioServidor.gs:745
 function vdf_fotosDoCard_(token, shortLink) {
   vdf_usuario_(token);
   var board = vd_api_('/boards/' + vd_board_(), { query: { fields: 'id' } });
@@ -5030,7 +5078,7 @@ function vdf_fotosDoCard_(token, shortLink) {
   return { card: c, fotos: fotos };
 }
 
-// FormularioServidor.gs:710
+// FormularioServidor.gs:757
 function vdf_urlPreview_(a, min) {
   var ps = (a.previews || []).filter(function (p) { return p && p.url && p.width; }).sort(function (x, y) { return x.width - y.width; });
   var p = ps.filter(function (x) { return x.width >= min; })[0] || ps[ps.length - 1];
@@ -5038,7 +5086,7 @@ function vdf_urlPreview_(a, min) {
   return (a.bytes || 0) <= 400000 ? a.url : '';
 }
 
-// FormularioServidor.gs:716
+// FormularioServidor.gs:763
 function vdf_baixarFotos_(lista, min, pref) {
   var cache = CacheService.getScriptCache(), out = {}, falta = [];
   lista.forEach(function (a) {
@@ -5061,7 +5109,7 @@ function vdf_baixarFotos_(lista, min, pref) {
   return out;
 }
 
-// FormularioServidor.gs:738
+// FormularioServidor.gs:785
 function vdf_fotosCard(token, shortLink) {
   var x = vdf_fotosDoCard_(token, shortLink), lista = x.fotos.slice(0, 12);
   var srcs = vdf_baixarFotos_(lista, 300, 'vdf_mini_');
@@ -5073,7 +5121,7 @@ function vdf_fotosCard(token, shortLink) {
   };
 }
 
-// FormularioServidor.gs:749
+// FormularioServidor.gs:796
 function vdf_fotoCard(token, shortLink, idAnexo) {
   var x = vdf_fotosDoCard_(token, shortLink);
   var a = x.fotos.filter(function (f) { return f.id === idAnexo; })[0];
@@ -5082,7 +5130,7 @@ function vdf_fotoCard(token, shortLink, idAnexo) {
   return { id: a.id, src: srcs[a.id] || '' };
 }
 
-// FormularioServidor.gs:757
+// FormularioServidor.gs:804
 function vdf_copiarCapa_(origem, destino, placa, token) {
   var board = vd_api_('/boards/' + vd_board_(), { query: { fields: 'id' } });
   var c = vd_api_('/cards/' + origem, { query: { fields: 'idBoard,idAttachmentCover', attachments: 'true', attachment_fields: 'name,mimeType,isUpload,url,bytes' } });
@@ -5101,7 +5149,7 @@ function vdf_copiarCapa_(origem, destino, placa, token) {
   return true;
 }
 
-// FormularioServidor.gs:775
+// FormularioServidor.gs:822
 function vdf_definirCapa(token, shortLink, idAnexo) {
   var x = vdf_fotosDoCard_(token, shortLink);
   if (!x.fotos.some(function (f) { return f.id === idAnexo; })) throw new Error('Essa foto não está mais no card.');
@@ -5109,7 +5157,7 @@ function vdf_definirCapa(token, shortLink, idAnexo) {
   return { ok: true, capa: idAnexo };
 }
 
-// FormularioServidor.gs:785
+// FormularioServidor.gs:832
 function vdf_anexosDoCard_(attachments) {
   var props = PropertiesService.getScriptProperties();
   return (attachments || []).filter(vd_anexoLegivel_).map(function (a) {
@@ -5117,7 +5165,7 @@ function vdf_anexosDoCard_(attachments) {
   });
 }
 
-// FormularioServidor.gs:793
+// FormularioServidor.gs:840
 function vdf_todosAnexos_(attachments, urlForm) {
   return (attachments || []).filter(function (a) {
     if (VD_LINK.RX_EDITAR.test(a.name || '') || VD_LINK.RX_COMPRA.test(a.name || '')) return false;
@@ -5130,7 +5178,7 @@ function vdf_todosAnexos_(attachments, urlForm) {
   });
 }
 
-// FormularioServidor.gs:806
+// FormularioServidor.gs:853
 function vdf_lerAnexoCard(token, shortLink, idAnexo, placa) {
   vdf_usuario_(token);
   var board = vd_api_('/boards/' + vd_board_(), { query: { fields: 'id' } });
@@ -5162,7 +5210,7 @@ function vdf_lerAnexoCard(token, shortLink, idAnexo, placa) {
   return out;
 }
 
-// FormularioServidor.gs:838
+// FormularioServidor.gs:885
 function vdf_textoAnexo(token, shortLink, idAnexo) {
   var me = vdf_usuario_(token);
   if (!vdf_ehAutorizador_(me)) throw new Error('Só a diretoria.');
@@ -5176,7 +5224,7 @@ function vdf_textoAnexo(token, shortLink, idAnexo) {
   return { nome: a.name, texto: String(texto).slice(0, 30000), normalizado: vd_normTexto_(texto).slice(0, 30000), orcamento: { origem: orc.origem, oficina: orc.oficina, fo: orc.fo } };
 }
 
-// FormularioServidor.gs:856
+// FormularioServidor.gs:903
 function vdf_valoresOrcamento(token, shortLink) {
   var me = vdf_usuario_(token);
   var card = vdf_comCompleta_(vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,idBoard,shortLink', attachments: 'true', attachment_fields: 'name,mimeType,isUpload,bytes,url,date' } }));
@@ -5217,7 +5265,7 @@ function vdf_valoresOrcamento(token, shortLink) {
   return { ok: true, preenchidas: atual.length };
 }
 
-// FormularioServidor.gs:898
+// FormularioServidor.gs:945
 function vdf_lerDocumento(token, base64, mime, nome, placa) {
   vdf_usuario_(token);
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nome);
@@ -5235,7 +5283,7 @@ function vdf_lerDocumento(token, base64, mime, nome, placa) {
   return out;
 }
 
-// FormularioServidor.gs:916
+// FormularioServidor.gs:963
 function vdf_respostaLeitura_(r, orc, placa) {
   try { if (orc && orc.oficina) orc.oficina = vd_juntarMesmoCodigo_(orc.oficina); } catch (eJ) {}   // 24/11/2026 (SEB5A18): mesmo código = uma linha com a quantidade somada
   var placasDoc = (r.placas || []).slice(0, 5);
@@ -5265,7 +5313,7 @@ function vdf_respostaLeitura_(r, orc, placa) {
   };
 }
 
-// FormularioServidor.gs:945
+// FormularioServidor.gs:992
 function vdf_pastaTemp_() {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('VD_PASTA_TEMP');
@@ -5275,7 +5323,7 @@ function vdf_pastaTemp_() {
   return p;
 }
 
-// FormularioServidor.gs:962
+// FormularioServidor.gs:1009
 function vdf_registrarTrocasFo_(card, token, origem, usuario) {
   var trocas = VDF_FO_TROCAS; VDF_FO_TROCAS = [];
   if (!trocas.length || !card) return '';
@@ -5286,7 +5334,7 @@ function vdf_registrarTrocasFo_(card, token, origem, usuario) {
   return txt;
 }
 
-// FormularioServidor.gs:971
+// FormularioServidor.gs:1018
 function vdf_checklistFornecimento_(cardId, fo, token, nomeLista) {
   VDF_FO_TROCAS = [];
   if (!fo || !fo.length) return 0;
@@ -5366,22 +5414,22 @@ function vdf_checklistFornecimento_(cardId, fo, token, nomeLista) {
   return n;
 }
 
-// FormularioServidor.gs:1051
+// FormularioServidor.gs:1098
 function vdf_nomeFo_(p) { return ((p.codigo || p.codigoOrc || '') + ' ' + (p.pneu ? 'PNEU ' + (p.medida || '') : (p.descricao || ''))).replace(/\s+/g, ' ').trim(); }
 
-// FormularioServidor.gs:1054
+// FormularioServidor.gs:1101
 function vdf_foColado_(norm, cod) {
   var n = String(norm || '').toUpperCase(), c = vd_semAcento_(String(cod || '')).toUpperCase().replace(/\s+/g, '');
   return c.length >= 6 && n.indexOf(c) === 0 && /^[A-Z]{3}/.test(n.slice(c.length));
 }
 
-// FormularioServidor.gs:1061
+// FormularioServidor.gs:1108
 function vd_dataCurta_(s) {
   var iso = vd_dataBR_(s);
   return iso ? Utilities.formatDate(new Date(iso), 'America/Sao_Paulo', 'dd/MM') : String(s || '');
 }
 
-// FormularioServidor.gs:1067
+// FormularioServidor.gs:1114
 function vd_dataBR_(s) {
   var iso = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (iso) return new Date(+iso[1], +iso[2] - 1, +iso[3], 12, 0, 0).toISOString();
@@ -5393,7 +5441,7 @@ function vd_dataBR_(s) {
   return isNaN(d.getTime()) ? '' : d.toISOString();
 }
 
-// FormularioServidor.gs:1079
+// FormularioServidor.gs:1126
 function vd_valorNum_(s) {
   s = String(s == null ? '' : s).replace(/R\$/i, '').replace(/\s/g, '');
   if (!s) return NaN;
@@ -5402,7 +5450,7 @@ function vd_valorNum_(s) {
   return parseFloat(s);
 }
 
-// FormularioServidor.gs:1088
+// FormularioServidor.gs:1135
 function vd_valorBR_(v) {
   var n = typeof v === 'number' ? v : vd_valorNum_(v);
   if (isNaN(n)) return '';
@@ -5410,19 +5458,19 @@ function vd_valorBR_(v) {
   return 'R$ ' + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + s[1];
 }
 
-// FormularioServidor.gs:1097
+// FormularioServidor.gs:1144
 function vd_dataMaisDias_(dias) {
   return du_somarUteis_(dias);
 }
 
-// FormularioServidor.gs:1102
+// FormularioServidor.gs:1149
 function vd_chavePeca_(p) {
   if (p.pneu) return vd_semAcento_('PNEU ' + String(p.medida || '').replace(/\s+/g, ''));
   var cod = vd_codigoUtil_(p.codigo);
   return vd_semAcento_(cod || p.descricao || '').replace(/\s+/g, ' ').trim();
 }
 
-// FormularioServidor.gs:1113
+// FormularioServidor.gs:1160
 function vd_juntarMesmoCodigo_(lista) {
   var porCod = {}, out = [];
   var num = function (v) { var n = parseFloat(String(v == null || v === '' ? 1 : v).replace(',', '.')); return isNaN(n) || n <= 0 ? 1 : n; };
@@ -5442,7 +5490,7 @@ function vd_juntarMesmoCodigo_(lista) {
   return out;
 }
 
-// FormularioServidor.gs:1131
+// FormularioServidor.gs:1178
 function vd_juntarDescricaoLados_(a, b) {
   a = String(a || '').replace(/\s+/g, ' ').trim(); b = String(b || '').replace(/\s+/g, ' ').trim();
   var n = function (t) { return vd_semAcento_(t).toUpperCase().replace(/\s+/g, ' ').trim(); };
@@ -5454,13 +5502,13 @@ function vd_juntarDescricaoLados_(a, b) {
   return (a + ' E ' + b).slice(0, 110);
 }
 
-// FormularioServidor.gs:1142
+// FormularioServidor.gs:1189
 function vd_codigoUtil_(codigo) {
   var cod = String(codigo || '').replace(/\s+/g, '');
   return vd_codigoDeEnchimento_(cod) ? '' : cod;
 }
 
-// FormularioServidor.gs:1149
+// FormularioServidor.gs:1196
 function vd_casaItem_(nomeItem, k) {
   k = String(k || '').replace(/\s+/g, ' ').trim();
   if (!k) return false;
@@ -5471,7 +5519,7 @@ function vd_casaItem_(nomeItem, k) {
   return n.indexOf(k + ' - ') === 0 || n.indexOf(k + ' (X') === 0;
 }
 
-// FormularioServidor.gs:1161
+// FormularioServidor.gs:1208
 function vd_casaPaga_(nomeItem, k) {
   k = vd_semAcento_(k).replace(/\s+/g, ' ').trim();
   var n = vd_semAcento_(nomeItem).replace(/\s+/g, ' ').trim();
@@ -5488,14 +5536,14 @@ function vd_casaPaga_(nomeItem, k) {
   return n.indexOf(k + ' - ') === 0 || igual(seg[0]) || (seg.length > 1 && igual(seg.slice(1).join(' - ')));
 }
 
-// FormularioServidor.gs:1178
+// FormularioServidor.gs:1225
 function vd_nomePeca_(p) {
   if (p.pneu) return ('PNEU ' + String(p.medida || '').replace(/\s+/g, '') + ' ' + (p.marca || p.categoria || '')).trim();
   var cod = vd_codigoUtil_(p.codigo);
   return ((cod ? cod + ' ' : '') + String(p.descricao || '').trim()).toUpperCase();
 }
 
-// FormularioServidor.gs:1188
+// FormularioServidor.gs:1235
 function vd_checklistPagas_(cardId, compras, token) {
   compras = (compras || []).filter(function (c) { return String(c.fornecedor || '').trim(); });
   if (!compras.length) return 0;
@@ -5538,7 +5586,7 @@ function vd_checklistPagas_(cardId, compras, token) {
   return n;
 }
 
-// FormularioServidor.gs:1245
+// FormularioServidor.gs:1292
 function vdf_pecaDoTexto_(texto, chaves) {
   /* 17/10/2026 (teste das cópias, BDD2J09): casava pela PRIMEIRA peça cujo código aparecia DENTRO do texto — o código
    * "0000001" casava com a linha de "00000014 PARABARRO" e a cotação ia para a peça errada. Agora: código inteiro (separado
@@ -5556,12 +5604,12 @@ function vdf_pecaDoTexto_(texto, chaves) {
   return melhor ? melhor.k : null;
 }
 
-// FormularioServidor.gs:1261
+// FormularioServidor.gs:1308
 function vdf_chavesPecas_(pecas) {
   return (pecas || []).map(function (p) { return { chave: vd_chavePeca_(p), desc: vd_semAcento_(p.pneu ? 'PNEU ' + p.medida : p.descricao).replace(/\s+/g, ' ').trim(), cod: vd_semAcento_(vd_codigoUtil_(p.codigo)) }; });
 }
 
-// FormularioServidor.gs:1266
+// FormularioServidor.gs:1313
 function vdf_lerRemocao_(l, chaves) {
   var m = l.match(VDF_RX_REMOVE);
   if (!m) return null;
@@ -5569,7 +5617,7 @@ function vdf_lerRemocao_(l, chaves) {
   return { tipo: /^REM/i.test(m[1]) ? 'REMOVIDA' : 'INDISPONIVEL', forn: m[2].trim().toUpperCase(), chave: k ? k.chave : '', valor: vd_valorNum_(m[4]), motivo: (m[5] || '').trim() };
 }
 
-// FormularioServidor.gs:1274
+// FormularioServidor.gs:1321
 function vdf_linkCot_(s) {
   s = String(s || '').trim();
   if (!s) return '';
@@ -5578,7 +5626,7 @@ function vdf_linkCot_(s) {
   return s.length > 1500 ? null : s;
 }
 
-// FormularioServidor.gs:1285
+// FormularioServidor.gs:1332
 function vdf_encurtarLink_(u) {
   try {
     var m;
@@ -5592,7 +5640,7 @@ function vdf_encurtarLink_(u) {
   } catch (e) { return u; }
 }
 
-// FormularioServidor.gs:1298
+// FormularioServidor.gs:1345
 function vdf_tirarLinkCot_(l) {
   var m = l.match(/^(.*?)\s+-\s+(?:\[[^\]]*\]\()?(https?:\/\/[^\s)]+)\)?\s*$/i);
   var r = m ? { linha: m[1], link: m[2], nota: '' } : { linha: l, link: '', nota: '' };
@@ -5611,19 +5659,19 @@ function vdf_tirarLinkCot_(l) {
   return r;
 }
 
-// FormularioServidor.gs:1329
+// FormularioServidor.gs:1376
 function vdf_custoLigado_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_CUSTO_DET', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:1330
+// FormularioServidor.gs:1377
 function vdf_custoCent_(v) { return Math.round((+v || 0) * 100); }
 
-// FormularioServidor.gs:1332
+// FormularioServidor.gs:1379
 function vdf_custoMarca_(c) {
   return c && c.custo ? ' - 🧾 PEÇA ' + vd_valorBR_(c.custo.peca) + ' + FRETE ' + vd_valorBR_(c.custo.frete) + ' + IMP ' + vd_valorBR_(c.custo.imp)
     + (c.custo.grupo ? ' · 🚚 PEDIDO ' + c.custo.grupo.id + ' ' + vd_valorBR_(c.custo.grupo.total) : '') : '';
 }
 
-// FormularioServidor.gs:1339
+// FormularioServidor.gs:1386
 function vdf_custoRatear_(cent, pesos, qs) {
   var soma = pesos.reduce(function (a, b) { return a + b; }, 0) || 1, resto = cent;
   var us = pesos.map(function (w, j) {
@@ -5639,26 +5687,26 @@ function vdf_custoRatear_(cent, pesos, qs) {
   return us;
 }
 
-// FormularioServidor.gs:1354
+// FormularioServidor.gs:1401
 function vdf_custoPorUnidade_(v, qtd, deTodas) {
   if (!deTodas || isNaN(v) || !(v > 0)) return v;
   var q = vd_qtdNum_(qtd);
   return q === 1 ? v : Math.round(v * 100 / q) / 100;
 }
 
-// FormularioServidor.gs:1360
+// FormularioServidor.gs:1407
 function vdf_custoTxt_(custo) {
   return custo ? 'peça ' + vd_valorBR_(custo.peca) + ' + frete ' + vd_valorBR_(custo.frete) + ' + imp. ' + vd_valorBR_(custo.imp) : '';
 }
 
-// FormularioServidor.gs:1364
+// FormularioServidor.gs:1411
 function vdf_custoCampo_(v) {
   if (v == null || String(v).trim() === '') return 0;
   var n = vd_valorNum_(v);
   return isNaN(n) || n < 0 ? NaN : Math.round(n * 100) / 100;
 }
 
-// FormularioServidor.gs:1373
+// FormularioServidor.gs:1420
 function vdf_custoFechar_(cots, fretes, foNome, idsUsados) {
   var faltas = []; idsUsados = idsUsados || {};
   (fretes || []).forEach(function (f, i) {
@@ -5700,12 +5748,12 @@ function vdf_custoFechar_(cots, fretes, foNome, idsUsados) {
   return faltas;
 }
 
-// FormularioServidor.gs:1414
+// FormularioServidor.gs:1461
 function vdf_notaCot_(s) {
   return String(s || '').replace(/\s*\n\s*/g, ' ').replace(/https?:\/\/\S+/gi, '').replace(/\*\*|__|\[|\]/g, '').replace(/📝/g, '').replace(/\s{2,}/g, ' ').trim().slice(0, 200);
 }
 
-// FormularioServidor.gs:1418
+// FormularioServidor.gs:1465
 function vd_cotacoesDaDescricao_(desc, pecas) {
   var out = { cotacoes: [], nt: [], obs: [], semCot: [] };
   var resto = vd_dividir_(desc).resto;
@@ -5801,14 +5849,14 @@ function vd_cotacoesDaDescricao_(desc, pecas) {
   return out;
 }
 
-// FormularioServidor.gs:1513
+// FormularioServidor.gs:1560
 function vdf_nomeLista_(ctx, id) {
   var n = '';
   Object.keys(ctx.listas).forEach(function (k) { if (ctx.listas[k] === id) n = k; });
   return n;
 }
 
-// FormularioServidor.gs:1519
+// FormularioServidor.gs:1566
 function vdf_moverPara_(card, ctx, nomeLista, token, usuario) {
   var id = ctx.listas[nomeLista];
   if (!id) return '';
@@ -5824,7 +5872,7 @@ function vdf_moverPara_(card, ctx, nomeLista, token, usuario) {
   return nomeLista;
 }
 
-// FormularioServidor.gs:1537
+// FormularioServidor.gs:1584
 function vdf_resumoCotacao_(nada, nCots, nPc, nNt, nObs, nSem, nRem) {
   var ntTxt = nNt ? ' · ' + nNt + ' NT' : '';
   var novo = false; try { novo = vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_COT_RESUMO', 'SIM') !== 'NAO'; } catch (e) {}
@@ -5833,7 +5881,7 @@ function vdf_resumoCotacao_(nada, nCots, nPc, nNt, nObs, nSem, nRem) {
   return (nCots ? nCots + ' cotação(ões) em ' + nPc + ' peça(s)' : 'enviada (salva antes aos poucos)') + extra;
 }
 
-// FormularioServidor.gs:1546
+// FormularioServidor.gs:1593
 function vdf_linkComprador_(card, ctx, token, anexos) {
   try {
     var ans = anexos || vd_api_('/cards/' + card.id + '/attachments', { query: { fields: 'name,url' } });
@@ -5842,7 +5890,7 @@ function vdf_linkComprador_(card, ctx, token, anexos) {
   } catch (e) {}
 }
 
-// FormularioServidor.gs:1564
+// FormularioServidor.gs:1611
 function vdf_salvarCotacao(token, p) {
   var cods = (p && p.codigos) || [];
   if (!cods.length) return vdf_salvarCotacaoBase_(token, p);
@@ -5865,10 +5913,10 @@ function vdf_salvarCotacao(token, p) {
   return r;
 }
 
-// FormularioServidor.gs:1593
+// FormularioServidor.gs:1640
 function vdf_autCorrigirLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_AUT_CORRIGIR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:1594
+// FormularioServidor.gs:1641
 function vdf_corrigirPeca(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -5916,7 +5964,7 @@ function vdf_corrigirPeca(token, p) {
   return { ok: true, nome: card.name, url: card.shortUrl, txt: txt };
 }
 
-// FormularioServidor.gs:1642
+// FormularioServidor.gs:1689
 function vdf_trocarDescricaoCard_(token, me, card, an, peca, descNova) {
   var chaves = vdf_chavesPecas_(an.pecas), chaveAnt = vd_chavePeca_(peca);
   var div = vd_dividir_(card.desc), bloco = div.bloco, resto = div.temMarcador ? div.resto : VD.MARCADOR;
@@ -5956,13 +6004,13 @@ function vdf_trocarDescricaoCard_(token, me, card, an, peca, descNova) {
   return { ok: true, chave: vd_chavePeca_(nova) };
 }
 
-// FormularioServidor.gs:1682
+// FormularioServidor.gs:1729
 function vdf_codigoLimpo_(s) {
   var c = String(s || '').replace(/\s+/g, '').toUpperCase();
   return /^[A-Z0-9][A-Z0-9.\-\/]{3,39}$/.test(c) && /\d/.test(c) ? c : '';
 }
 
-// FormularioServidor.gs:1687
+// FormularioServidor.gs:1734
 function vdf_validarCodigos_(lista, card, an) {
   var faltas = [], trocas = [];
   var porChave = {}; an.pecas.forEach(function (x) { porChave[vd_chavePeca_(x)] = x; });
@@ -5988,7 +6036,7 @@ function vdf_validarCodigos_(lista, card, an) {
   return { faltas: faltas, trocas: trocas };
 }
 
-// FormularioServidor.gs:1712
+// FormularioServidor.gs:1759
 function vdf_trocarCodigosCard_(token, me, shortLink, trocas) {
   if (!trocas || !trocas.length) return { n: 0, txt: [] };
   var card = vdf_comCompleta_(vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,shortLink,shortUrl,idList' } }));
@@ -6043,7 +6091,7 @@ function vdf_trocarCodigosCard_(token, me, shortLink, trocas) {
   return { n: feitas.length, txt: txt };
 }
 
-// FormularioServidor.gs:1772
+// FormularioServidor.gs:1819
 function vdf_kitRateio_(total, pecas) {
   var qs = pecas.map(function (p) { return vd_qtdNum_(p.qtd); });
   var orc = pecas.map(function (p) { var v = vd_valorNum_(vd_valorOrcTxt_(p.valorOrc)); return isNaN(v) ? 0 : v; });
@@ -6060,7 +6108,7 @@ function vdf_kitRateio_(total, pecas) {
   return { unit: unit, criterio: porOrc ? 'orçamento' : 'partes iguais' };
 }
 
-// FormularioServidor.gs:1787
+// FormularioServidor.gs:1834
 function vdf_kitExpandir_(k, porChave, foNome, auts, idsUsados, i) {
   var faltas = [], rot = 'kit ' + (i + 1);
   var chaves = (k && k.chaves || []).filter(function (c, j, a) { return c && a.indexOf(c) === j; });
@@ -6087,7 +6135,7 @@ function vdf_kitExpandir_(k, porChave, foNome, auts, idsUsados, i) {
   }) };
 }
 
-// FormularioServidor.gs:1814
+// FormularioServidor.gs:1861
 function vdf_kitConferirAutorizacao_(escolhas, lidas, autsAntes, porChave, naoComprar) {
   var kitDe = function (ch, forn, valor) { var q = lidas.filter(function (x) { return x.chave === ch && x.fornecedor === forn && Math.abs(x.valor - valor) < 0.005; })[0]; return q && q.kit ? q.kit.id : ''; };
   var final = {};
@@ -6107,7 +6155,7 @@ function vdf_kitConferirAutorizacao_(escolhas, lidas, autsAntes, porChave, naoCo
   return faltas;
 }
 
-// FormularioServidor.gs:1833
+// FormularioServidor.gs:1880
 function vdf_salvarCotacaoBase_(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6302,7 +6350,7 @@ function vdf_salvarCotacaoBase_(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, lista: movido || vdf_nomeLista_(ctx, card.idList), n: cots.length, obs: obs.length, faltam: cob.faltam, semCot: cob.semCot.length, anexos: axCot.anexados.length, repetidos: axCot.repetidos, falhasAnexo: axCot.falhas };
 }
 
-// FormularioServidor.gs:2028
+// FormularioServidor.gs:2075
 function vdf_descComCotacao_(card, an, me, cots, nt, obs, semCot, rem) {
   var agora = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy');
   var ordem = [], grupos = {};
@@ -6327,7 +6375,7 @@ function vdf_descComCotacao_(card, an, me, cots, nt, obs, semCot, rem) {
   return div.bloco.replace(/\s+$/, '') + '\n\n' + resto + '\n\n' + L.join('\n');
 }
 
-// FormularioServidor.gs:2053
+// FormularioServidor.gs:2100
 function vdf_coberturaCotacao_(desc, pecas) {
   var lidas = vd_cotacoesDaDescricao_(desc, pecas);
   var faltam = [], sem = [];
@@ -6340,14 +6388,14 @@ function vdf_coberturaCotacao_(desc, pecas) {
   return { faltam: faltam, semCot: sem };
 }
 
-// FormularioServidor.gs:2072
+// FormularioServidor.gs:2119
 function vdf_naDiretoria_(card) {
   var ls = card && card.labels;
   if (!ls && card && card.id) { try { ls = vd_api_('/cards/' + card.id + '/labels', { query: { fields: 'name' } }) || []; } catch (e) { ls = []; } card.labels = ls; }   // guarda: não busca de novo a cada peça
   return (ls || []).some(function (l) { return String(l.name || '').toUpperCase() === VDF_ETIQUETA_DIRETORIA; });
 }
 
-// FormularioServidor.gs:2077
+// FormularioServidor.gs:2124
 function vdf_etiquetaDiretoria_(card, por, token) {
   var id = pz_labelId_(card.idBoard || vd_board_(), VDF_ETIQUETA_DIRETORIA, 'purple');
   var tem = (card.labels || []).some(function (l) { return l.id === id || String(l.name || '').toUpperCase() === VDF_ETIQUETA_DIRETORIA; });
@@ -6355,12 +6403,12 @@ function vdf_etiquetaDiretoria_(card, por, token) {
   if (!por && tem) { vd_api_('/cards/' + card.id + '/idLabels/' + id, { method: 'delete' }, token); card.labels = (card.labels || []).filter(function (l) { return l.id !== id && String(l.name || '').toUpperCase() !== VDF_ETIQUETA_DIRETORIA; }); }
 }
 
-// FormularioServidor.gs:2084
+// FormularioServidor.gs:2131
 function vdf_podeEnviarDiretoria_(me, card, an, lista) {
   return lista === VDF_LISTA_FINALIZADA && !!me && (vdf_podeComprar_(me) || vdf_podeAutorizar_(me, card, an));
 }
 
-// FormularioServidor.gs:2088
+// FormularioServidor.gs:2135
 function vdf_enviarDiretoria(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6384,7 +6432,7 @@ function vdf_enviarDiretoria(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, lista: movido || VDF_LISTA_PENDENTE };
 }
 
-// FormularioServidor.gs:2113
+// FormularioServidor.gs:2160
 function vdf_etiquetaParcial_(card, por, token) {
   var id = pz_labelId_(card.idBoard, VDF_ETIQUETA_PARCIAL, 'orange');
   var tem = (card.labels || []).some(function (l) { return l.id === id; });
@@ -6392,7 +6440,7 @@ function vdf_etiquetaParcial_(card, por, token) {
   if (!por && tem) vd_api_('/cards/' + card.id + '/idLabels/' + id, { method: 'delete' }, token);
 }
 
-// FormularioServidor.gs:2126
+// FormularioServidor.gs:2173
 function vd_autorizacoesDaDescricao_(desc, pecas) {
   var resto = vd_dividir_(desc).resto;
   if (!resto) return [];
@@ -6416,19 +6464,19 @@ function vd_autorizacoesDaDescricao_(desc, pecas) {
   return Object.keys(porChave).map(function (k) { return porChave[k]; });
 }
 
-// FormularioServidor.gs:2154
+// FormularioServidor.gs:2201
 function vdf_mencao_(us) {
   if (vd_prop_('MENCAO_FLUXO', 'NAO') === 'NAO') return '';
   return (us || []).filter(function (u, i, a) { return u && a.indexOf(u) === i; }).map(function (u) { return '@' + u + ' '; }).join('');
 }
 
-// FormularioServidor.gs:2162
+// FormularioServidor.gs:2209
 function vdf_ncCompradorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_NC_COMPRADOR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2163
+// FormularioServidor.gs:2210
 function vdf_ncConsultorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_NC_CONSULTOR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2169
+// FormularioServidor.gs:2216
 function vdf_arquivarRecusado_(card, an, naos, me, token) {
   if (!vdf_ncConsultorLigada_()) return false;
   if (!vdf_ehParticular_(card, an) || an.dados.tipo === 'RETORNO' || /\bRETORNO\b/i.test(card.name || '')) return false;
@@ -6443,7 +6491,7 @@ function vdf_arquivarRecusado_(card, an, naos, me, token) {
   return true;
 }
 
-// FormularioServidor.gs:2188
+// FormularioServidor.gs:2235
 function vdf_autorizar(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6687,7 +6735,7 @@ function vdf_autorizar(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, semAut: semAut, aguarda: aguarda, marcas: marcadas.length, lista: movido || vdf_nomeLista_(ctx, card.idList), alterada: reenvio, fretePedido: redFrete ? redFrete.avisos : [] };
 }
 
-// FormularioServidor.gs:2432
+// FormularioServidor.gs:2479
 function vdf_linhaCotLida_(peca, q, valor, custo) {
   var nomeP = peca.pneu ? 'PNEU ' + String(peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(peca);
   return nomeP + (q.tipo || q.marca ? ' - ' + [q.tipo, q.marca].filter(String).join(' ') : '') + ' - ' + vd_valorBR_(valor)
@@ -6696,7 +6744,7 @@ function vdf_linhaCotLida_(peca, q, valor, custo) {
     + (q.nota ? ' - 📝 ' + q.nota : '') + (q.link ? ' - [🔗 link](' + q.link + ')' : '');
 }
 
-// FormularioServidor.gs:2449
+// FormularioServidor.gs:2496
 function vdf_freteRedividir_(card, an, p, me, criador) {
   var out = { mudou: false, desc: card.desc, escolhas: (p.escolhas || []).map(function (e) { var c = {}; Object.keys(e || {}).forEach(function (k) { c[k] = e[k]; }); return c; }), avisos: [] };   // cópia: o envio original não é alterado
   var lidas = vd_cotacoesDaDescricao_(card.desc, an.pecas).cotacoes;
@@ -6755,7 +6803,7 @@ function vdf_freteRedividir_(card, an, p, me, criador) {
   return out;
 }
 
-// FormularioServidor.gs:2508
+// FormularioServidor.gs:2555
 function vdf_linhasObs_(p, porChave, rotulo) {
   var linhas = [], txt = [];
   (p.obs || []).forEach(function (o) {
@@ -6770,7 +6818,7 @@ function vdf_linhasObs_(p, porChave, rotulo) {
   return { linhas: linhas, n: linhas.length, texto: txt.length ? '\n📝 ' + txt.map(function (t) { return t.replace(/^- /, ''); }).join(' · ') : '' };
 }
 
-// FormularioServidor.gs:2528
+// FormularioServidor.gs:2575
 function vdf_devolverCotacao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6811,7 +6859,7 @@ function vdf_devolverCotacao(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: obsL.n, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// FormularioServidor.gs:2569
+// FormularioServidor.gs:2616
 function vd_ultimaDevolucao_(desc) {
   var resto = vd_dividir_(desc).resto || '', dev = null;
   resto.split('\n').forEach(function (raw) {
@@ -6823,7 +6871,7 @@ function vd_ultimaDevolucao_(desc) {
   return dev;
 }
 
-// FormularioServidor.gs:2584
+// FormularioServidor.gs:2631
 function vd_obsAutorizacoes_(desc) {
   var resto = vd_dividir_(desc).resto || '', out = [], atual = null;
   resto.split('\n').forEach(function (raw) {
@@ -6838,7 +6886,7 @@ function vd_obsAutorizacoes_(desc) {
   return out;
 }
 
-// FormularioServidor.gs:2602
+// FormularioServidor.gs:2649
 function vdf_marcarOrdemAutorizada(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6859,7 +6907,7 @@ function vdf_marcarOrdemAutorizada(token, p) {
   return { ok: true, nome: card.name, url: card.shortUrl };
 }
 
-// FormularioServidor.gs:2626
+// FormularioServidor.gs:2673
 function vdf_avisarSolicitante(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -6886,7 +6934,7 @@ function vdf_avisarSolicitante(token, p) {
   return { ok: true, nome: card.name, url: card.shortUrl, quem: quem };
 }
 
-// FormularioServidor.gs:2656
+// FormularioServidor.gs:2703
 function vdf_salvarCompra(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -7104,7 +7152,7 @@ function vdf_salvarCompra(token, p) {
   return { ok: true, parcial: parcial, url: card.shortUrl, nome: card.name, pagas: n, pendentes: pendentes, falhasCompra: nomesFalta, naoEntrou: naoEntrou.map(function (c) { return c.chave; }), foraAut: foraAut, anexos: axC.anexados, repetidos: axC.repetidos, falhasAnexo: axC.falhas, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// FormularioServidor.gs:2879
+// FormularioServidor.gs:2926
 function vdf_anexarCompra_(card, arqs, token, tipoAx) {   // tipoAx: AX.COMPRA (padrão) ou AX.COT (23/10/2026, anexos da cotação)
   var out = { anexados: [], repetidos: [], falhas: [] };   // falhas: 23/12/2026, o que não entrou no card (a tela e o comentário avisam)
   if (!arqs || !arqs.length) return out;
@@ -7132,7 +7180,7 @@ function vdf_anexarCompra_(card, arqs, token, tipoAx) {   // tipoAx: AX.COMPRA (
   return out;
 }
 
-// FormularioServidor.gs:2905
+// FormularioServidor.gs:2952
 function vdf_txtAnexosCompra_(ax) {
   var t = '';
   if (ax.anexados.length) t += '\n📎 Negociação/pagamento: ' + ax.anexados.join(' · ');
@@ -7141,7 +7189,7 @@ function vdf_txtAnexosCompra_(ax) {
   return t;
 }
 
-// FormularioServidor.gs:2915
+// FormularioServidor.gs:2962
 function vd_pecasSemCotacao_(card) {
   var desc = card.desc || '', an = vd_analisar_(desc, card.name || '');
   var cot = { cotacoes: [], semCot: [] }, auts = [], compras = [];
@@ -7158,7 +7206,7 @@ function vd_pecasSemCotacao_(card) {
   }).map(vd_nomePeca_);
 }
 
-// FormularioServidor.gs:2931
+// FormularioServidor.gs:2978
 function vd_comprasDaDescricao_(desc) {
   var out = [];
   vd_limpar_(desc).split('\n').forEach(function (l) {
@@ -7173,7 +7221,7 @@ function vd_comprasDaDescricao_(desc) {
   return out;
 }
 
-// FormularioServidor.gs:2957
+// FormularioServidor.gs:3004
 function vdf_pecasDaBase_(placa, sinistro) {
   if (!placa) return null;
   var sin = String(sinistro || '').replace(/\D/g, ''), melhor = null;
@@ -7201,28 +7249,28 @@ function vdf_pecasDaBase_(placa, sinistro) {
     origem: melhor.B.org, rot: melhor.B.rot + ' ' + cl_rotVersao_(melhor.B, melhor.o.versao_baixada || '') };
 }
 
-// FormularioServidor.gs:2985
+// FormularioServidor.gs:3032
 function vdf_rotinaPecasBase(token, p) {
   if (!vdf_ehAutorizador_(vdf_usuario_(token))) throw new Error('Só a diretoria.');
   return { ok: true, base: vdf_pecasDaBase_(p.placa, p.sinistro) };
 }
 
-// FormularioServidor.gs:2992
+// FormularioServidor.gs:3039
 function vdf_fotoPecaLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_FOTO_PECA', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:2994
+// FormularioServidor.gs:3041
 function vdf_soMaoDeObraLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_SO_MO', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:3004
+// FormularioServidor.gs:3051
 function vdf_compraAntesAutLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_COMPRA_ANTES_AUT', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:3005
+// FormularioServidor.gs:3052
 function vdf_refatLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_REFAT', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:3007
+// FormularioServidor.gs:3054
 function vdf_liberadoPorLigada_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_LIBERADO_POR', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// FormularioServidor.gs:3009
+// FormularioServidor.gs:3056
 function vdf_salvar(token, p) {
   var trocasPart = { paraPart: [], paraSeg: [] };
   // 💾 Salvar parcial (13/10/2026, Weslley): grava o que já tem mesmo com dado faltando — o robô põe o card em FALTA DADOS e
@@ -7937,14 +7985,14 @@ function vdf_salvar(token, p) {
     basePecas: vdf_basePecas_({ pecas: pecas.concat(compOf) }) };
 }
 
-// FormularioServidor.gs:3724
+// FormularioServidor.gs:3771
 function vdf_subirArquivo(token, base64, mime, nome) {
   vdf_usuario_(token);
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nome);
   return { fileId: vdf_pastaTemp_().createFile(blob).getId() };
 }
 
-// FormularioServidor.gs:3736
+// FormularioServidor.gs:3783
 function vdf_cotacaoIndisponivel(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -8030,21 +8078,21 @@ function vdf_cotacaoIndisponivel(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, nova: temNova, semNova: semNova, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// FormularioServidor.gs:3824
+// FormularioServidor.gs:3871
 function vdf_complExige_(peca, card, an) {
   if (!peca || !peca.complemento || peca.particular) return false;
   if (vd_semSeguradora_(an.dados.tipo) || vdf_ehParticular_(card, an)) return false;
   return true;
 }
 
-// FormularioServidor.gs:3830
+// FormularioServidor.gs:3877
 function vdf_complNorm_(status, por) {
   var st = vd_semAcento_(String(status || '')).toUpperCase().replace(/[^A-Z]/g, '');
   if (!/^(AUTORIZADO|ANTECIPADO)$/.test(st)) return null;
   return { status: st, por: st === 'ANTECIPADO' ? String(por || '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/').trim().slice(0, 60).toUpperCase() : '' };
 }
 
-// FormularioServidor.gs:3836
+// FormularioServidor.gs:3883
 function vdf_regravarLinhasPeca_(card, pecas, token) {
   var div = vd_dividir_(card.desc), bloco = div.bloco, mexeu = false;
   pecas.forEach(function (peca) {
