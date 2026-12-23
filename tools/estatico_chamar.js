@@ -75,17 +75,70 @@ function gravacaoServidorLigada() {
 }
 /* 17/10/2026: gravação pelo servidor — uma tentativa só (sem repetir em paralelo, para não gravar duas vezes). Volta para o
  * Google apenas quando o servidor diz que nada foi gravado ("nada gravado") ou nem respondeu ao pedido (falha de rede antes). */
+/* 23/12/2026 (revisão do formulário): queda de conexão no meio da gravação era lida como "nada gravado" e tudo ia de novo pelo
+ * Google — a cotação podia entrar duas vezes. Agora, na dúvida, a tela PERGUNTA ao servidor pelo número do pedido (rid):
+ * gravou → usa o resultado; ainda gravando → espera; nunca chegou → o servidor descarta aquele número e só então vai ao Google.
+ * Sem resposta nenhuma em ~40 s, pede para conferir o card; no próximo envio, servidor ainda fora → direto ao Google. */
+var SRV_FORA = false;
+var SRV_ESPERA = { passo: 3000, semResposta: 40000, total: 240000, consulta: 8000, mudo: 60000 };
+function postServidor(corpo, ms) {
+  var ctl = ms && typeof AbortController !== 'undefined' ? new AbortController() : null, rel = null;
+  if (ctl) rel = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, ms);
+  return fetch(PU_CFG.URL_SERVIDOR + '?quadro=principal&grava=1', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo), signal: ctl ? ctl.signal : undefined })
+    .then(function (r) { return r.text().then(function (t) { clearTimeout(rel); return { status: r.status, texto: t }; }); }, function (e) { clearTimeout(rel); throw e; });
+}
 function chamarServidorGravacao(fn, args) {
-  var t0 = Date.now(), corpo = JSON.stringify({ fn: fn, args: args, rid: novoRid() });
-  return fetch(PU_CFG.URL_SERVIDOR + '?quadro=principal&grava=1', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: corpo })
-    .then(function (r) { if ((r.status >= 500 && r.status !== 504) || r.status === 413) { var e = new Error('servidor: ' + r.status); e.nadaGravado = true; throw e; } return r.text(); })   // 413 (arquivo grande demais para o servidor, 03/11/2026): nada gravado, vai ao Google
-    .then(function (t) {
-      var j; try { j = JSON.parse(t); } catch (e) { throw new Error('O servidor respondeu algo inválido. Confira o card antes de enviar de novo.'); }
-      anotarTempo(fn, 'srv-grava', Date.now() - t0, !!j.ok);
-      if (j.ok) return j.r;
-      var e2 = new Error(String(j.erro || 'erro').replace(/^Error:\s*/, '')); if (/nada gravado/i.test(j.erro || '')) e2.nadaGravado = true; throw e2;
-    }, function (e) { if (e && e.nadaGravado) throw e; var e3 = new Error(e && e.message || 'falha de rede'); e3.nadaGravado = /Failed to fetch|NetworkError|Load failed/i.test(String(e && e.message)); throw e3; })
-    .catch(function (e) { if (e && e.nadaGravado) { anotarTempo(fn, 'srv-grava→google', Date.now() - t0, false); return chamarGoogle(fn, args); } throw e; });
+  var t0 = Date.now(), rid = novoRid();
+  function google() { anotarTempo(fn, 'srv-grava→google', Date.now() - t0, false); return chamarGoogle(fn, args); }
+  function entender(t) {   // resposta do servidor; null = não dá para entender (na dúvida, pergunta)
+    var j; try { j = JSON.parse(t); } catch (e) { return null; }
+    if (!j || typeof j !== 'object' || !('ok' in j)) return null;
+    anotarTempo(fn, 'srv-grava', Date.now() - t0, !!j.ok);
+    if (j.ok) return Promise.resolve(j.r);
+    if (/nada gravado/i.test(j.erro || '')) return google();
+    return Promise.reject(new Error(String(j.erro || 'erro').replace(/^Error:\s*/, '')));
+  }
+  function perguntar() {
+    var ini = Date.now(), ultima = Date.now();
+    avisoLento('O servidor demorou ou a conexão falhou. Conferindo se a gravação entrou…');
+    function passo() {
+      return postServidor({ fn: 'vdf_estadoPedido', rid: rid }, SRV_ESPERA.consulta).then(function (x) {
+        var j = null; try { j = JSON.parse(x.texto); } catch (e) {}
+        var est = j && j.ok && j.r && j.r.estado;
+        if (est === 'rodando') ultima = Date.now();
+        if (est === 'feito') { var f = entender(j.r.resposta); if (f) return { fim: f }; }
+        if (est === 'nada') return { fim: google() };
+        return null;
+      }, function () { return null; }).then(function (r) {
+        if (r) { avisoLento(''); return r.fim; }
+        if (Date.now() - ultima >= SRV_ESPERA.semResposta || Date.now() - ini >= SRV_ESPERA.total) {
+          avisoLento(''); SRV_FORA = true; anotarTempo(fn, 'srv-grava?', Date.now() - t0, false);
+          throw new Error('Não consegui confirmar se a gravação entrou (conexão ou servidor sem resposta). O que você digitou continua aqui: confira o card no Trello antes de enviar de novo.');
+        }
+        return new Promise(function (ok) { setTimeout(ok, SRV_ESPERA.passo); }).then(passo);
+      });
+    }
+    return passo();
+  }
+  function enviar() {
+    var perguntou = null, acabou = false, corpo = { fn: fn, args: args, rid: rid };
+    var duvida = function () { return perguntou || (perguntou = perguntar()); };
+    var resposta = postServidor(corpo).then(function (x) {
+      if (perguntou) return perguntou;   // a pergunta já está resolvendo (não decide duas vezes)
+      acabou = true;
+      if (x.status === 413) return google();   // arquivo grande demais para o servidor (03/11/2026): nada gravado
+      return (x.status < 500 && entender(x.texto)) || duvida();
+    }, function () { acabou = true; return duvida(); });
+    // servidor recebeu e ficou mudo: a tela ficava em "Enviando…" até 10 min. Envio com arquivo fica de fora (internet lenta).
+    if (JSON.stringify(corpo).length > 200000) return resposta;
+    var rel, mudo = new Promise(function (ok) { rel = setTimeout(function () { if (!acabou) ok(duvida()); }, SRV_ESPERA.mudo); });
+    var fim = function () { clearTimeout(rel); };
+    resposta.then(fim, fim);
+    return Promise.race([resposta, mudo]);
+  }
+  if (!SRV_FORA) return enviar();
+  // o servidor não respondeu no último envio: confere se voltou ANTES de mandar (aqui ainda não há nada em dúvida)
+  return postServidor({ fn: 'vdf_estadoPedido', rid: novoRid() }, SRV_ESPERA.consulta).then(function (x) { if (x.status >= 500) throw new Error('fora'); SRV_FORA = false; }).then(enviar, google);
 }
 function chamar(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
