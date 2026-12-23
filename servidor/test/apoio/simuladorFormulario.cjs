@@ -26,7 +26,7 @@ module.exports=function(o){
    if(s==='checklists')return resp(200,c.checklists);
    if(s==='attachments'){if(m==='POST'){const a={id:nid(),name:b.name,isUpload:true};c.attachments.push(a);return resp(200,a)}return resp(200,c.attachments)}
    if(s==='labels')return resp(200,c.labels);if(s==='customFieldItems')return resp(200,c.customFieldItems);
-   let y;if(y=s.match(/^checkItem\/(.*)/)){for(const k of c.checklists){const i=k.checkItems.findIndex(z=>z.id===y[1]);if(i>=0){if(m==='DELETE')k.checkItems.splice(i,1);else Object.assign(k.checkItems[i],b)}}return resp(200,{})}
+   let y;if(y=s.match(/^checkItem\/(.*)/)){for(const k of c.checklists){const i=k.checkItems.findIndex(z=>z.id===y[1]);if(i>=0){if(m==='DELETE')k.checkItems.splice(i,1);else Object.assign(k.checkItems[i],b);return resp(200,{})}}return resp(404,'The requested resource was not found.')}
    return resp(200,{})}
   return resp(200,{});
  }
