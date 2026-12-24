@@ -4,7 +4,7 @@
  * O Cloud Run só dá CPU durante uma requisição: todo trabalho (atualizar card, sincronizar) é feito DENTRO dela.
  */
 import { estadoDelegacao, emailDaContaServico, tentarDelegacaoAgora } from './google/planilha.js';
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { CFG } from './config.js';
 import { migrar, consulta } from './db.js';
 import { assinaturaValida, guardarAcao, type AcaoTrello } from './trello/webhook.js';
@@ -72,6 +72,19 @@ function trelloPronto(): boolean {
   return !!(CFG.bancoUrl && CFG.trello.chave && CFG.trello.token);
 }
 
+/** Usuário da diretoria dono deste token do Trello ('' = não é). Sem token NÃO cai no token do robô. */
+async function diretoriaDoToken(token: unknown): Promise<string> {
+  if (!token || String(token).length < 20) return '';
+  const lista = (process.env.EXPORTAR_USUARIOS || 'timweslley,comercialunity,christianfarias23').toLowerCase().split(/[,;\s]+/).filter(Boolean);
+  try { const me = await trello<{ username: string }>('/members/me', { token: String(token), query: { fields: 'username' }, tentativas: 1 }); const u = String(me.username || '').toLowerCase(); return lista.includes(u) ? u : ''; } catch { return ''; }
+}
+/** 24/12/2026 (revisão): rotas que gravam em card, leem anexo ou mandam e-mail com a conta do robô pedem o login da diretoria
+ *  (cabeçalho Authorization: Bearer <token do Trello>); o endereço do servidor é público. */
+async function ehDiretoria(req: FastifyRequest): Promise<boolean> { return !!(await diretoriaDoToken(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''))); }
+const SO_DIRETORIA = { ok: false, erro: 'só a diretoria (Authorization: Bearer <token do Trello>)' };
+/** O número do pedido abre a resposta guardada dele (vdf_estadoPedido): não aparece no diagnóstico público. */
+const semRid = <T extends { rid?: string }>(e: T): Omit<T, 'rid'> => { const { rid: _r, ...resto } = e; return resto; };
+
 const INICIO = Date.now();
 const VERSAO = process.env.GIT_SHA || process.env.K_REVISION || 'dev';
 /** o que aconteceu na subida (aparece no /saude) */
@@ -105,7 +118,7 @@ export function criarApp() {
           acoes = { recebidas: Number(r.total), ultima: r.ultima, ultimoTipo: r.ultimo_tipo };
           espelho = await resumoEspelho();
           // 17/10/2026: gravações do principal pelo servidor — o que falhou ao devolver ao Apps Script / à planilha
-          const [pend] = await consulta<{ props: string; planilha: string }>(`SELECT count(*) FILTER (WHERE nome LIKE 'props_pendentes_%')::text AS props,
+          const [pend] = await consulta<{ props: string; planilha: string }>(`SELECT count(*) FILTER (WHERE nome LIKE 'props_pendentes_%' AND em < now() - interval '3 minutes')::text AS props,
             count(*) FILTER (WHERE nome LIKE 'planilha_pendente_%')::text AS planilha FROM guardado`).catch(() => [] as Array<{ props: string; planilha: string }>);
           if (pend) (espelho as Record<string, unknown>) && Object.assign(espelho as Record<string, unknown>, { pendentesGravacao: { props: Number(pend.props), planilha: Number(pend.planilha) } });
         } catch { /* tabela ainda não existe */ }
@@ -233,7 +246,9 @@ export function criarApp() {
       return await executarPost(corpo);
     } catch (e) {
       req.log.error(e, 'api');
-      return JSON.stringify({ ok: false, erro: 'Erro no servidor: ' + (e as Error).message });
+      // 24/12/2026: "nada gravado" vai sem prefixo — quem repassou grava pelo Google na hora, em vez de esperar 40 s e desistir
+      const msg = (e as Error).message;
+      return JSON.stringify({ ok: false, erro: /^servidor \(nada gravado\)/.test(msg) ? msg : 'Erro no servidor: ' + msg });
     }
   });
 
@@ -324,25 +339,32 @@ ${ex.map((e) => `<tr><td>${h(new Date(e.chegou).toLocaleTimeString('pt-BR', { ti
   });
 
   /** Últimas execuções do código do formulário: função, espera na fila, duração e chamadas por destino (sem dados de card). */
-  app.get('/tarefas/execucoes', async () => ({ ok: true, memoria: usosDaMemoria(), propsPrincipal: estadoPropsPrincipal(), execucoes: ultimasExecucoes(), formulario: ultimasExecucoesForm() }));
+  app.get('/tarefas/execucoes', async () => ({ ok: true, memoria: usosDaMemoria(), propsPrincipal: estadoPropsPrincipal(), execucoes: ultimasExecucoes().map(semRid), formulario: ultimasExecucoesForm().map(semRid) }));
 
   /** 17/10/2026 — robô no servidor (agendador a cada minuto): POST /tarefas/robo?fn=validarDadosPedido; GET mostra o que ele fez/faria. */
-  app.post('/tarefas/robo', async (req) => rodarRobo(String((req.query as Record<string, string>)?.fn || 'validarDadosPedido')));
+  app.post('/tarefas/robo', async (req, resp) => {
+    const fn = String((req.query as Record<string, string>)?.fn || 'validarDadosPedido');
+    if (fn !== 'validarDadosPedido' && !(await ehDiretoria(req))) return resp.code(403).send(SO_DIRETORIA);   // relatório/e-mail: não é para qualquer um disparar
+    return rodarRobo(fn);
+  });
   app.get('/tarefas/robo', async () => ({ ok: true, execucoes: observacoesRobo() }));
   app.post('/tarefas/minuto', async () => minutoRobo());
   /** 19/10/2026: limpa card aberto pela Rotina (serviço como peça, acento quebrado) — pela conta do robô, via vdf_limparCardRotina. */
-  app.post('/tarefas/limpar-rotina', async (req) => {
+  app.post('/tarefas/limpar-rotina', async (req, resp) => {
+    if (!(await ehDiretoria(req))) return resp.code(403).send(SO_DIRETORIA);
     const q = (req.query as Record<string, string>) || {};
     if (!/^[A-Za-z0-9]{8}$/.test(q.sl || '')) return { ok: false, erro: 'sl inválido' };
     return JSON.parse(await executarGravacaoPrincipal(JSON.stringify({ fn: 'vdf_limparCardRotina', args: [CFG.trello.token, { shortLink: q.sl, simular: q.simular === '1', forcar: q.forcar === '1', manter: q.manter ? String(q.manter).split(',').filter(Boolean) : undefined }] })));
   });
   /** 19/10/2026: prévia das peças que a Rotina levaria ao card (base do robô: Cilia/HDI, só troca). */
-  app.get('/tarefas/rotina-base', async (req) => {
+  app.get('/tarefas/rotina-base', async (req, resp) => {
+    if (!(await ehDiretoria(req))) return resp.code(403).send(SO_DIRETORIA);
     const q = (req.query as Record<string, string>) || {};
     return JSON.parse(await executarGravacaoPrincipal(JSON.stringify({ fn: 'vdf_rotinaPecasBase', args: [CFG.trello.token, { placa: q.placa || '', sinistro: q.sinistro || '' }] })));
   });
   /** 19/10/2026: diagnóstico — lê um anexo de fornecimento (print/PDF) do card como o botão "Ler" da aba 🚚 Fornecimento. */
-  app.get('/tarefas/ler-forn', async (req) => {
+  app.get('/tarefas/ler-forn', async (req, resp) => {
+    if (!(await ehDiretoria(req))) return resp.code(403).send(SO_DIRETORIA);
     const q = (req.query as Record<string, string>) || {};
     if (!/^[A-Za-z0-9]{8}$/.test(q.sl || '') || !/^[0-9a-f]{24}$/.test(q.id || '')) return { ok: false, erro: 'sl/id inválido' };
     return JSON.parse(await executarGravacaoPrincipal(JSON.stringify({ fn: 'vdf_lerFornecimentoAnexo', args: [CFG.trello.token, q.sl, q.id] })));
@@ -371,10 +393,8 @@ ${ex.map((e) => `<tr><td>${h(new Date(e.chegou).toLocaleTimeString('pt-BR', { ti
     try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : ((req.body as typeof b) || {}); } catch { return resp.code(400).send({ ok: false, erro: 'corpo inválido' }); }
     // sem token NÃO cai no token do robô (seria a diretoria sem login)
     if (!b.token || String(b.token).length < 20) return resp.code(403).send({ ok: false, erro: 'informe o token do Trello (diretoria)' });
-    const DIRETORIA = (process.env.EXPORTAR_USUARIOS || 'timweslley,comercialunity,christianfarias23').toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    let usuario = '';
-    try { const me = await trello<{ username: string }>('/members/me', { token: String(b.token || ''), query: { fields: 'username' }, tentativas: 1 }); usuario = String(me.username || '').toLowerCase(); } catch { /* token inválido */ }
-    if (!usuario || !DIRETORIA.includes(usuario)) return resp.code(403).send({ ok: false, erro: 'só a diretoria exporta (login do Trello)' });
+    const usuario = await diretoriaDoToken(b.token);
+    if (!usuario) return resp.code(403).send({ ok: false, erro: 'só a diretoria exporta (login do Trello)' });
     const TABELAS: Record<string, string> = {
       trello_quadro: 'SELECT * FROM trello_quadro',
       trello_card: 'SELECT * FROM trello_card WHERE ($1::text IS NULL OR quadro = $1)',
@@ -420,10 +440,8 @@ ${ex.map((e) => `<tr><td>${h(new Date(e.chegou).toLocaleTimeString('pt-BR', { ti
     let b: Record<string, unknown> = {};
     try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : ((req.body as Record<string, unknown>) || {}); } catch { return resp.code(400).send({ ok: false, erro: 'corpo inválido' }); }
     if (!b.token || String(b.token).length < 20) return resp.code(403).send({ ok: false, erro: 'informe o token do Trello (diretoria)' });
-    const DIRETORIA = (process.env.EXPORTAR_USUARIOS || 'timweslley,comercialunity,christianfarias23').toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    let usuario = '';
-    try { const me = await trello<{ username: string }>('/members/me', { token: String(b.token || ''), query: { fields: 'username' }, tentativas: 1 }); usuario = String(me.username || '').toLowerCase(); } catch { /* */ }
-    if (!usuario || !DIRETORIA.includes(usuario)) return resp.code(403).send({ ok: false, erro: 'só a diretoria' });
+    const usuario = await diretoriaDoToken(b.token);
+    if (!usuario) return resp.code(403).send({ ok: false, erro: 'só a diretoria' });
     const rows = await consulta<{ anexo_id: string; nome: string; texto: string }>(
       `SELECT anexo_id, nome, texto FROM anexo_leitura WHERE texto IS NOT NULL AND texto ILIKE '%FORNECIMENTO%' AND (nome ILIKE '%cilia%' OR texto ILIKE '%cilia%')`);
     const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
