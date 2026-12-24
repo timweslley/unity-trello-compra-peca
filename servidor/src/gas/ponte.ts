@@ -16,9 +16,9 @@ import { textoDoArquivo, URL_APP } from '../leitores/ocr.js';
 import { tokenGoogle, lerAbaPlanilha, listarAbasPlanilha, gravarLinhasPlanilha, anexarLinhasPlanilha } from '../google/planilha.js';
 import { trello } from '../trello/api.js';
 import { Adiantador } from './adiantar.js';
-import { MemoriaBanco } from './memoria.js';
+import { MemoriaBanco, ehSegredo } from './memoria.js';
 import { propsDaLeitura } from './leituraProps.js';
-import { UltimaEscrita, type Lote } from './propsPendentes.js';
+import { EscritasRecentes, UltimaEscrita, type Lote } from './propsPendentes.js';
 import { Pedidos, type Estado } from './pedidos.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -440,7 +440,43 @@ async function propsAoVivo(): Promise<Record<string, string>> {
 let espelhoProps: { v: Record<string, string>; em: number } | null = null;
 let renovandoProps: Promise<void> | null = null;
 /** 17/10/2026: o que o servidor gravou nos últimos 3 min vale sobre a leitura do Apps Script (a devolução pode não ter chegado). */
-const escritasRecentes = new Map<string, { v: string | null; em: number }>();
+// 24/12/2026: vale até o Google CONFIRMAR (ok) — com o Google fora por mais de 1 min a leitura velha voltava e a gravação seguinte
+// no mesmo card apagava a anterior (ligação nota × peça).
+const escritasRecentes = new EscritasRecentes();
+/** Lotes gravados no banco antes de ir ao Google e ainda a caminho (não são falha nem devem ser refeitos por outro). */
+const emVoo = new Set<string>();
+/** Lotes que esta instância criou: se falharem, ela mesma refaz na hora. Os de outra só depois de 5 min (num deploy ela pode estar entregando). */
+const meusLotes = new Set<string>();
+/** Já confirmados pelo Google, mas a linha ainda não saiu do banco: não podem ser refeitos. */
+const aApagar = new Set<string>();
+const lembrados = new Map<string, Lote>();
+const DE_OUTRA_MS = 5 * 60_000;
+/** Banco que não responde não segura a memória do robô. */
+const comPrazo = <T>(p: Promise<T>, ms = 2_500): Promise<T> => {
+  let t: NodeJS.Timeout; return Promise.race([p, new Promise<T>((_, no) => { t = setTimeout(() => no(new Error('banco sem resposta')), ms); })]).finally(() => clearTimeout(t));
+};
+const emDoLote = (nome: string, l: Lote): number => l.em ?? (Number(nome.replace('props_pendentes_', '')) || 0);
+async function apagarLote(nome: string): Promise<void> {
+  if (!CFG.bancoUrl) return;
+  aApagar.add(nome);
+  try { await comPrazo(consulta(`DELETE FROM guardado WHERE nome = $1`, [nome])); aApagar.delete(nome); lembrados.delete(nome); meusLotes.delete(nome); }
+  catch (e) { console.error('[props] tirar pendente:', (e as Error).message); }   // tenta de novo na próxima renovação
+}
+/** Antes de ler o Google: o que está no banco sem confirmação vale sobre a leitura; linha que sumiu foi entregue (por outra instância) e deixa de valer. */
+async function lembrarPendentes(): Promise<void> {
+  if (!CFG.bancoUrl) return;
+  try {
+    for (const n of [...aApagar]) { await apagarLote(n); if (aApagar.has(n)) return; }   // banco fora: fica para a próxima
+    const linhas = await comPrazo(consulta<{ nome: string; valor: string }>(`SELECT nome, valor FROM guardado WHERE nome LIKE 'props_pendentes_%' ORDER BY nome`));
+    const vivos = new Set(linhas.map((l) => l.nome));
+    for (const [nome, l] of [...lembrados]) if (!vivos.has(nome)) { escritasRecentes.esquecer(l); lembrados.delete(nome); }
+    for (const l of linhas) {
+      if (emVoo.has(l.nome) || aApagar.has(l.nome) || lembrados.has(l.nome)) continue;
+      const v = (typeof l.valor === 'string' ? JSON.parse(l.valor) : l.valor) as Lote; v.em = emDoLote(l.nome, v);
+      lembrados.set(l.nome, v); escritasRecentes.lembrar(v);
+    }
+  } catch (e) { console.error('[props] pendentes do banco:', (e as Error).message); }
+}
 /** 23/12/2026: cópia conferida da memória do robô no banco (memoria.ts, etapa 1) — o Google continua valendo. */
 const MEMORIA = new MemoriaBanco((sql, params) => consulta(sql, params));
 const memoriaLigada = (): boolean => !!CFG.bancoUrl && !!URL_APP && process.env.MEMORIA_BANCO !== 'NAO';
@@ -448,19 +484,15 @@ export async function resumoMemoria(): Promise<unknown> { return memoriaLigada()
 const ULTIMA_ESCRITA = new UltimaEscrita();
 function lembrarEscritas(set: Record<string, string>, del: string[]): number {
   if (memoriaLigada()) MEMORIA.anotar(set, del);
-  const agora = Date.now();
-  for (const [k, v] of Object.entries(set)) escritasRecentes.set(k, { v, em: agora });
-  for (const k of del) escritasRecentes.set(k, { v: null, em: agora });
-  return ULTIMA_ESCRITA.anotar(set, del);
+  const em = ULTIMA_ESCRITA.anotar(set, del);
+  escritasRecentes.anotar(set, del, em);
+  return em;
 }
 function renovarProps(): Promise<void> {
   const inicio = Date.now();
-  if (!renovandoProps) renovandoProps = propsAoVivo().then((v) => {
-    if (memoriaLigada() && MEMORIA.naHora()) void MEMORIA.conferir({ ...v }, [...escritasRecentes.keys()]);
-    for (const [k, x] of escritasRecentes) {
-      if (Date.now() - x.em > 180_000) { escritasRecentes.delete(k); continue; }
-      if (x.em >= inicio - 60_000) { if (x.v === null) delete v[k]; else v[k] = x.v; }
-    }
+  if (!renovandoProps) renovandoProps = lembrarPendentes().then(propsAoVivo).then((v) => {
+    if (memoriaLigada() && MEMORIA.naHora()) void MEMORIA.conferir({ ...v }, escritasRecentes.chaves());
+    escritasRecentes.aplicar(v, inicio);
     espelhoProps = { v, em: Date.now() };
   })
     .finally(() => { renovandoProps = null; });
@@ -900,18 +932,30 @@ class Contexto {
     if (!Object.keys(set).length && !del.length) return;
     if (espelhoProps) { Object.assign(espelhoProps.v, set); del.forEach((k) => delete espelhoProps!.v[k]); }
     const em = lembrarEscritas(set, del);
-    filaDevolver = filaDevolver.then(() => this.enviarProps(ex, set, del, em)).catch(() => null);
+    // 24/12/2026: guarda no banco ANTES de mandar — num deploy com o Google lento a gravação sumia sem deixar pendente
+    const nome = 'props_pendentes_' + em; emVoo.add(nome); if (CFG.bancoUrl) meusLotes.add(nome);
+    const guardado = this.guardarPendente(nome, { set: Object.fromEntries(Object.entries(set).filter(([k]) => !ehSegredo(k))), del, em });
+    filaDevolver = filaDevolver.then(() => this.enviarProps(ex, set, del, em, nome, guardado)).catch(() => null).finally(() => { emVoo.delete(nome); });
   }
-  private async enviarProps(ex: Execucao, set: Record<string, string>, del: string[], em: number): Promise<void> {
+  private guardarPendente(nome: string, l: Lote): Promise<unknown> {
+    if (!CFG.bancoUrl) return Promise.resolve();
+    return consulta(`INSERT INTO guardado (nome, valor, em) VALUES ($1, $2, now()) ON CONFLICT (nome) DO UPDATE SET valor = EXCLUDED.valor, em = now()`, [nome, JSON.stringify(l)])
+      .catch((e) => { console.error('[props] guardar pendente:', (e as Error).message); });
+  }
+  private async enviarProps(ex: Execucao, set: Record<string, string>, del: string[], em: number, nome: string, guardado: Promise<unknown>): Promise<void> {
     let erro = '';
     for (let i = 0; i < 3; i++) {
-      try { await chamarAppsScript('vdf_servidorProps', [CFG.trello.token, { set, del }], 40_000); await refazerPropsPendentes(); return; }
-      catch (e) { erro = (e as Error).message; await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+      try {
+        await chamarAppsScript('vdf_servidorProps', [CFG.trello.token, { set, del }], 40_000);
+        escritasRecentes.confirmar(set, del, em);
+        if (CFG.bancoUrl) aApagar.add(nome);
+        void guardado.then(() => apagarLote(nome)).then(() => refazerPropsPendentes());   // fora da fila: banco lento não atrasa a próxima devolução
+        return;
+      } catch (e) { erro = (e as Error).message; await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
     }
     ex.erro = ('propriedades não devolvidas ao Apps Script: ' + erro).slice(0, 200);
     console.error('[gravação do principal] ' + ex.erro, Object.keys(set), del);
-    await consulta(`INSERT INTO guardado (nome, valor, em) VALUES ($1, $2, now()) ON CONFLICT (nome) DO UPDATE SET valor = EXCLUDED.valor, em = now()`,
-      ['props_pendentes_' + Date.now(), JSON.stringify({ set, del, em })]).catch(() => null);
+    await comPrazo(guardado.then(() => this.guardarPendente(nome, { set, del, em })), 5_000).catch(() => null);
   }
   chamar(fn: string, args: unknown[]): Promise<unknown> { return this.enviar({ tipo: 'chamar', fn, args }); }
   /** Liga o trabalhador antes da primeira chamada (partida a frio fora do caminho do usuário). */
@@ -926,10 +970,14 @@ async function refazerPropsPendentes(): Promise<number> {
   try {
     const linhas = await consulta<{ nome: string; valor: string }>(`SELECT nome, valor FROM guardado WHERE nome LIKE 'props_pendentes_%' ORDER BY nome LIMIT 10`);
     for (const l of linhas) {
+      if (emVoo.has(l.nome) || aApagar.has(l.nome)) continue;   // ainda na fila desta instância, ou já entregue
       const v = (typeof l.valor === 'string' ? JSON.parse(l.valor) : l.valor) as Lote;
-      const vale = ULTIMA_ESCRITA.aindaVale(v, v.em ?? (Number(l.nome.replace('props_pendentes_', '')) || 0));   // o que foi gravado de novo depois não volta
+      const em = emDoLote(l.nome, v);
+      if (!meusLotes.has(l.nome) && Date.now() - em < DE_OUTRA_MS) continue;   // a outra instância ainda pode estar entregando
+      const vale = ULTIMA_ESCRITA.aindaVale(v, em);   // o que foi gravado de novo depois não volta
       if (Object.keys(vale.set).length || vale.del.length) await chamarAppsScript('vdf_servidorProps', [CFG.trello.token, vale], 40_000);
-      await consulta(`DELETE FROM guardado WHERE nome = $1`, [l.nome]); n++;
+      escritasRecentes.confirmar(vale.set, vale.del, em);
+      await apagarLote(l.nome); n++;
     }
   } catch (e) { console.error('[gravação do principal] refazer propriedades', (e as Error).message); }
   finally { refazendo = false; }
@@ -958,7 +1006,7 @@ export async function refazerPlanilhaPendentes(): Promise<number> {
 /** Resumo das gravações pendentes (sem conteúdo de card): nomes das abas, número de linhas e chaves de propriedades. */
 export async function resumoPendentes(): Promise<unknown> {
   const linhas = await consulta<{ nome: string; valor: string; em: string }>(`SELECT nome, valor, em FROM guardado WHERE nome LIKE 'props_pendentes_%' OR nome LIKE 'planilha_pendente_%' ORDER BY nome`).catch(() => []);
-  return linhas.map((l) => {
+  return linhas.filter((l) => !emVoo.has(l.nome)).map((l) => {
     let v: Record<string, unknown> = {}; try { v = typeof l.valor === 'string' ? JSON.parse(l.valor) : (l.valor as Record<string, unknown>); } catch { /* */ }
     return l.nome.startsWith('props') ? { nome: l.nome, em: l.em, chaves: Object.keys((v.set as object) || {}), apagar: v.del }
       : { nome: l.nome, em: l.em, aba: v.aba, linhasFixas: Object.keys((v.fixas as object) || {}), novas: ((v.novas as unknown[]) || []).length };
@@ -1033,7 +1081,7 @@ async function alinharChaveGoogle(): Promise<string> {
   if (tem === quer) return quer;
   await chamarAppsScript('vdf_servidorProps', [CFG.trello.token, { set: { VD_ROBO_SERVIDOR: quer } }], 40_000);
   if (espelhoProps) espelhoProps.v.VD_ROBO_SERVIDOR = quer;
-  lembrarEscritas({ VD_ROBO_SERVIDOR: quer }, []);
+  escritasRecentes.confirmar({ VD_ROBO_SERVIDOR: quer }, [], lembrarEscritas({ VD_ROBO_SERVIDOR: quer }, []));   // já está no Google: se alguém mudar lá, o servidor vê
   console.log('[robô] chave do Google VD_ROBO_SERVIDOR =', quer);
   return quer;
 }
@@ -1140,6 +1188,7 @@ export async function minutoRobo(): Promise<Record<string, unknown>> {
     // rodava a rotina diária e o relatório de exceções A CADA MINUTO — 180+ e-mails para o Weslley e o financeiro. Agora a marca
     // também fica na memória da instância e, com o banco fora, a diária só roda na 1ª hora depois do horário dela (uma vez).
     if (diariaFeita[d.fn] === hoje) continue;
+    if (roboRodando) { out[d.fn] = 'robô ocupado: fica para o próximo minuto'; continue; }   // 24/12/2026: marcava "feita" sem ter rodado
     let bancoFora = false;
     const gs = await consulta<{ valor: unknown }>(`SELECT valor FROM guardado WHERE nome = ANY($1)`, [['robo_diaria_ATIVO_' + d.fn, 'robo_diaria_OBSERVAR_' + d.fn]]).catch(() => { bancoFora = true; return [] as Array<{ valor: unknown }>; });
     if (gs.some((g) => String((g.valor as { dia?: string })?.dia) === hoje)) { diariaFeita[d.fn] = hoje; continue; }
@@ -1149,7 +1198,9 @@ export async function minutoRobo(): Promise<Record<string, unknown>> {
     }
     diariaFeita[d.fn] = hoje;
     await consulta(`INSERT INTO guardado (nome, valor, em) VALUES ($1, $2, now()) ON CONFLICT (nome) DO UPDATE SET valor = EXCLUDED.valor, em = now()`, [k, JSON.stringify({ dia: hoje })]).catch(() => null);
-    out[d.fn] = await rodarRobo(d.fn);
+    const rd = out[d.fn] = await rodarRobo(d.fn);
+    // ocupado neste instante = nada rodou: tira a marca (só neste caso — erro no meio não repete, para não mandar e-mail a cada minuto)
+    if ((rd as { erro?: string }).erro === 'já rodando') { await consulta(`DELETE FROM guardado WHERE nome = $1`, [k]).then(() => { delete diariaFeita[d.fn]; }).catch(() => null); }
   }
   return { ok: true, ...out };
 }

@@ -89,7 +89,8 @@ const CACHE = new Map<string, { v: string; ate: number }>();
 // 17/10/2026: travas por card/seção (sg_*) valem entre o robô e o formulário, que rodam em trabalhadores diferentes
 // 19/10/2026: as licenças das travas (ck_* checklist, st_ok_* coluna, tr_rec_*) também — sem isso o robô no servidor não via
 // a licença da gravação do formulário e "desfazia" o checklist FORNECIMENTO e a coluna de card recém-aberto (comparação 19/10)
-const COMP = /^(sg_|ck_|st_ok_|tr_rec_)/;
+// 24/12/2026: vd_cmpg_ = última descrição completa gravada (quem salvou no meio do ciclo do robô não é mais sobrescrito)
+const COMP = /^(sg_|ck_|st_ok_|tr_rec_|vd_cmpg_)/;
 const LIC = /^(ck_|st_ok_|tr_rec_)/;
 const cache = {
   get(k: string) { if (COMP.test(k)) return sinc<string | null>('cache.comp', { op: 'get', k }); const x = CACHE.get(k); if (!x) return null; if (x.ate < Date.now()) { CACHE.delete(k); return null; } return x.v; },

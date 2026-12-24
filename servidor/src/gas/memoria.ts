@@ -5,7 +5,9 @@
  * daqui para decidir coisa alguma: tudo o que o servidor grava lá é gravado também na tabela memoria_robo e, a cada 30 min, os
  * dois lados são comparados. Falha do banco nunca chega ao robô (segundo plano, com nova tentativa).
  *
- * Diferença só conta quando a MESMA aparece em duas conferências seguidas — uma gravação ainda a caminho do Google não é
+ * Diferença só conta quando a mesma CHAVE aparece em duas conferências seguidas (24/12/2026: antes exigia o mesmo valor, e chave que
+ * muda sempre nunca era acertada). QT_* são contadores que o próprio Google mexe: são acertados, mas não contam como diferença.
+ * Regra — uma gravação ainda a caminho do Google não é
  * diferença. A confirmada é registrada (memoria_conferencia) e o banco é acertado pelo Google.
  * Desligar: MEMORIA_BANCO=NAO. Acompanhar: GET /tarefas/robo/memoria.
  */
@@ -16,6 +18,7 @@ export type Tipo = 'falta no banco' | 'sobra no banco' | 'valor diferente';
 export interface Diferenca { chave: string; tipo: Tipo; marca: string }
 
 const SEGREDO = /TOKEN|SECRET|SEGREDO|SENHA|PASSW|CREDENC|COOKIE|BEARER|API_?KEY|PRIVATE|(^|_)KEY$|(^|_)CHAVE$/i;
+const SO_GOOGLE = /^QT_/;
 export const ehSegredo = (k: string): boolean => SEGREDO.test(k);
 const md5 = (s: string): string => createHash('md5').update(Buffer.from(s, 'utf8')).digest('hex');
 const limpo = (v: string): string => v.replace(/\u0000/g, '');   // o Postgres não aceita o caractere nulo em texto
@@ -73,7 +76,7 @@ export class MemoriaBanco {
   private falhou(e: unknown): void { this.estado.falhas++; this.estado.ultimoErro = new Date().toISOString() + ' ' + (e as Error).message.slice(0, 160); console.error('[memória no banco]', (e as Error).message); }
 
   /** Já é hora de comparar? (30 min; 5 min quando há diferença a confirmar) */
-  naHora(): boolean { return !this.conferindo && Date.now() - this.ultima >= (this.suspeitas.size ? this.suspeitaMs : this.aCadaMs); }
+  naHora(): boolean { return !this.conferindo && Date.now() - this.ultima >= ([...this.suspeitas.keys()].some((k) => !SO_GOOGLE.test(k)) ? this.suspeitaMs : this.aCadaMs); }
 
   /** Compara com as propriedades que ACABARAM de ser lidas do Google (`google`, sem nada misturado). Nunca lança erro. */
   async conferir(google: Record<string, string>, recentes: Iterable<string>): Promise<Diferenca[]> {
@@ -96,16 +99,16 @@ export class MemoriaBanco {
         await this.registrar(total, 0, [], 'cópia inicial: ' + novas.length);
         return [];
       }
-      const dif = comparar(google, banco, ignorar), conf = dif.filter((d) => this.suspeitas.get(d.chave) === d.tipo + '|' + d.marca);
+      const dif = comparar(google, banco, ignorar), conf = dif.filter((d) => this.suspeitas.has(d.chave)), contam = conf.filter((d) => !SO_GOOGLE.test(d.chave));
       this.suspeitas = new Map(dif.filter((d) => !conf.includes(d)).map((d) => [d.chave, d.tipo + '|' + d.marca]));
-      await this.registrar(total, this.suspeitas.size, conf);
+      await this.registrar(total, this.suspeitas.size, contam);
       if (conf.length) {   // etapa 1: o Google vale — o banco é acertado por ele (sem passar por cima de gravação mais nova)
         const livres = conf.filter((d) => !this.espera.has(d.chave));
         const set = livres.filter((d) => d.tipo !== 'sobra no banco').map((d) => [d.chave, limpo(google[d.chave])] as [string, string]);
         const del = livres.filter((d) => d.tipo === 'sobra no banco').map((d) => d.chave);
         if (set.length) await this.gravar(set);
         if (del.length) await this.consulta(`DELETE FROM memoria_robo WHERE chave = ANY($1::text[])`, [del]);
-        this.estado.diferencas += conf.length;
+        this.estado.diferencas += contam.length;
       }
       return conf;
     } catch (e) { this.ultima = Date.now() - this.aCadaMs + this.suspeitaMs; this.falhou(e); return []; }   // tenta de novo em 5 min
