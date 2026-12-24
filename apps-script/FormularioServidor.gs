@@ -620,6 +620,44 @@ function vdf_comCompleta_(card) {
   return card;
 }
 /** Chaves das peças que estão no pedido (para saber, ao salvar, se alguém mexeu depois que a tela abriu). */
+/** 24/12/2026 (revisão): como o pedido estava quando a tela abriu — cada peça, a observação e os dados do carro. Sem isto, a tela aberta
+ *  antes desfazia com "ok" o que um colega mudou (🚫 não comprar da diretoria, quantidade, peça tirada, OBS, chassi corrigido). */
+function vdf_basePedido_(an, obs) {
+  var N = function (v) { return vd_semAcento_(vdf_limparTexto_(String(v == null ? '' : v))).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  var d = an.dados || {}, particular = d.tipo === 'PARTICULAR', r = { obs: N(obs), pecas: {}, dados: {} }, juntas = {};
+  (an.pecas || []).concat(an.naoComprar || []).forEach(function (x) {
+    var k = N(vd_chavePeca_(x)); if (!k) return;
+    var novo = { qtd: String(parseInt(x.qtd, 10) || 1), tipo: x.pneu ? N(x.marca || x.categoria) : (x.tipos || []).map(N).sort().join('/'), nao: x.naoComprar ? 'S' : '', part: !particular && x.particular ? 'S' : '', obs: N(x.obs) };
+    (juntas[k] = juntas[k] || []).push(novo);
+  });
+  // mesmo código em duas linhas (uma para comprar, outra 🚫): as duas contam
+  Object.keys(juntas).forEach(function (k) {
+    r.pecas[k] = {}; ['qtd', 'tipo', 'nao', 'part', 'obs'].forEach(function (c) { var l = juntas[k].map(function (y) { return y[c]; }); r.pecas[k][c] = l.length > 1 ? (l.join('') ? l.sort().join('+') : '') : l[0]; });
+  });
+  ['modelo', 'ano', 'motor', 'chassi', 'cor', 'seguradora', 'sinistro'].forEach(function (c) { r.dados[c] = N(d[c]); });
+  return r;
+}
+/** O que mudou no card depois que a tela abriu E a tela desfaria ao salvar. base = ao abrir, agora = no card, tela = o que veio no envio. */
+function vdf_desfariaNoCard_(base, agora, tela, an, obsCard) {
+  var out = [], nomes = {};
+  if (!base || !base.pecas || !base.dados) return out;
+  (an.pecas || []).concat(an.naoComprar || []).forEach(function (x) { nomes[Object.keys(vdf_basePedido_({ pecas: [x] }).pecas)[0]] = x; });
+  Object.keys(tela.pecas).forEach(function (k) {
+    var b = base.pecas[k], a = agora.pecas[k], t = tela.pecas[k]; if (!b) return;
+    if (!a) { out.push('a peça ' + (t.nome || k) + ' foi tirada do pedido'); return; }
+    var x = nomes[k] || {}, nome = vd_nomePeca_(x), mud = function (c) { return b[c] !== a[c] && t[c] !== a[c]; };
+    if (mud('nao')) out.push(nome + (a.nao ? ' foi marcada 🚫 não comprar' + (x.naoMotivo ? ' (' + x.naoMotivo + ')' : '') : ' deixou de ser 🚫 não comprar'));
+    if (mud('qtd')) out.push(nome + ': a quantidade agora é ' + a.qtd);
+    if (mud('tipo')) out.push(nome + ': o tipo agora é ' + ((x.pneu ? x.marca || x.categoria : (x.tipos || []).join('/')) || 'nenhum'));
+    if (mud('part')) out.push(nome + (a.part ? ' passou para particular' : ' voltou para a seguradora'));
+    if (mud('obs')) out.push(nome + ': a observação agora é "' + (x.obs || '') + '"');
+  });
+  if (base.obs !== agora.obs && tela.obs !== agora.obs) out.push('a observação do pedido agora é "' + String(obsCard || '').slice(0, 160) + '"');
+  Object.keys(agora.dados).forEach(function (c) {
+    if (base.dados[c] !== agora.dados[c] && tela.dados[c] !== agora.dados[c]) out.push(c + ' agora é ' + ((an.dados || {})[c] || 'vazio'));
+  });
+  return out;
+}
 function vdf_basePecas_(an) { return (an.pecas || []).concat(an.naoComprar || []).map(vd_chavePeca_).filter(Boolean); }
 
 /* monta a resposta do card a partir do card já lido (com checklists=all) */
@@ -634,7 +672,7 @@ function vdf_montarCard_(c, lista, me) {
   var criador; try { criador = vd_criador_(c.id); } catch (e) { criador = ''; }
   return {
     shortLink: c.shortLink, url: c.shortUrl, nome: c.name, lista: lista, posCotacao: vdf_ehPosCotacao_(lista),
-    dados: an.dados, obs: obs, basePecas: vdf_basePecas_(an),
+    dados: an.dados, obs: obs, basePecas: vdf_basePecas_(an), basePedido: vdf_basePedido_(an, obs),
     pecas: (function () {
       return an.pecas.map(function (p) { return { pneu: p.pneu, codigo: p.codigo, acessorio: !!p.acessorio, descricao: p.descricao, tipos: p.tipos, medida: p.medida, categoria: p.categoria, marca: p.marca, qtd: p.qtd, particular: vdf_pecaParticular_(p, c, an), partPor: p.partPor || '', complemento: !!p.complemento, compData: p.compData || '', compStatus: p.compStatus || '', compPor: p.compPor || '', valorOrc: vd_valorOrcTxt_(p.valorOrc), obs: p.obs || '', foto: !!p.foto, travada: vdf_travaPeca_(p, autorizadas, c), podeAut: vdf_podeAutorizarPeca_(me, c, an, p, criador), chave: vd_chavePeca_(p), nome: vd_nomePeca_(p) }; })
         // peças "não comprar": o formulário de edição mostra (chip marcado); cotação/autorização/compra não (sem chave)
@@ -3217,6 +3255,13 @@ function vdf_salvar(token, p) {
       var entrou = (anB.pecas || []).concat(anB.naoComprar || []).filter(function (x) { var k = chN(vd_chavePeca_(x)); return k && !conhec[k]; });
       if (entrou.length) return { ok: false, mudouNoCard: true, faltas: ['O pedido mudou no card depois que você abriu esta tela: ' + entrou.map(vd_nomePeca_).join('; ') + '. Se salvasse agora, isso seria apagado — por isso nada foi alterado. Acrescente essa(s) peça(s) aqui com o mesmo código e descrição, ou abra o card de novo e refaça a sua mudança.'] };
     }
+    if (p.basePedido && !cssCard) {
+      var anP = vd_analisar_(card.desc, card.name), obsP = vd_campo_(anP.div.bloco, 'OBS|OBSERVA[ÇC][ÃA]O');
+      var telaP = vdf_basePedido_({ pecas: pecas, dados: { tipo: anP.dados.tipo, modelo: d.modelo, ano: d.ano, motor: d.motor, chassi: d.chassi, cor: extra.cor, seguradora: extra.seguradora, sinistro: extra.sinistro } }, obs);
+      pecas.forEach(function (x) { var kP = Object.keys(vdf_basePedido_({ pecas: [x] }).pecas)[0]; if (kP) telaP.pecas[kP].nome = vd_nomePeca_(x); });
+      var desf = vdf_desfariaNoCard_(p.basePedido, vdf_basePedido_(anP, obsP), telaP, anP, obsP);
+      if (desf.length) return { ok: false, mudouNoCard: true, faltas: ['O pedido mudou no card depois que você abriu esta tela: ' + desf.join('; ') + '. Se salvasse agora, isso seria desfeito — por isso nada foi gravado. Faça aqui a mesma mudança e envie de novo, ou abra o card de novo e refaça a sua.'] };
+    }
     lista = vd_api_('/lists/' + card.idList, { query: { fields: 'name' } }).name;
     posCot = vdf_ehPosCotacao_(lista);
     // situação do complementar na seguradora (COMPL:) já gravada no card não se perde quando o pedido é reenviado
@@ -3764,7 +3809,8 @@ function vdf_salvar(token, p) {
   } catch (e) { console.log('refaturamento/comentário: ' + e); }
   var retorno = plano ? rt_concluir_(p, plano, me, token, card, ctx) : null;   // 23/12/2026: tira da origem e leva as cotações
   return { ok: true, retorno: retorno, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn, falhasFo: falhasFo, falhasAnexo: falhasAnexo,
-    basePecas: vdf_basePecas_({ pecas: pecas.concat(compOf) }) };
+    basePecas: vdf_basePecas_({ pecas: pecas.concat(compOf) }),
+    basePedido: (function () { try { var cF = vd_completa_(card.id), aF = cF && vd_analisar_(cF, card.name); return aF ? vdf_basePedido_(aF, vd_campo_(aF.div.bloco, 'OBS|OBSERVA[ÇC][ÃA]O')) : null; } catch (e) { return null; } })() };
 }
 
 /** Sobe um arquivo do formulário para a pasta temporária (sem ler) — fotos, capa etc. */

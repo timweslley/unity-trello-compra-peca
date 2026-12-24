@@ -17,7 +17,8 @@ var CP = {
   FO: 'FORNECIMENTO COMPLEMENTO',
   PAGAS: 'PAGAS COMPLEMENTO',
   ESPERA_CRIACAO_MS: 30 * 60 * 1000,   // anexo nos primeiros 30 min do card = orçamento original
-  MAX_VISTOS: 400
+  MAX_VISTOS: 400,
+  TENTATIVAS: 10   // anexo que falhou (leitor, Trello ou planilha fora do ar): quantos ciclos tenta de novo (24/12/2026; antes 3)
 };
 
 function cp_norm_(s) { return vd_semAcento_(s).replace(/[^A-Z0-9]/g, ''); }
@@ -493,7 +494,8 @@ function cp_textoComentario_(quem, origem, anexo, novas, foNovas, jaTinha, urlTi
 /** Formulário: compara um orçamento lido com o card. o = {oficina, fo}, idAnexo = anexo lido (se já está no card). */
 function vdf_compararComplemento(token, shortLink, o, idAnexo) {
   vdf_usuario_(token);
-  var card = vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,idBoard', checklists: 'all', checkItem_fields: 'name', attachments: 'true', attachment_fields: 'name,date,mimeType' } });
+  // 24/12/2026: sem o pedido completo (TRAVA fora do ar) toda peça parecia nova — recusa com aviso, como o resto do formulário
+  var card = vdf_comCompleta_(vd_api_('/cards/' + shortLink, { query: { fields: 'name,desc,idBoard', checklists: 'all', checkItem_fields: 'name', attachments: 'true', attachment_fields: 'name,date,mimeType' } }));
   // 13/10/2026 (UIC5G94): orçamento ANTIGO do card (há outro orçamento/laudo anexado DEPOIS dele) foi substituído pelo
   // mais novo — reler não traz peça nova (o de 11/09 tinha tudo pela oficina; o laudo 2.1 passou tudo para a HDI)
   if (idAnexo) {
@@ -572,6 +574,14 @@ function cp_itemColado_(card, kc) {
   });
 }
 
+/** Anexo que não deu para tratar agora: o ciclo do complemento tenta de novo (até CP.TENTATIVAS vezes). */
+function cp_tentarDepois_(idCard, idAnexo, nome) {
+  sg_secao_('CP_RETRY', function () {
+    var props = PropertiesService.getScriptProperties(), l = []; try { l = JSON.parse(props.getProperty('CP_RETRY') || '[]'); } catch (e) {}
+    if (!l.some(function (x) { return x.a === idAnexo; })) l.push({ c: idCard, a: idAnexo, nome: nome || '', n: 1 });
+    props.setProperty('CP_RETRY', JSON.stringify(l.slice(-20)));
+  });
+}
 /** Anexos que o formulário subiu num complemento: o robô não precisa ler de novo. */
 function cp_marcarVistos_(ids) {
   if (!ids || !ids.length) return;
@@ -609,9 +619,12 @@ function cp_executar_() {
   var retryNovo = [], n = 0, mudou = false;
   retry.forEach(function (x) {
     if (Date.now() > prazo) { retryNovo.push(x); return; }
-    var a; try { a = vd_api_('/cards/' + x.c + '/attachments/' + x.a, { cru: true, query: { fields: 'name,mimeType,isUpload,bytes,url,date' } }); } catch (e) { return; }
-    var res = false; try { res = cp_doAnexo_({ id: x.c, name: x.nome || '' }, a, ctx); } catch (e) { console.log('complemento (retry) ' + x.nome + ': ' + e); }
-    if (res === 'erro' && x.n < 3) retryNovo.push({ c: x.c, a: x.a, nome: x.nome, n: x.n + 1 });
+    var a; try { a = vd_api_('/cards/' + x.c + '/attachments/' + x.a, { cru: true, query: { fields: 'name,mimeType,isUpload,bytes,url,date' } }); } catch (e) {
+      if (!/^Error: Trello 404\b/.test(String(e)) && x.n < CP.TENTATIVAS) retryNovo.push({ c: x.c, a: x.a, nome: x.nome, n: x.n + 1 });   // 404: o anexo saiu do card
+      return;
+    }
+    var res = false; try { res = cp_doAnexo_({ id: x.c, name: x.nome || '' }, a, ctx); } catch (e) { res = 'erro'; console.log('complemento (retry) ' + x.nome + ': ' + e); }
+    if (res === 'erro' && x.n < CP.TENTATIVAS) retryNovo.push({ c: x.c, a: x.a, nome: x.nome, n: x.n + 1 });
     else if (res === true) n++;
   });
   if (retry.length !== retryNovo.length || retry.length) props.setProperty('CP_RETRY', JSON.stringify(retryNovo.slice(-20)));
@@ -634,11 +647,10 @@ function cp_executar_() {
     if (!vd_anexoLegivel_(a)) continue;
     if (new Date(a.date).getTime() - cp_criadoEm_(c.id) <= CP.ESPERA_CRIACAO_MS) continue;   // orçamento original do card
     vistos.push(a.id); mudou = true;
-    try {
-      var res2 = cp_doAnexo_(c, a, ctx);
-      if (res2 === true) n++;
-      else if (res2 === 'erro') { retryNovo.push({ c: c.id, a: a.id, nome: c.name || '', n: 1 }); props.setProperty('CP_RETRY', JSON.stringify(retryNovo.slice(-20))); }
-    } catch (e) { console.log('complemento ' + c.name + ': ' + e); }
+    var res2 = 'erro';   // 24/12/2026: erro no meio (Trello 429, planilha fora) também volta para a fila — antes só ia para o log
+    try { res2 = cp_doAnexo_(c, a, ctx); } catch (e) { console.log('complemento ' + c.name + ': ' + e); }
+    if (res2 === true) n++;
+    else if (res2 === 'erro') { retryNovo.push({ c: c.id, a: a.id, nome: c.name || '', n: 1 }); props.setProperty('CP_RETRY', JSON.stringify(retryNovo.slice(-20))); }
   }
   vd_marcaSet_('CP_ACT', ultima);
   if (mudou) props.setProperty('CP_VISTOS', JSON.stringify(vistos.slice(-CP.MAX_VISTOS)));
@@ -649,8 +661,9 @@ function cp_executar_() {
  *  Devolve true (complemento aplicado), false (nada a fazer) ou 'erro' (não conseguiu ler — tentar de novo depois). */
 function cp_doAnexo_(c, a, ctx) {
   var r = vd_lerAnexoTrello_(a, { orcCompleto: true });
-  if (!r || r.erro) return r && r.erro ? 'erro' : false;
+  if (!r || r.erro) return 'erro';   // 24/12/2026: null = o Trello não entregou o arquivo — também tenta de novo (antes o complemento sumia calado)
   var card = vd_api_('/cards/' + c.id, { query: { fields: 'name,desc,idList,shortLink,shortUrl,labels', checklists: 'all', checkItem_fields: 'name', attachments: 'true', attachment_fields: 'name' } });
+  if (vd_ehVitrineSemCompleta_(card.desc)) return 'erro';   // 24/12/2026: a TRAVA falhou — sem o pedido completo não compara; tenta de novo
   var an = vd_analisar_(card.desc || '', card.name);
   var lp = vd_linhasPecas_(an.div.bloco);
   // nome padronizado para o anexo subido à mão (05/10/2026): orçamento (complementar se o card já tem peças) ou Status do Pedido

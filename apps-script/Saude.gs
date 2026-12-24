@@ -167,7 +167,7 @@ var SD_PREF_LEGADO_USA = /^(?:SLA_|PZ_COL_)/;
 // 21/12/2026 (Weslley, aviso "Propriedades em 403 KB"): chaves por card que a limpeza não conhecia e ficavam para sempre —
 // assinatura da trava (VD_DESC_), duplicidade conferida (VD_DUP_) e autorização enviada (VDF_AUT_ENV_). Saem só com o card
 // fechado (card desarquivado volta a ganhar a assinatura pela descrição atual, como card visto pela 1ª vez).
-var SD_PREF_CARD_FECHADO = /^(?:VD_DESC_|VD_DUP_|VDF_AUT_ENV_)([0-9a-f]{24})$/;
+var SD_PREF_CARD_FECHADO = /^(?:VD_DESC_|VD_DUP_|VDF_AUT_ENV_|VD_ROTINA_)([0-9a-f]{24})$/;   // 24/12/2026: + card aberto pela Rotina
 // aviso ⏰ "um por card por dia" (PZ_DIA_<card> = dia do último aviso): de outro dia já não serve para nada
 var SD_PREF_DIA = /^PZ_DIA_[0-9a-f]{24}$/;
 // relatórios de funções rodadas à mão (migração de out/2026, conferência do principal): ocupavam ~7 KB sem uso

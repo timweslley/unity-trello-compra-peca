@@ -834,6 +834,11 @@ function rc_nfCandidata_(a) {
  *  no padrão das rotinas e passa a valer na régua. Devolve quantos candidatos AINDA faltam ler (0 = tudo conferido).
  *  A leitura fica guardada (aba ANEXOS): candidato já lido que não era nota não é lido de novo e não conta. */
 var RC_NF_LEITURAS = { max: 4, feitas: 0 };
+/** 24/12/2026 (revisão): OCR/Drive fora do ar devolve {erro} e o PDF contava como "lido, não é nota" — card ENTREGUE voltava para
+ *  ENCERRADO com a nota no card. Agora segura o card e tenta de novo; PDF que falha 10 vezes em 6 h é ilegível mesmo e para de segurar. */
+function rc_nfErroConta_(idAnexo) {
+  try { var c = CacheService.getScriptCache(), k = 'rc_nferr_' + idAnexo, n = +(c.get(k) || 0) + 1; c.put(k, String(n), 21600); return n <= 10; } catch (e) { return true; }
+}
 /* ============================ NOTA INDICADA POR PEÇA (16/11/2026) ============================
  * Weslley (16/11, 10h34): "o atendente tem que lançar a nota e indicar a peça que está baixando; o automático era só para
  * aquela vez". Até aqui o "refere-se a:" da aba Recebimento só dava nome ao arquivo — a ligação nota ↔ peça não ficava
@@ -881,7 +886,7 @@ function rc_lerNotasTrocadas_(card, fim) {
     if (!rc_nfDeCompra_(a) || rc_nfNumeroDoNome_(a.name) || !a.url || !vd_anexoLegivel_(a) || vd_anxTem_(a.id)) return;
     if (RC_NF_LEITURAS.feitas >= RC_NF_LEITURAS.max || (fim && Date.now() > fim - 12 * 1000)) { faltam++; return; }
     RC_NF_LEITURAS.feitas++;
-    try { if (!vd_lerAnexoTrello_(a, { nfCods: true })) faltam++; } catch (e) { faltam++; console.log('nota trocada ' + card.shortLink + ': ' + e); }
+    try { var r = vd_lerAnexoTrello_(a, { nfCods: true }); if (!r || (r.erro && rc_nfErroConta_(a.id))) faltam++; } catch (e) { faltam++; console.log('nota trocada ' + card.shortLink + ': ' + e); }
   });
   return faltam;
 }
@@ -1006,7 +1011,8 @@ function rc_lerNotasMao_(card, fim) {
       if (!jaLido) RC_NF_LEITURAS.feitas++;
       var r = vd_lerAnexoTrello_(a);
       if (!r) { if (!jaLido) faltam++; return; }   // o Trello não entregou o arquivo: tenta na próxima varredura
-      if (r.erro || !r.nf || r.orcamento) return;   // lido e não é nota fiscal: não conta
+      if (r.erro) { if (rc_nfErroConta_(a.id)) faltam++; return; }   // 24/12/2026: leitor fora do ar não é "não é nota"
+      if (!r.nf || r.orcamento) return;   // lido e não é nota fiscal: não conta
       var nm = ax_nomeNfRotina_(r.nf, ax_nfDeFornecimento_(card, r.nf.emitente), a.date), de = a.name;
       if (nm !== a.name && ax_renomear_(card.id, a.id, nm, null)) { try { ax_madRegistrar_(card.id, a.id, de, nm); } catch (e) {} a.name = nm; }
     } catch (e) { console.log('ler nota anexada à mão ' + card.shortLink + ': ' + e); if (!jaLido) faltam++; }

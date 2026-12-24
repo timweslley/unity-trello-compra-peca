@@ -403,6 +403,7 @@ function cl_executarBase_(B, board, opt, prazo) {
       if (r.anexou) n++;
       lin(r.card || achou.card, r.acao, r.det);
     } catch (e) {
+      if (e && e.semCompleta) { x.ft = (x.ft || 0) + 1; x.prox = Date.now() + CL.INTERVALO_MS; resto.push(x); if (x.ft === 1) lin(null, 'não li a descrição completa do card: tento de novo', ''); continue; }
       x.n++;
       if (x.n < 3) resto.push(x); else feitos[x.k] = 'erro';
       lin(null, 'erro', String(e.message || e).slice(0, 200));
@@ -423,6 +424,10 @@ function cl_executarBase_(B, board, opt, prazo) {
 function cl_tratarVersao_(board, c, x, o, opt, B) {
   B = B || CL_BASES[0];
   var card = vd_api_('/cards/' + c.id, { query: { fields: 'name,desc,idList,shortLink,shortUrl,labels', attachments: 'true', attachment_fields: 'name,date,bytes,isUpload,mimeType,url', checklists: 'all', checkItem_fields: 'name' } });
+  // 24/12/2026: a TRAVA falhou — antes de anexar, sai com erro (a fila tenta de novo); sem isso o PDF entrava e as peças não
+  // (contador próprio, x.ft: não gasta as tentativas de "sem card"; esgotou, anexa o PDF e deixa as peças para o ciclo do complemento)
+  var semCompleta = vd_ehVitrineSemCompleta_(card.desc);
+  if (semCompleta && (x.ft || 0) < CP.TENTATIVAS) { var eFt = new Error('sem a descrição completa do card (falha de leitura)'); eFt.semCompleta = true; throw eFt; }
   var nv = String(o.versao_baixada);
   var anexos = card.attachments || [];
   if (anexos.some(function (a) { return cl_ehEstaVersao_(B, nv, String(a.name || '')); })) return { acao: 'já tinha o PDF desta versão', det: '' };
@@ -461,10 +466,12 @@ function cl_tratarVersao_(board, c, x, o, opt, B) {
     if (!silencio) vd_comentar_(card, cabeca);
     return { acao: 'anexei (card antigo: o robô não importa peças)', det: lista, anexou: true, card: card };
   }
+  if (semCompleta) { cp_tentarDepois_(card.id, at.id, card.name); return { acao: 'anexei; não li o pedido completo: peças ficam para depois', det: lista, anexou: true, card: card }; }
   var an = vd_analisar_(card.desc || '', card.name), lp = vd_linhasPecas_(an.div.bloco);
   if (!lp.linhas.length && !lp.semOficina) return { acao: 'anexei; card sem lista de peças: o ciclo importa', det: lista + (comPecas ? '' : ' · peças pelo PDF (orçamento grande)'), anexou: true, card: card };
   var a = { id: at.id, name: at.name || nome, mimeType: at.mimeType || 'application/pdf', isUpload: true, bytes: at.bytes, url: at.url, date: at.date || new Date().toISOString() };
-  var res = cp_doAnexo_({ id: card.id, name: card.name }, a, ctx);
+  var res = 'erro'; try { res = cp_doAnexo_({ id: card.id, name: card.name }, a, ctx); } catch (e) { console.log('cilia/complemento: ' + e); }
+  if (res === 'erro') cp_tentarDepois_(card.id, at.id, card.name);   // o anexo já está em CP_VISTOS: sem isto o ciclo nunca tentava de novo
   // a leitura já guardou as peças da API no cache do anexo (VD_ANX3_): libera o espaço das propriedades
   try { var pp = PropertiesService.getScriptProperties(); if (vd_anxTem_(at.id)) pp.deleteProperty('CL_PEC_' + at.id); } catch (e) {}
   if (res === true) return { acao: 'anexei e importei o complemento', det: lista, anexou: true, card: card };

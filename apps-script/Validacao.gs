@@ -1332,6 +1332,7 @@ function tr_guardarLote_(itens) {
     else { novos.push(linha.length === 5 ? linha : linha.concat([''])); ids.push(it.id); }
     if (comCompleta) {
       try { if (it.completa.length < 90000) CacheService.getScriptCache().put('vd_cmp_' + it.id, '#' + h + '|' + it.completa, 21600); else CacheService.getScriptCache().remove('vd_cmp_' + it.id); } catch (e) {}
+      try { if (it.completa && it.completa.length < 90000) CacheService.getScriptCache().put('vd_cmpg_' + it.id, '#' + h + '|' + Date.now() + '|' + it.completa, 3600); else CacheService.getScriptCache().remove('vd_cmpg_' + it.id); } catch (e) {}
       if (VD_CMP_MEM) VD_CMP_MEM[it.id] = it.completa;
     }
   });
@@ -3013,6 +3014,8 @@ function rel_enviarAgora() { Logger.log('exceções: ' + rel_enviar_()); }
  *  - Liga/desliga: propriedade VD_VITRINE (padrão SIM; NAO volta a gravar a descrição completa).
  */
 var VD_CMP_FALHA = {};   // id -> a última leitura da completa deu erro (23/12/2026; ver vdf_comCompleta_)
+var VD_CMP_H = {};       // id -> assinatura da vitrine na mesma linha da planilha
+var VD_CMP_EM = 0;       // quando VD_CMP_MEM foi lida
 var VD_CMP_MEM = null;   // id -> descrição completa (lida uma vez por execução)
 
 function vd_vitrineLigada_() { return vd_prop_('VD_VITRINE', 'SIM') !== 'NAO'; }
@@ -3021,12 +3024,22 @@ function vd_vitrineLigada_() { return vd_prop_('VD_VITRINE', 'SIM') !== 'NAO'; }
 /** Descrição que é a vitrine (lista "1. **PEÇA**") e não a completa (bloco PEÇAS) — a troca pela completa falhou. */
 function vd_ehVitrineSemCompleta_(desc) {
   var d = String(desc || '');
-  return /(^|\n)\d+\.\s+\*\*[^*\n]+\*\*/.test(d) && !/(^|\n)\s*\**\s*PE[ÇC]AS\s*\**\s*:/i.test(d);
+  // 24/12/2026 (revisão): a vitrine de card só de fornecimento ("_Sem peças pela oficina._") ou só com 🚫 ("1. ~~PEÇA~~") não era
+  // reconhecida e o card ia para FALTA DADOS com "PEÇA NOVA" falsa quando a leitura da TRAVA falhava
+  return /(^|\n)(\d+\.\s+(\*\*[^*\n]+\*\*|~~[^~\n]+~~)|_(Sem peças pela oficina|Nenhuma peça para comprar pela oficina)\._)/.test(d) && !/(^|\n)\s*\**\s*PE[ÇC]AS\s*\**\s*:/i.test(d);
 }
 
 function vd_completa_(cardId, vitrine) {
   if (!cardId) return '';
   VD_CMP_FALHA[cardId] = false;
+  // 24/12/2026 (revisão): o robô guarda a planilha na memória durante o ciclo; quem salvou no meio já estava no Trello, mas a completa
+  // vinha velha — "não mudou" (vd_descMudou_) e o robô gravava por cima. A última GRAVADA fica num cache comum aos dois (vd_cmpg_).
+  // Vale se foi gravada depois que o ciclo leu a planilha, ou até 2 min antes quando a linha lida é de outra vitrine (a planilha grava
+  // em segundo plano). Fora disso vale a planilha: a vitrine não mostra tudo, e uma guardada velha venceria a mais nova.
+  if (vitrine != null && VD_CMP_MEM) try {
+    var gv = String(CacheService.getScriptCache().get('vd_cmpg_' + cardId) || '').match(/^#([^|\n]*)\|(\d+)\|([\s\S]+)$/);
+    if (gv && gv[1] === tr_hash_(vitrine) && +gv[2] > VD_CMP_EM - (VD_CMP_H[cardId] === gv[1] ? 0 : 120000)) { VD_CMP_MEM[cardId] = gv[3]; return gv[3]; }
+  } catch (e) {}
   if (VD_CMP_MEM && Object.prototype.hasOwnProperty.call(VD_CMP_MEM, cardId)) return VD_CMP_MEM[cardId];
   // 09/10/2026 (TBU8D71): o cache guarda também o hash da vitrine a que a completa corresponde. Se a vitrine que veio do
   // Trello é outra (o card mudou depois — cotação lançada pelo Apps Script enquanto o servidor próprio guardava a cópia
@@ -3058,18 +3071,18 @@ function vd_completa_(cardId, vitrine) {
 /** Carrega de uma vez as completas de todos os cards (para leituras em lote do robô). */
 function vd_completasTodas_() {
   if (VD_CMP_MEM) return VD_CMP_MEM;
-  VD_CMP_MEM = {};
+  VD_CMP_MEM = {}; VD_CMP_EM = Date.now();
   try {
     var sh = tr_aba_(), n = sh.getLastRow();
     if (n > 1) {
-      var ids = sh.getRange(2, 1, n - 1, 1).getValues(), cs = sh.getRange(2, 5, n - 1, 1).getValues();
+      var ids = sh.getRange(2, 1, n - 1, 2).getValues(), cs = sh.getRange(2, 5, n - 1, 1).getValues();
       // 01/12/2026 (monitor: RHH0C51 · wUzPOKId — "PEÇA NOVA → FALTA DADOS" com o texto de 21/10 e volta em 30 s, em 12, 13, 17 e
       // 23/11): card com duas linhas na TRAVA — a gravação atualiza sempre a PRIMEIRA (tr_guardarLote_) e a leitura por card
       // (vd_completa_) também fica com a primeira com texto, mas aqui a ÚLTIMA vencia, mesmo velha ou vazia. Agora vale a
       // primeira com texto, igual às outras duas. (Falha de leitura do robô: vale também no principal.)
       for (var i = 0; i < ids.length; i++) {
         var idL = String(ids[i][0]), txL = String(cs[i][0] || '');
-        if (!Object.prototype.hasOwnProperty.call(VD_CMP_MEM, idL) || (!VD_CMP_MEM[idL] && txL)) VD_CMP_MEM[idL] = txL;
+        if (!Object.prototype.hasOwnProperty.call(VD_CMP_MEM, idL) || (!VD_CMP_MEM[idL] && txL)) { VD_CMP_MEM[idL] = txL; VD_CMP_H[idL] = String(ids[i][1] || ''); }
       }
     }
   } catch (e) { console.log('vitrine/lote: ' + e); }
