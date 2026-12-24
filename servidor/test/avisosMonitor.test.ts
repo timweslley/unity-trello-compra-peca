@@ -111,8 +111,8 @@ describe('cópia oficial lida em lote: card com duas linhas na TRAVA', () => {
   it('vale a primeira linha com texto, não a última (RHH0C51)', () => {
     const linhas = [['c1', 'h', 'd', 'v', 'TEXTO ATUAL'], ['c2', 'h', 'd', 'v', ''], ['c1', 'h', 'd', 'v', 'TEXTO VELHO'], ['c2', 'h', 'd', 'v', 'SÓ NA SEGUNDA'], ['c3', 'h', 'd', 'v', '']];
     const f = new Function(`
-      var VD_CMP_MEM = null;
-      var tr_aba_ = function () { return { getLastRow: function () { return ${linhas.length + 1}; }, getRange: function (l, c) { return { getValues: function () { return ${JSON.stringify(linhas)}.map(function (r) { return [r[c - 1]]; }); } }; } }; };
+      var VD_CMP_MEM = null, VD_CMP_H = {}, VD_CMP_EM = 0;
+      var tr_aba_ = function () { return { getLastRow: function () { return ${linhas.length + 1}; }, getRange: function (l, c, nl, nc) { return { getValues: function () { return ${JSON.stringify(linhas)}.map(function (r) { return r.slice(c - 1, c - 1 + (nc || 1)); }); } }; } }; };
       ${trecho('function vd_completasTodas_()', '/** Troca, no que o Trello devolveu')}
       return vd_completasTodas_();`);
     expect(f()).toEqual({ c1: 'TEXTO ATUAL', c2: 'SÓ NA SEGUNDA', c3: '' });
