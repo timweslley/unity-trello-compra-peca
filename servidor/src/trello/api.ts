@@ -16,8 +16,11 @@ export interface OpcoesTrello {
 }
 
 export class ErroTrello extends Error {
-  constructor(public status: number, public caminho: string, corpo: string) {
-    super(`Trello ${status} em ${caminho}: ${corpo.slice(0, 300)}`);
+  public caminho: string;
+  constructor(public status: number, caminho: string, corpo: string) {
+    const limpo = caminho.replace(/(\/tokens\/)[^/?]+/g, '$1***');   // 24/12/2026: o token do robô ia no erro, e o erro aparece no /saude (público)
+    super(`Trello ${status} em ${limpo}: ${corpo.slice(0, 300)}`);
+    this.caminho = limpo;
   }
 }
 
