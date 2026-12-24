@@ -51,7 +51,7 @@ apps-script/            robô + back-end do formulário (Google Apps Script; rod
   Fornecedores.gs · Eventos.gs · Campos.gs · Cota.gs · Saude.gs · Painel.gs · CiliaApi.gs · Migracao.gs · Treino.gs · Teste.gs
   Formulario.html         o formulário inteiro (clássico + camada 2.0); gera powerup/formulario.html
 servidor/               Node/TypeScript + Postgres (Cloud Run + Neon) — o que vai ficar de verdade
-  src/index.ts            rotas: /api (protocolo do formulário), /trello/webhook, /saude, /tarefas/* (robô, exportação, diagnóstico)
+  src/index.ts            rotas: /api (protocolo do formulário), /trello/webhook, /saude, /tarefas/* (robô, exportação, diagnóstico); as que gravam pedem login da diretoria
   src/gas/ponte.ts        roda o código do Apps Script num trabalhador com os serviços do Google imitados (temporário)
   src/leitores/           leitores de documentos (robo.js, texto.ts, ocr.ts, anexos.ts, leitura.ts)  ← levar
   src/trello/             espelho do quadro no banco, webhook, API
