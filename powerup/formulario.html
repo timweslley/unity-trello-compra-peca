@@ -3005,7 +3005,8 @@ function coletar() {
       novo: { tipo: modoMisto() ? 'SEGURADORA' : tipoPedido(), carro: $('carro').value, cor: $('cor').value, seguradora: $('seguradora').value, sinistro: $('sinistro').value, unidade: $('unidade').value },
       orcamento: ORC,
       complemento: COMP,
-      basePecas: (CARD_EDICAO && CARD && CARD.shortLink === CARD_EDICAO && CARD.basePecas) || undefined   // 23/12/2026: peças do card ao abrir (o servidor não deixa apagar a que entrou depois)
+      basePecas: (CARD_EDICAO && CARD && CARD.shortLink === CARD_EDICAO && CARD.basePecas) || undefined,
+      basePedido: (CARD_EDICAO && CARD && CARD.shortLink === CARD_EDICAO && CARD.basePedido) || undefined,   // 24/12/2026: a tela aberta antes não desfaz o que um colega mudou no card (basePecas: 23/12/2026, nem apaga a peça que entrou depois)
     }
   };
 }
@@ -3141,7 +3142,7 @@ function enviarPayload(payload) {
     $('btnEnviar').disabled = false; if ($('btnParcial')) $('btnParcial').disabled = false; mostrar('enviando', false);
     if (!r.ok && r.duplicado && r.duplicado.length) return confirmarDuplicado(r, payload);
     if (!r.ok) return mostrarErros(r.faltas);
-    if (r.basePecas && CARD && CARD.shortLink === r.shortLink) CARD.basePecas = r.basePecas;
+    if (r.basePecas && CARD && CARD.shortLink === r.shortLink) { CARD.basePecas = r.basePecas; CARD.basePedido = r.basePedido; }
     guardar('vd_card_pend', null);
     $('msgSucesso').innerHTML = (r.novo ? '✅ Card criado: ' : '✅ Card atualizado: ') + '<b>' + esc(r.nome) + '</b>'
       + (/EM COTA/.test(r.acao || '') && /volta/.test(r.acao || '') ? '<br>O card voltou para EM COTAÇÃO.' : '')
@@ -11527,7 +11528,15 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
     return '<li><span>' + e2(nomeP(p)) + (extra || resto(p) ? '<small>' + e2([resto(p), extra].filter(Boolean).join(' · ')) + '</small>' : '') + '</span>'
       + (dir ? '<button type="button" class="secundario v2nfp-sn" data-id="' + e2(p.id) + '" aria-label="' + e2(rot + ': ' + nomeP(p)) + '">' + rot + '</button>' : '') + '</li>';
   }
+  /* 24/12/2026 (revisão): salvar a nota ou autorizar sem nota recarrega o card e apagava o recebimento que estava sendo preenchido */
+  function recAberto() {
+    return (typeof REC_ANEXOS !== 'undefined' && REC_ANEXOS.length) || document.querySelector('#recItens .r-ok:checked') || (typeof arquivoSubindo === 'function' && arquivoSubindo())
+      || Array.prototype.some.call(document.querySelectorAll('#recJa .j-acao:checked'), function (x) { return x.value; });
+  }
+  var REC_AVISO = 'Há um recebimento ainda não registrado nesta tela, e ele se perderia. Clique em Registrar recebimento ou desmarque antes.';
   function balaoSn(bt) {
+    var li = bt.closest('li'), av0 = li && li.querySelector('.v2nfp-rec'); if (av0) av0.remove();
+    if (recAberto()) { if (li) { av0 = document.createElement('div'); av0.className = 'v2nfp-rec'; av0.setAttribute('role', 'alert'); av0.style.cssText = 'flex:1 1 100%;color:#ae2e24;font-weight:600;font-size:13px'; li.appendChild(av0); av0.textContent = REC_AVISO; } return; }
     var c = window.CARD, p = pagas().filter(function (x) { return x.id === bt.dataset.id; })[0]; if (!c || !p || !window.V2_BALAO) return;
     var tirar = !!(c.nfPecas && c.nfPecas[p.id] && c.nfPecas[p.id].s);
     // marca feita numa nota e ainda não salva se perderia quando o card recarrega
@@ -11553,6 +11562,24 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
     };
   }
   function semNf(c, p) { return (c.semNotaForn || []).indexOf(p.id) >= 0 || !!(c.nfPecas && c.nfPecas[p.id] && c.nfPecas[p.id].s); }
+  /* 24/12/2026 (revisão): gravou e a recarga do card falhou (rede) — a tela virava um pedido em branco. Agora fica no mesmo card e avisa. */
+  var RECARGA = '', afOrig = window.abrirFormulario, ccOrig = window.carregarCard;
+  if (typeof afOrig === 'function' && typeof ccOrig === 'function') {
+    window.carregarCard = function (sl) { RECARGA = MODO_COMPRAS && window.CARD && CARD.shortLink === sl ? sl : ''; return ccOrig.apply(this, arguments); };
+    window.abrirFormulario = function () {
+      if (!RECARGA || CARD_EDICAO || !window.CARD || CARD.shortLink !== RECARGA) return afOrig.apply(this, arguments);
+      CARD_EDICAO = RECARGA; guardar('vd_card_pend', RECARGA);
+      var gravou = FICAR; FICAR = false; MSG = ''; mostrar('telaCarregando', false);
+      setTimeout(function () {
+        var motivo = String($('erroGeral').textContent || '').trim(); mostrar('erroGeral', false);
+        if (!motivo || /failed to fetch|load failed|networkerror|conex/i.test(motivo)) motivo = 'Confira a internet e atualize.';
+        var cx = $('erroComprador'); cx.setAttribute('role', 'alert'); cx.innerHTML = '<b>' + (gravou ? 'Foi gravado, mas a tela não atualizou.' : 'A tela não atualizou.') + '</b> O que aparece aqui é de antes. <span id="v2recMotivo">' + e2(motivo) + '</span>'
+          + '<button type="button" class="secundario" id="v2recarrega" aria-describedby="erroComprador" style="display:block;margin-top:8px">Atualizar</button>';
+        $('v2recarrega').onclick = function () { mostrar('erroComprador', false); if (gravou) FICAR = true; window.carregarCard(CARD.shortLink); };
+        mostrar('erroComprador', true); cx.scrollIntoView({ block: 'center' }); $('v2recarrega').focus({ preventScroll: true });
+      }, 0);
+    };
+  }
   var ULT = '', ULT_CARD = null, ULT_SL = '', MSG = '', MSG_RUIM = false, FICAR = false;
   function desenhar(forcar) {
     var c = window.CARD;
@@ -11599,6 +11626,7 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
     var bt = e.target && e.target.closest && e.target.closest('.v2nfp-salvar'); if (!bt || bt.disabled) return;
     var nt = bt.closest('.nota'), st = nt.querySelector('.st'), c = window.CARD; if (!c) return;
     var ids = Array.prototype.slice.call(nt.querySelectorAll('.chips input')).filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+    if (recAberto()) { st.className = 'st erro'; st.textContent = REC_AVISO; return; }
     bt.disabled = true; st.className = 'st'; st.textContent = 'Salvando…';
     window.chamar('vdf_indicarNota', TOKEN, { shortLink: c.shortLink, idAnexo: nt.dataset.id, ids: ids }).then(function (r) {
       bt.disabled = false;
@@ -12438,6 +12466,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
           if (saem && saem >= (c.pecas || []).length && !(c.recebiveis || []).length) {
             erro.textContent = lista.length === 1 && ct !== 'PARTICULAR' ? 'É a única peça deste card, e ele ficaria vazio. Cancele e abra um Pedido novo de Retorno com a mesma placa.' : 'Este card ficaria sem nenhuma peça. Desmarque pelo menos uma' + (ct === 'PARTICULAR' ? ', ou use "Mudar o card todo para Retorno".' : '.'); return;
           }
+          if (typeof arquivoSubindo === 'function' && arquivoSubindo()) { erro.textContent = 'Espere o arquivo terminar de subir: ele é deste card, não do retorno.'; return; }   // 24/12/2026
           if (window.V2_PEDIDO_MUDOU && V2_PEDIDO_MUDOU()) { erro.textContent = 'Este card tem alterações não salvas, que se perderiam. Cancele, salve o card e monte o retorno depois.'; return; }
           fechar(); montar(c, m);
         };
@@ -12452,6 +12481,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   function montar(c, escolhidas) {
     var pend = { placa: lp((c.dados || {}).placa), origem: c.shortLink, nomeOrigem: c.nome, itens: escolhidas.map(function (p) { return { acao: acaoDe(p, c).a, nome: nomeP(p), de: soCampos(p) }; }) };
     // card novo de retorno: limpa o pedido, põe as peças e copia o carro (copiarCarro também liga o envio direto do retorno)
+    try { GER_PEDIDO++; ANEXOS = []; FILE_IDS = []; CAPA_ID = ''; listarAnexos(); } catch (e) {}   // 24/12/2026: arquivo do card de origem não vai para o retorno
     window.modoNovo(); window.setTipoPedido('RETORNO');
     document.getElementById('itens').innerHTML = ''; document.getElementById('itensPart').innerHTML = '';
     escolhidas.forEach(function (p, i) {
