@@ -1,6 +1,6 @@
 // 23/12/2026 (revisão do formulário): Trello, planilha TRAVA e serviços do Google em memória, com o código real do robô. Dados inventados.
 const fs=require('fs');
-const src=fs.readFileSync(__dirname+'/../../recursos/formulario.gs.js','utf8');
+const src=fs.readFileSync(__dirname+"/../../recursos/formulario.gs.js","utf8");
 const L=['FALTA DADOS PARA COTAR','EM COTAÇÃO','PENDENTE AUTORIZAR','COTAÇÃO FINALIZADA','AUTORIZADO COMPRA','FALTA CHEGAR','ENCERRADO COMPRAS/FORNEC.','ENTREGUES'];
 module.exports=function(o){
  const W={cards:{},lists:L.map((n,i)=>({id:'L'+i,name:n})),falhaFetch:null,falhaAba:0,props:{},cache:{},trava:[],eventos:[],comentarios:[],backup:[],log:[],n:1,seg:null,files:o.files||{}};
@@ -15,14 +15,14 @@ module.exports=function(o){
   if(path==='/members/me')return resp(200,W.me);
   if(x=path.match(/^\/boards\/[^/]+(\/(\w+))?$/)){const k=x[2];if(!k)return resp(200,{id:'BOARD',name:'q'});if(k==='members')return resp(200,[{id:W.me.id,username:W.me.username}]);if(k==='lists')return resp(200,W.lists);if(k==='cards')return resp(200,Object.values(W.cards).map(c=>JSON.parse(JSON.stringify(c))));if(k==='labels'){if(m==='POST')return resp(200,{id:'lab'});return resp(200,[]);}return resp(200,[]);}
   if(x=path.match(/^\/lists\/([^/]+)$/))return resp(200,W.lists.find(l=>l.id===x[1]));
-  if(x=path.match(/^\/lists\/([^/]+)\/cards/))return resp(200,[]);
+  if(x=path.match(/^\/lists\/([^/]+)\/cards/))return resp(200,JSON.parse(JSON.stringify(Object.values(W.cards).filter(c=>c.idList===x[1]))));
   if(path==='/cards'&&m==='POST'){const c={id:nid(),shortLink:'NOVO'+W.n+'xx',shortUrl:'u',idBoard:'BOARD',labels:[],checklists:[],attachments:[],customFieldItems:[],...b};W.cards[c.id]=c;return resp(200,c)}
   if(path==='/checklists'){const c=find(b.idCard);const k={id:nid(),name:b.name,checkItems:[]};c.checklists.push(k);return resp(200,k)}
   if(x=path.match(/^\/checklists\/([^/]+)\/checkItems/)){for(const c of Object.values(W.cards))for(const k of c.checklists)if(k.id===x[1]){const i={id:nid(),state:'incomplete',due:null,...b};k.checkItems.push(i);return resp(200,i)}return resp(404,'nf')}
   if(x=path.match(/^\/cards\/([^/]+)(\/(.*))?$/)){const c=find(x[1]);if(!c)return resp(404,'nf');const s=x[3]||'';
    if(!s){if(m==='PUT'){Object.assign(c,b);return resp(200,c)}return resp(200,JSON.parse(JSON.stringify(c)))}
    if(s==='actions/comments'){W.comentarios.push(b.text);return resp(200,{id:nid()})}
-   if(s==='actions')return resp(200,[]);
+   if(s==='actions')return resp(200,[]);if(x=null,s.match(/^attachments\/\w+$/)&&m==='GET')return resp(200,c.attachments.find(a=>a.id===s.split('/')[1]));
    if(s==='checklists')return resp(200,c.checklists);
    if(s==='attachments'){if(m==='POST'){const a={id:nid(),name:b.name,isUpload:true};c.attachments.push(a);return resp(200,a)}return resp(200,c.attachments)}
    if(s==='labels')return resp(200,c.labels);if(s==='customFieldItems')return resp(200,c.customFieldItems);
@@ -51,6 +51,7 @@ module.exports=function(o){
  cf_defs_=function(){return {}};cf_opcoesUnidade_=function(){return []};cf_sincronizar_=function(){};
  fo_lista_=function(){return []};fo_resolver_=function(x){return {nome:String(x||'').trim().toUpperCase()}};fo_registrarUso_=function(){};
  vd_criador_=function(){return __W.criador||'jeziel'};vd_fixarTopo_=function(){};vd_marcar_=function(){};
+  `+(o.patch||'')+`
   function zero(){SG_TRAVADO=false;SG_CHAVE='';VDF_EQUIPE_MEM={};}
  function testeValores(W,c){vd_lerAnexoTrello_=function(){W.ocr();return {orcamento:'CILIA',orcFull:{oficina:[{codigo:'5U0941005',descricao:'FAROL DIREITO',valorOrc:'1.200,00'}],fo:[]}}};return vdf_valoresOrcamento('t',c.shortLink)}
  return {zero,testeValores,`+[...src.matchAll(/^function (\w+)\(/gm)].map(m=>m[1]).filter((v,i,a)=>a.indexOf(v)===i).join(',')+`}`)(...names.map(n=>G[n]));
