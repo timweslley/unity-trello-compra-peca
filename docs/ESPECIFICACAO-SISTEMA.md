@@ -300,6 +300,9 @@ nota quando há nota indicada para ela e o anexo continua no card — sem palavr
 peça do WEV ESTOQUE segue dispensada; (3) nota nova (PDF/XML) na aba Recebimento só é enviada com peça marcada. **Virada**:
 a regra nova só vale para card em que todas as compras foram lançadas depois de `VD_NF_PECA_DESDE`; card com compra anterior
 segue a regra de antes (por fornecedor) — nada volta de ENTREGUES em massa.
+**Card com compra anterior à virada (28/12/2026, BBV4D31):** a compra que tem nota indicada, com o anexo ainda no card, conta com nota em
+qualquer data; só a que não tem indicação segue a regra por fornecedor. A indicação só entra quando a regra por fornecedor reprova, então
+o que ela já aceitava continua aceito; nota indicada para uma compra não sobra para cobrir outro fornecedor.
 
 **Compra sem nota (23/12/2026, Weslley):** compra do **EDSON** / **EDSON HONDA** nunca tem nota e não entra na régua (`rc_fornSemNota_`,
 inclusive item antigo escrito junto, "… usado edson/500,00"). Outro fornecedor: só peça por peça, autorizada pela **diretoria** no quadro
