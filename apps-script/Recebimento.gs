@@ -1101,6 +1101,15 @@ function rc_notasOficina_(card) {
       return { porPeca: true, pagas: pagas.length - doEstoque - semNotaAut, estoque: doEstoque, semNota: semNotaAut, fornecedores: forns.length, cobertos: [], faltam: semInd.map(function (c) { return c.forn + ' — ' + c.peca; }), faltamN: semInd.length, notas: notas.length };
     }
   } catch (e) { console.log('nota indicada por peça: ' + e); }
+  /* 28/12/2026 (Weslley, BBV4D31 Ranger: as 5 compras com nota indicada e o card preso em ENCERRADO): card com compra anterior à
+   * virada ignorava a indicação — o farol está na nota da CAUNETO com outro código. A compra COM nota indicada (anexo ainda no card)
+   * conta com nota em qualquer data; a que não tem indicação segue a regra por fornecedor, abaixo. */
+  var notaLigada = {}, semLiga = {};   // semLiga: fornecedor → códigos das compras sem nota indicada
+  if (vdf_nfPecaLigada_()) {
+    var noCard = {}; (card.attachments || []).forEach(function (a) { noCard[a.id] = 1; });
+    comprasNf.forEach(function (c) { if (ligaP[c.id] && noCard[ligaP[c.id].a]) { c.ligada = true; notaLigada[ligaP[c.id].a] = 1; } });
+  }
+  comprasNf.forEach(function (c) { if (!c.ligada) (semLiga[c.forn] = semLiga[c.forn] || []).push(vd_semAcento_(c.peca).toUpperCase().split(/\s+/)[0].replace(/[^A-Z0-9]/g, '')); });
   var cobertos = [], faltam = [];
   forns.forEach(function (f) {
     var ch = porForn[f].chaves, n = null;
@@ -1130,10 +1139,20 @@ function rc_notasOficina_(card) {
     }
   } catch (e) { console.log('régua pelo conteúdo: ' + e); }
   // nota sobrando: duas notas do mesmo emitente (SGA 100175 e SGA 101802) contam uma só — não cobrem dois fornecedores diferentes
-  var emitentes = {};
-  // 16/11/2026 (BBE0G95): nota do Mercado Livre sobrando ("NF ML - …") é de compra do ML — não cobre outro fornecedor sem nota (DIPAUTO)
-  notas.filter(function (n) { return !n.usada && !n.servico && n.pal.indexOf('MERCADO') < 0; }).forEach(function (n) { emitentes[n.pal.slice(0, 2).join(' ') || n.nome] = 1; });
-  var livres = Object.keys(emitentes).length, faltamN = Math.max(0, faltam.length - livres);
+  var contaLivres = function () {
+    var emitentes = {};
+    // 16/11/2026 (BBE0G95): nota do Mercado Livre sobrando ("NF ML - …") é de compra do ML — não cobre outro fornecedor sem nota (DIPAUTO)
+    notas.filter(function (n) { return !n.usada && !n.servico && n.pal.indexOf('MERCADO') < 0; }).forEach(function (n) { emitentes[n.pal.slice(0, 2).join(' ') || n.nome] = 1; });
+    return Object.keys(emitentes).length;
+  };
+  var faltamN = Math.max(0, faltam.length - contaLivres());
+  // 28/12/2026: só quando a regra por fornecedor reprova (o que ela já aceitava continua aceito): fornecedor com todas as compras
+  // indicadas está coberto, e nota indicada para uma compra não sobra para cobrir outro fornecedor
+  if (faltamN && Object.keys(notaLigada).length) {
+    notas.forEach(function (n) { if (notaLigada[n.id]) n.usada = true; });
+    faltam = faltam.filter(function (f) { if (semLiga[f]) return true; cobertos.push(f); return false; });
+    faltamN = Math.max(0, faltam.length - contaLivres());
+  }
   if (faltam.length && !faltamN) { cobertos = cobertos.concat(faltam); faltam = []; }
   /* 16/11/2026 (Weslley, BDD4D27 Sandero Yelum: 2 peças lançadas na OPEN TOLEDO, compradas em lojas diferentes — a 1ª nota
    * liberou o card para ENTREGUES sem a 2ª; "alterar no principal"): conferência POR PEÇA. Fornecedor coberto, com 2 ou mais
@@ -1155,7 +1174,7 @@ function rc_notasOficina_(card) {
       if (/MERCADO\s*LIVRE|MERCADOLIVRE|^ML$|SHOPEE/.test(vd_semAcento_(String(f || '')).toUpperCase())) return;
       var dele = notas.filter(function (n) { return n.pal.some(function (w) { return pf.chaves.indexOf(w) >= 0; }); });
       if (!dele.length || dele.some(function (n) { return !codsNota[n.id]; })) return;
-      var achou = pf.cods.filter(temCod), falta = pf.cods.filter(function (k) { return !temCod(k); });
+      var achou = pf.cods.filter(temCod), falta = pf.cods.filter(function (k) { return !temCod(k) && (semLiga[f] || []).indexOf(k) >= 0; });
       if (achou.length && falta.length) semNotaPeca.push({ forn: f, cods: falta });
     });
   } catch (e) { console.log('régua por peça: ' + e); }
