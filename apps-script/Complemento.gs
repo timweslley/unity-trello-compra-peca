@@ -462,9 +462,11 @@ function cp_nome_(p) {
 
 /** Texto do comentário do complemento. */
 function cp_textoComentario_(quem, origem, anexo, novas, foNovas, jaTinha, urlTipos, pareadas, atualizadas, paraOficina, paraFo) {
-  var semTipo = novas.some(function (p) { return !(p.tipos || []).length; });
+  // 29/12/2026 (TBR8I78): pneu não tem tipo — o aviso dele é a marca
+  var semTipo = novas.some(function (p) { return !p.pneu && !(p.tipos || []).length; }), pneusConf = novas.filter(vd_pneuDoOrc_);
   var t = '📄 **ORÇAMENTO COMPLEMENTAR**' + (origem ? ' (' + origem + ')' : '') + (quem ? ' — ' + quem : ' — robô') + (jaTinha ? ' · ' + jaTinha + ' já estavam no card' : '');
   if (novas.length) t += '\n➕ **Oficina:** ' + novas.map(cp_nome_).join('; ') + (semTipo ? ' — _marcar o tipo_' : '');
+  pneusConf.forEach(function (p) { t += '\n🛞 **Confirmar o pneu ' + String(p.medida || '').replace(/\s+/g, '') + ':** o orçamento traz ' + vd_pneuDoOrc_(p) + ' — conferir marca e modelo e escrever a marca no pedido'; });
   novas.forEach(function (p) {   // 23/12/2026 (AVP1C05)
     if (p.jaEm) t += '\n⚠️ **Já comprada em outro card da placa:** ' + cp_nome_(p) + ' = ' + p.jaEm.item + (p.jaEm.fornecedor ? ' — ' + p.jaEm.fornecedor : '') + (p.jaEm.valor ? ' ' + p.jaEm.valor : '') +
       (p.jaEm.recebida ? ', recebida' : '') + ' · [' + p.jaEm.card + '](' + p.jaEm.url + '). Conferir: se for a mesma peça, marcar 🚫 não comprar no ✏️ EDITAR/INCLUIR PEÇA';
@@ -485,7 +487,7 @@ function cp_textoComentario_(quem, origem, anexo, novas, foNovas, jaTinha, urlTi
   (atualizadas || []).forEach(function (u) {
     t += '\n🔄 **Atualizada:** ' + (u.codigoAntigo || u.chave) + (u.codigo ? ' → código ' + u.codigo : '') + (u.valorOrc ? ' · orç. ' + u.valorOrc : '');
   });
-  if (urlTipos && semTipo) t += '\n✏️ ' + urlTipos;
+  if (urlTipos && (semTipo || pneusConf.length)) t += '\n✏️ ' + urlTipos;
   return t;
 }
 
@@ -761,6 +763,11 @@ function vdf_varrerTrocasCodigo(token, p) {
 /** Aplica o complemento num card (robô). cmp = {oficina, fo, jaTinha}. */
 function cp_aplicar_(card, cmp, o) {
   var nFoTotal = 0;
+  // 29/12/2026 (TBR8I78): pneu de seguradora lido pelo robô entra sem a marca — a casa confirma no formulário
+  if ((cmp.oficina || []).some(function (p) { return p && p.pneu; })) {
+    var semSegP = false; try { var anP = vd_analisar_(card.desc || '', card.name); semSegP = vd_semSeguradora_(anP.dados.tipo) || vdf_ehParticular_(card, anP); } catch (eP) { console.log('pneu a confirmar: ' + eP); }
+    cmp = Object.assign({}, cmp, { oficina: cmp.oficina.map(function (p) { return vd_pneuAConfirmar_(p, semSegP); }) });
+  }
   if (cmp.fo.length) {
     vdf_checklistFornecimento_(card.id, cmp.fo, o.token, CP.FO);
     try { vdf_registrarTrocasFo_(card, o.token, 'orçamento ' + (o.origem || '') + (o.anexo ? ' · ' + o.anexo : ''), o.quem || 'robô'); } catch (e) {}   // 27/10/2026: código trocado no FO fica registrado
@@ -783,8 +790,9 @@ function cp_aplicar_(card, cmp, o) {
   });
   try { cp_revGuardar_(card.id, (cmp.paraOficina || []).map(function (x) { return x.item.name; }), o.quem || 'robô'); } catch (e) {}
   vd_gravarDesc_(card.id, bloco + (div.temMarcador ? '\n\n' + resto : '\n\n' + VD.MARCADOR), o.token);
-  var quem = ''; try { quem = vd_criador_(card.id); } catch (e) {}
-  var url = o.ctx && o.ctx.urlForm ? o.ctx.urlForm + '?card=' + card.shortLink + '&so=tipos' : '';
+  var quem = ''; try { quem = vdf_quemAvisar_(card, PropertiesService.getScriptProperties()); } catch (e) {}   // 29/12/2026: card da Rotina avisa a casa
+  // com pneu a confirmar, o link abre o formulário inteiro: a tela curta diz "só falta marcar o tipo"
+  var url = o.ctx && o.ctx.urlForm ? o.ctx.urlForm + '?card=' + card.shortLink + (cmp.oficina.some(vd_pneuDoOrc_) ? '' : '&so=tipos') : '';
   if (!o.semComentario) try { vd_comentar_(card, (quem && cmp.oficina.length ? '@' + quem + ' ' : '') + cp_textoComentario_('', o.origem, o.anexo, cmp.oficina, cmp.fo, cmp.jaTinha, url, cmp.pareadas, cmp.atualizar, cmp.paraOficina, cmp.paraFo)); } catch (e) {}
   try {
     ev_registrar_('COMPLEMENTO', card, o.quem || 'robô', cmp.oficina.map(ev_peca_).concat(cmp.fo.map(function (p) { var e = ev_peca_(p); e.fornecedor = 'SEGURADORA (FO)'; return e; })),

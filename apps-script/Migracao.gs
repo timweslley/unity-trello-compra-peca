@@ -395,6 +395,8 @@ function mg_mesmaBase_(a, b) {
   var pa = cp_palavras_(a), pb = cp_palavras_(b), fa = cp_fortes_(pa), fb = cp_fortes_(pb);
   // a peça-base de um aparece entre as palavras do outro: "ESPELHO RETROVISOR ESQ" x "RETROVISOR LE" (12/10/2026, BDK2J49)
   if (!fa.length || !fb.length || (fb.indexOf(fa[0]) < 0 && fa.indexOf(fb[0]) < 0)) return false;
+  // 29/12/2026: farol ≠ farol de milha/neblina/auxiliar também no pedido antigo (regra do Weslley de 23/12, cp_similar_)
+  if (pa.indexOf('FAROL') >= 0 && pb.indexOf('FAROL') >= 0 && cp_farolAux_(pa) !== cp_farolAux_(pb)) return false;
   var xa = cp_posicoes_(pa), xb = cp_posicoes_(pb);
   return !Object.keys(xa).some(function (e) { return xb[e] && xb[e] !== xa[e]; });
 }

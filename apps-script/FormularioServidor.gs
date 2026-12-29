@@ -315,6 +315,12 @@ function vdf_cardDaRotina_(card, criador, props) {
       .some(function (a) { return /Card aberto pela Rotina Unity/.test(((a.data || {}).text) || ''); });
   } catch (e) { return false; }
 }
+/** Quem marcar num aviso do robô: quem criou o card; card aberto pela Rotina → a casa. Vários vêm como "a @b" (a frase põe o 1º @). */
+function vdf_quemAvisar_(card, props) {
+  var quem = vd_criador_(card.id);
+  try { if (vdf_cardDaRotina_(card, quem, props)) quem = vdf_avisarCasa_(card).join(' @'); } catch (e) {}   // 23/12/2026: usuário da casa (VD_EQUIPES_AVISO)
+  return quem;
+}
 /** Quem autoriza / é avisado pela peça particular: a equipe da unidade; sem equipe, quem lançou a peça (ou criou o card). */
 function vdf_donosPart_(card, peca, criador) {
   var eq = vdf_equipeDoCard_(card);
@@ -3059,7 +3065,7 @@ function vdf_pecasDaBase_(placa, sinistro) {
   if (!melhor) return null;
   var orc = cl_pecasParaOrc_(melhor.o.pecas);
   var paraPeca = function (x) {
-    return x.pneu ? { pneu: true, medida: x.medida || '', categoria: x.categoria || '', marca: x.marca || '', qtd: x.qtd || '1' }
+    return x.pneu ? { pneu: true, medida: x.medida || '', categoria: x.categoria || '', marca: x.marca || '', qtd: x.qtd || '1', descricaoOrc: x.descricaoOrc || '' }
       : { codigo: x.codigo || '', descricao: x.descricao || '', tipos: [], qtd: x.qtd || '1', valorOrc: x.valorOrc };
   };
   return { oficina: vd_juntarMesmoCodigo_(orc.oficina.map(paraPeca)), fo: orc.fo.map(function (x) { return { codigo: x.codigo || '', descricao: x.pneu ? 'PNEU ' + x.medida : x.descricao, qtd: x.qtd || '1' }; }),
@@ -3163,7 +3169,7 @@ function vdf_salvar(token, p) {
     var dP = String(x.descricao || '').trim().toUpperCase(), mP = !x.pneu && /^PNEUS?\b/.test(dP) && !/\d{4}/.test(String(x.codigo || '').replace(/[^A-Z0-9]/gi, '')) && dP.match(/\d{3}\s*\/\s*\d{2}\s*Z?R?\s*\d{2}/);
     if (mP) x = Object.assign({}, x, { pneu: true, medida: mP[0], marca: dP.replace(/^PNEUS?\b/, '').replace(mP[0], ' ').replace(/\s+/g, ' ').trim(), categoria: x.categoria || '' });
     return x.pneu
-      ? { pneu: true, medida: String(x.medida || '').trim().toUpperCase().replace(/\s+/g, ''), categoria: x.categoria || '', marca: String(x.marca || '').trim().toUpperCase(), qtd: x.qtd || '' }
+      ? { pneu: true, medida: String(x.medida || '').trim().toUpperCase().replace(/\s+/g, ''), categoria: x.categoria || '', marca: String(x.marca || '').trim().toUpperCase(), qtd: x.qtd || '', descricaoOrc: x.descricaoOrc || '' }
       : vd_ehAcessorio_(x.codigo)
       ? { pneu: false, codigo: '', acessorio: true, descricao: String(x.descricao || '').trim().toUpperCase(), tipos: (x.tipos || []).slice(0, 3), qtd: x.qtd || '' }
       : { pneu: false, codigo: String(x.codigo || '').trim().toUpperCase(), descricao: String(x.descricao || '').trim().toUpperCase(), tipos: (x.tipos || []).slice(0, 3), qtd: x.qtd || '' };
@@ -3209,6 +3215,8 @@ function vdf_salvar(token, p) {
   var tipo = vd_tipoNormPedido_(n.tipo) || 'SEGURADORA';
   if (tipo === 'SEGURADORA' && vd_pagadorParticular_(n.seguradora)) tipo = 'PARTICULAR';   // PILKINGTON/CARGLASS/AUTOGLASS/MAXPAR = particular (10/11/2026)
   var particular = tipo === 'PARTICULAR', semSeguradora = vd_semSeguradora_(tipo);   // RETORNO também dispensa orçamento (09/10/2026)
+  // 29/12/2026 (TBR8I78): card aberto pela Rotina — a marca do pneu veio do orçamento, a casa ainda não confirmou
+  if (p.rotina && !p.shortLink && vdf_ehAutorizador_(me)) pecas = pecas.map(function (x) { return vd_pneuAConfirmar_(x, semSeguradora); });
   var extra = {
     tipo: tipo,
     cor: String(n.cor || '').trim().toUpperCase(),

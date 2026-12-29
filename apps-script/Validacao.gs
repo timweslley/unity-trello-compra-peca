@@ -403,8 +403,33 @@ function vd_marcaGenerica_(m) {
 function vd_faltaMarcaPneu_(p, semSeg) {
   if (!p || !p.pneu || semSeg || p.particular || p.naoComprar || !vd_pneuMarcaLigada_()) return '';
   if (p.marca && !vd_marcaGenerica_(p.marca)) return '';
-  var so = p.categoria || p.marca || '';
+  var so = p.categoria || p.marca || '', doOrc = vd_pneuDoOrc_(p);
+  if (doOrc) return '(PNEU ' + (p.medida || '?') + '): falta a marca do pneu — o orçamento traz ' + doOrc + ': confirmar marca e modelo e escrever a marca no pedido';
   return '(PNEU ' + (p.medida || '?') + '): falta a marca do pneu — pedido de seguradora precisa da marca (ex.: PIRELLI)' + (so ? '; só ' + so + ' não basta' : '');
+}
+/* 29/12/2026 (Weslley, TBR8I78 — "PNEU 185/65R15 GOODYEAR" do complemento foi direto para cotação: a marca lida do PDF valia
+ * como informada e ninguém da casa viu o pneu; "sempre confirmar"): pneu de SEGURADORA que o ROBÔ lê do orçamento entra SEM a
+ * marca, com a marca e o modelo do orçamento na observação ("OBS: ORÇAMENTO: GOODYEAR EFFICIENTGRIP"). A regra de 02/12 (acima)
+ * segura o card em FALTA DADOS até alguém escrever a marca no formulário — escrever é confirmar. Vale para o complemento, o
+ * 1º orçamento e o card aberto pela Rotina; não vale para particular, retorno, 🚫 não comprar e o que a pessoa digita no
+ * formulário. Pneu que já estava no card não muda. Desliga com a propriedade VD_PNEU_CONFIRMA=NAO. */
+function vd_pneuConfirmaLigada_() { try { return vd_pneuMarcaLigada_() && String(vd_prop_('VD_PNEU_CONFIRMA', 'SIM')).toUpperCase() !== 'NAO'; } catch (e) { return true; } }
+/** Marca e modelo do pneu como estão no orçamento, sem "PNEU" nem a medida ("PNEU PIRELLI P7 185 65 R15" → "PIRELLI P7"). */
+function vd_pneuTextoOrc_(p) {
+  var marca = String(p.marca || '').trim().toUpperCase();
+  var t = String(p.descricaoOrc || '').toUpperCase().replace(/\b(?:JOGO DE |KIT )?PNEUS?\b/, ' ').replace(/\d{3}\s*[\/ ]\s*\d{2}\s*(?:Z?R|\/\s*Z?R?)\s*\d{2}/, ' ')
+    .replace(/[|·*_\n]/g, ' ').replace(/\s+/g, ' ').trim();
+  return (t.indexOf(marca) >= 0 ? t : marca).slice(0, 80).trim();
+}
+/** Pneu lido pelo robô → sem a marca, à espera da confirmação. Devolve outra peça (não mexe na original). semSeg = PARTICULAR/RETORNO. */
+function vd_pneuAConfirmar_(p, semSeg) {
+  if (!p || !p.pneu || semSeg || p.particular || p.naoComprar || !p.marca || vd_marcaGenerica_(p.marca) || !vd_pneuConfirmaLigada_()) return p;
+  return Object.assign({}, p, { marca: '', obs: ('ORÇAMENTO: ' + vd_pneuTextoOrc_(p) + (p.obs ? ' · ' + p.obs : '')).slice(0, 120) });
+}
+/** Marca/modelo do orçamento guardados na observação do pneu que ainda está sem marca ('' = não há). */
+function vd_pneuDoOrc_(p) {
+  var m = p && p.pneu && !p.marca ? String(p.obs || '').match(/^OR[ÇC]AMENTO:\s*([^·]+)/i) : null;
+  return m ? m[1].trim() : '';
 }
 /** Devolve o teste "este pneu já foi comprado?" (linha COMPRADO: … PNEU <medida> … na descrição). Pneu comprado fica como está. */
 function vd_pneuCompradoFn_(desc) {
@@ -1253,7 +1278,7 @@ function vd_avisosTipo_(pecas, orcamento) {
 /* ---- peças do orçamento em formato curto (cabe no cache de 9 KB) ---- */
 function vd_orcCompacto_(lista) {
   return (lista || []).map(function (p) {
-    return p.pneu ? ['P', p.medida || '', p.marca || '', p.qtd || '1'] : [p.codigo || '', String(p.descricao || '').slice(0, 60), p.qtd || '1', vd_dicaNorm_(p.dica), vd_valorOrcTxt_(p.valorOrc), p.codigoAntigo || '', p.naoComprar ? (p.naoMotivo || 'cliente fornece (orçamento)') : ''];   // [6] = 🚫 (05/11/2026)   // [4] = valor líquido no orçamento (06/10/2026) · [5] = código antigo riscado (27/10/2026)
+    return p.pneu ? ['P', p.medida || '', p.marca || '', p.qtd || '1'].concat(p.marca && p.descricaoOrc ? [String(p.descricaoOrc).slice(0, 80)] : []) : [p.codigo || '', String(p.descricao || '').slice(0, 60), p.qtd || '1', vd_dicaNorm_(p.dica), vd_valorOrcTxt_(p.valorOrc), p.codigoAntigo || '', p.naoComprar ? (p.naoMotivo || 'cliente fornece (orçamento)') : ''];   // [6] = 🚫 (05/11/2026)   // [4] = valor líquido no orçamento (06/10/2026) · [5] = código antigo riscado (27/10/2026)
   });
 }
 /* ============================ CSS (concessionária fornece tudo) ============================
@@ -1281,8 +1306,9 @@ function vd_orcCss_(orc, nomeCard) {
 
 function vd_orcExpandir_(lista) {
   return (lista || []).map(function (x) {
-    return x[0] === 'P' && x.length === 4
-      ? { pneu: true, medida: x[1], marca: x[2], categoria: '', qtd: x[3] }
+    // 29/12/2026 (TBR8I78): 5º campo do pneu = descrição do orçamento (tem o modelo); só existe com a marca lida
+    return x[0] === 'P' && (x.length === 4 || (x.length === 5 && /^PNEU|\bPNEUS?\b/.test(x[4])))
+      ? Object.assign({ pneu: true, medida: x[1], marca: x[2], categoria: '', qtd: x[3] }, x[4] ? { descricaoOrc: x[4] } : {})
       : { pneu: false, codigo: x[0], descricao: vd_limparDescricao_(x[1]), tipos: [], qtd: x[2], dica: x[3] || '', valorOrc: x[4] || '', codigoAntigo: x[5] || '', naoComprar: !!x[6], naoMotivo: x[6] || '' };
   });
 }
@@ -1765,6 +1791,31 @@ function vd_fdCalma_(idCard, sig, agora, props) {
   return '';
 }
 
+/* 29/12/2026 (revisão de 24 a 29/12): o aviso repetia a menção sem nada novo para a equipe — "🆕 PEÇA NOVA" e, minutos depois, "⚠️ FALTA DADOS
+ * (PEÇA NOVA)" com a mesma falta (AXJ3164, TAZ9A88); e card já em FALTA DADOS com a lista só menor, ex.: a rotina preencheu o nº da ordem
+ * (UCJ1J91, BAE9D33, JHS5E60, SFL8I93, SFI9E71). true = tudo que falta agora já foi avisado. Falta nova avisa. Desligar: VD_FD_SO_NOVO=NAO. */
+function vd_fdSoDiminuiu_(antes, agora) {
+  try {
+    if (vd_prop_('VD_FD_SO_NOVO', 'SIM') === 'NAO') return false;
+    if (!antes || /^OK(#|$)/.test(antes) || /^OK(#|$)/.test(agora)) return false;
+    var ler = function (sig) {
+      var r = { outras: {}, nums: {}, tipos: 0 };
+      String(sig).split(/[|#]/).forEach(function (f) {
+        f = f.trim(); if (!f) return;
+        var g = f.match(/^falta marcar o tipo de peça .* nos itens ([\d, ]+)$/), u = f.match(/^(?:item (\d+)|peça nova) \(.*\): falta o tipo de peça/);
+        if (g) g[1].split(',').forEach(function (n) { r.nums[n.trim()] = 1; r.tipos++; });
+        else if (u) { r.tipos++; if (u[1]) r.nums[u[1]] = 1; else r.novas = (r.novas || 0) + 1; }
+        else r.outras[f.replace(/^item \d+/, 'peça nova')] = 1;
+      });
+      return r;
+    };
+    var a = ler(antes), b = ler(agora);
+    if (!Object.keys(b.outras).every(function (f) { return a.outras[f]; })) return false;
+    // o aviso de peça nova não traz o número do item: aí vale a quantidade
+    return a.novas ? b.tipos <= a.tipos : b.tipos <= a.tipos && Object.keys(b.nums).every(function (n) { return a.nums[n]; });
+  } catch (e) { console.log('aviso FALTA DADOS (só o novo): ' + e); return false; }
+}
+
 /** Cards com aviso ⚠️ segurado (VD_FD_PEND = ids separados por vírgula): o ciclo olha de novo mesmo sem ação no quadro. */
 function vd_fdPendentes_() {
   try { return String(PropertiesService.getScriptProperties().getProperty('VD_FD_PEND') || '').split(',').filter(function (x) { return /^[0-9a-f]{24}$/.test(x); }); } catch (e) { return []; }
@@ -2061,16 +2112,16 @@ function vd_conferirCard_(card, ctx) {
       res.acao = 'descrição ainda em gravação (cópia oficial ≠ Trello) — fica para o próximo ciclo'; res.pular = true; return res;
     }
     if (ctx.modoAtivo) {
+      var jaAvisado = card.idList === idFalta && sigAtual !== sigAnterior && !res.importado && vd_fdSoDiminuiu_(sigAnterior, sigAtual);
       if (card.idList !== idFalta) vd_mover_(card, idFalta, 'top');
-      var calma = sigAtual !== sigAnterior ? vd_fdCalma_(card.id, sigAtual, Date.now(), props) : '';
+      var calma = jaAvisado ? 'IGUAL' : (sigAtual !== sigAnterior ? vd_fdCalma_(card.id, sigAtual, Date.now(), props) : '');
       if (calma !== 'ESPERAR') vd_fdPendente_(card.id, false);
-      if (calma === 'IGUAL') props.setProperty(chaveSig, sigAtual);   // outra execução acabou de avisar a mesma coisa: não repete
+      if (calma === 'IGUAL') props.setProperty(chaveSig, sigAtual);   // outra execução acabou de avisar a mesma coisa, ou a lista só diminuiu: não repete
       else if (calma === 'ESPERAR') { res.acao += ' (aviso segurado: acabou de sair outro neste card)'; res.pular = true; vd_fdPendente_(card.id, true); }   // o próximo ciclo olha de novo
       else if (sigAtual !== sigAnterior) {
-        var quem = vd_criador_(card.id);
         // 03/11/2026: card aberto pela Rotina (criador = usuário do Weslley): menciona a equipe da unidade (Rondon/Cascavel), senão ninguém
         // (06/11/2026, RED2H92: Cascavel não viu o card da rotina e abriu outro à mão)
-        try { if (vdf_cardDaRotina_(card, quem, props)) quem = vdf_avisarCasa_(card).join(' @'); } catch (e) {}   // 23/12/2026: usuário da casa (VD_EQUIPES_AVISO)
+        var quem = vdf_quemAvisar_(card, props);
         vd_comentar_(card, (quem ? '@' + quem + ' ' : '') + '⚠️ **FALTA DADOS' + (base ? ' (PEÇA NOVA)' : '') + '** — corrigir para seguir:\n' +
           faltas.map(function (f) { return '- ' + f; }).join('\n') +
           (res.importado ? '\n' + res.importado.texto : '') +
@@ -2115,6 +2166,7 @@ function vd_conferirCard_(card, ctx) {
 function vd_importarOrcamento_(card, an, lido, ctx) {
   var o = lido.orcamento;
   try { if (o && o.oficina) o.oficina = vd_juntarMesmoCodigo_(o.oficina); } catch (eJ) { console.log('mesmo código: ' + eJ); }   // 24/11/2026 (SEB5A18)
+  if (o && o.oficina) { var semSegI = vd_semSeguradora_(an.dados.tipo); try { semSegI = semSegI || vdf_ehParticular_(card, an); } catch (eP) {} o.oficina = o.oficina.map(function (p) { return vd_pneuAConfirmar_(p, semSegI); }); }   // 29/12/2026 (TBR8I78)
   var d = an.dados;
   var dados = { modelo: d.modelo, ano: d.ano, motor: d.motor, chassi: d.chassi, placa: d.placa };
   var extra = {
@@ -2143,7 +2195,7 @@ function vd_importarOrcamento_(card, an, lido, ctx) {
   extra.tipo = d.tipo;
   var titulo = partes.carro ? vd_titulo_(d.placa, partes.carro, partes.cor || extra.cor, partes.seguradora || extra.seguradora) : '';
   var texto = '📄 Orçamento ' + o.origem + ' importado: ' + o.oficina.length + ' peça(s) oficina' +
-    (o.oficina.length ? ' (marcar o tipo)' : '') + (o.fo.length ? ' · ' + o.fo.length + ' FO no checklist FORNECIMENTO' : '');
+    (o.oficina.some(function (p) { return !p.pneu; }) ? ' (marcar o tipo)' : '') + (o.oficina.some(vd_pneuDoOrc_) ? ' (confirmar a marca do pneu)' : '') + (o.fo.length ? ' · ' + o.fo.length + ' FO no checklist FORNECIMENTO' : '');
   if (extra.soMaoDeObra) texto = '📄 Orçamento ' + o.origem + ' importado: só mão de obra (sem peça de troca nem fornecimento)';
   if (!ctx.modoAtivo) return { texto: texto, titulo: titulo };
 
@@ -2260,7 +2312,7 @@ function vd_conferirPosCotacao_(card, ctx) {
   Object.keys(ctx.listas).forEach(function (k) { if (ctx.listas[k] === listaDe) nomeLista = k; });
   if (faltas.length) {
     vd_mover_(card, ctx.listas[VD.LISTA_FALTA], 'top');
-    var quem = vd_criador_(card.id);
+    var quem = vdf_quemAvisar_(card, props);   // 29/12/2026 (TBR8I78): card da Rotina avisa a casa, não o Weslley
     vd_comentar_(card, (quem ? '@' + quem + ' ' : '') + '🆕 **PEÇA NOVA** (estava em ' + nomeLista + ') → **FALTA DADOS**: ' + nomes.join('; ') +
       '\n' + faltas.map(function (f) { return '- ' + f; }).join('\n') + (ctx.urlForm ? '\n✏️ ' + ctx.urlForm + '?card=' + card.shortLink : ''));
     props.setProperty('VD_SIG_' + card.id, faltas.join('|'));

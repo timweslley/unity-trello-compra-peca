@@ -7,7 +7,7 @@
  * Desligar: propriedade CK_TRAVA = NAO.
  */
 var CK = {
-  TIPOS: 'createCheckItem,updateCheckItem,updateCheckItemStateOnCard,deleteCheckItem,addChecklistToCard,removeChecklistFromCard,updateChecklist',
+  TIPOS: 'createCheckItem,updateCheckItem,updateCheckItemStateOnCard,deleteCheckItem,addChecklistToCard,removeChecklistFromCard,updateChecklist,convertToCardFromCheckItem',
   ANTES_MS: 15 * 1000,     // ação até 15 s depois da licença...
   DEPOIS_MS: 120 * 1000,   // ...ou até 2 min antes dela = oficial (licença gravada antes e depois da escrita)
   ABA: 'CHECKLISTS',
@@ -71,6 +71,16 @@ function ck_retrato_(cardId, idChecklist) {
   } catch (e) { return null; }
 }
 
+/* 29/12/2026 (AVL6479 Gol HDI): "Converter em cartão" no menu do item tira a peça do checklist sem ação de item apagado — a trava
+ * não via e o card foi a ENTREGUES com a PAGAS vazia. Nessa ação `card` é o cartão NOVO e `cardSource` o card do carro: aqui
+ * ela fica no formato das outras (card = o do carro), com o cartão criado em `convertido`. */
+function ck_normalizar_(a) {
+  if (!a || a.type !== 'convertToCardFromCheckItem') return a;
+  var d = a.data || {}, novo = d.card || {};
+  return { id: a.id, date: a.date, type: a.type, memberCreator: a.memberCreator,
+    data: { card: d.cardSource || {}, checklist: d.checklist || {}, checkItem: { name: novo.name || '' }, convertido: novo } };
+}
+
 /* ---------- desfazer ---------- */
 function ck_desfazer_(a) {
   var d = a.data || {}, card = d.card || {}, it = d.checkItem || {}, cl = d.checklist || {};
@@ -98,6 +108,19 @@ function ck_desfazer_(a) {
       } catch (e) {}
       vd_api_('/checklists/' + cl.id + '/checkItems', { method: 'post', payload: corpo });
       return 'item apagado voltou: ' + pv_curto_(it.name);
+    case 'convertToCardFromCheckItem':
+      // a peça volta ao checklist (previsão e ✔ pelo retrato, quando houver); só depois o cartão criado é ARQUIVADO, nunca excluído
+      if (!cl.id || !it.name) return '';
+      var cv = { name: it.name, pos: 'bottom' };
+      try {
+        var rtC = ck_retrato_(card.id, cl.id), itC = rtC && (rtC.itens || []).filter(function (i) { return i.n === it.name; })[0];
+        if (itC && itC.d) cv.due = itC.d;
+        if (itC && itC.s === 'complete') cv.checked = 'true';
+      } catch (e) {}
+      vd_api_('/checklists/' + cl.id + '/checkItems', { method: 'post', payload: cv });
+      var arqC = false;
+      if (d.convertido && d.convertido.id && d.convertido.id !== card.id) { try { vd_api_('/cards/' + d.convertido.id, { method: 'put', payload: { closed: 'true' } }); arqC = true; } catch (e) { console.log('cartão convertido: ' + e); } }
+      return 'peça convertida em cartão voltou ao checklist: ' + pv_curto_(it.name) + (arqC ? ' (o cartão criado foi arquivado)' : '') + (cv.checked ? '' : ' — se já chegou, marcar no 📦 Recebimento');
     case 'addChecklistToCard':
       // 17/11/2026 (Weslley, AYZ5A19: "precisamos salvar o que tem antes de apagar, o que tinha nele?"): os itens do checklist
       // feito à mão ficam escritos no comentário da trava (e no evento) ANTES de apagar. Se não der para ler, não apaga.
@@ -143,6 +166,7 @@ function ck_executar_() {
   var limCk = Date.now() - CK.ESPERA_MS;
   acts = acts.filter(function (a) { return new Date(a.date).getTime() <= limCk; });
   if (!acts.length) return 0;
+  acts = acts.map(ck_normalizar_);
   var cache = {};
   LIC_FORM_CACHE = {};
   try {

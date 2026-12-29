@@ -759,7 +759,7 @@ function rc_reavaliarColuna_(cardOuId, token, usuario, opt) {
   var movido = vdf_moverPara_(card, ctx, alvo, token, usuario || 'robô');
   if (movido && (lista !== VDF_LISTA_CHEGAR || alvo !== RC.LISTA_FIM || opt.varredura)) {   // FALTA CHEGAR → ENCERRADO já tem o "✅ Tudo recebido" do recebimento (na varredura não há: comenta)
     try {
-      vd_comentar_(card, '↪️ Card → **' + movido + '** (' + (semCompra ? 'peça autorizada sem compra — verificar compra do item' : soFo || (alvo === VDF_LISTA_CHEGAR ? pend.length + ' peça(s) para chegar' : 'tudo recebido')) + ').');
+      vd_comentar_(card, '↪️ Card → **' + movido + '** (' + (semCompra ? 'peça autorizada sem compra — verificar compra do item' : soFo || (alvo === VDF_LISTA_CHEGAR ? (pend.length ? pend.length + ' peça(s) para chegar' + txtDev : (devAbertas.length ? devAbertas.length + ' devolução(ões) aguardando NF' : 'peça autorizada já comprada')) : 'tudo recebido')) + ').');
     } catch (e) {}
   }
   // 06/11/2026: chegou em ENCERRADO com a nota da compra já no card (anexada no mesmo recebimento) → segue para ENTREGUES
