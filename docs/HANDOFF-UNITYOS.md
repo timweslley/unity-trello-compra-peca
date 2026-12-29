@@ -69,6 +69,7 @@ Postgres). Publicação: push na `main` → GitHub Actions (`Servidor` → Cloud
 ## 4. As regras que mais enganam (leia antes de portar)
 
 - **Chave da peça** = código (sem espaços) ou, sem código, a descrição; pneu = medida + marca/categoria. Dois pneus da mesma medida no mesmo card são a mesma peça (decisão 17/10).
+- **Pneu de seguradora lido pelo robô** (29/12, TBR8I78): entra sem marca, com marca/modelo do orçamento na observação; o card fica em FALTA DADOS até a casa escrever a marca.
 - **Peça nova** num card que já passou da cotação volta o card para EM COTAÇÃO — mas mudar OBS, marca de complemento (`COMPL:`), tipo ou observação da peça **não** é peça nova (assinatura `vd_sigFormas_`).
 - **Cotação parcial** segura o card; peça não cotada com justificativa conta como resolvida; comprador pode cotar **tipo diferente do pedido** (aviso "fora do pedido" para quem autoriza).
 - **Autorização**: diretoria (`VD_AUTORIZADORES`: timweslley, comercialunity, christianfarias23) nas peças da seguradora; o consultor que lançou, nas particulares; card misto só anda quando as duas partes estão autorizadas. "Não autorizar esta peça" ≠ "🚫 Não comprar" (este tem motivo e tira a peça da compra). Card em que tudo é "não comprar" (ou só FO) vai para ENCERRADO/FALTA CHEGAR sozinho.

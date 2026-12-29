@@ -56,6 +56,7 @@ Legenda da coluna "Proposta": **M** manter como está · **S** silenciar · **J*
 | `🆕 PEÇA SEM COTAÇÃO (estava em X) → EM COTAÇÃO` | card devolvido com peça sem cotação | não | **M** |
 | `✔ Card em X (movido por @user) — peça(s) aguardando cotação` | alguém arrastou o card à mão | @quem moveu | **M** (correção de ação manual) |
 | `📄 ORÇAMENTO COMPLEMENTAR (CILIA) — robô · N já estavam · ➕ Oficina: … · 🔄 Atualizada: …` | anexo de orçamento lido pelo robô | @criador se houver peça de oficina | **F**: sem @ quando só atualizou valores; @ só quando entrou peça nova que exige tipo |
+| `🛞 Confirmar o pneu 185/65R15: o orçamento traz MARCA MODELO — conferir marca e modelo e escrever a marca no pedido` (linha dentro do 📄 ORÇAMENTO COMPLEMENTAR) | pneu de seguradora lido pelo robô (29/12, TBR8I78) | @criador; card da Rotina: a casa | **M** |
 | `⚠️ Já comprada em outro card da placa: PEÇA = ITEM — FORNECEDOR R$ x, recebida · [card]. Conferir…` (linha do mesmo comentário) | peça nova do complemento parecida com compra de outro card aberto da placa (23/12/2026, AVP1C05) | — | a peça entra do mesmo jeito; a linha dela ganha `OBS: CONFERIR: já comprada no card …` |
 | `📄 «arquivo» é o laudo da HDI…` / `não reconheci um orçamento` / `é da placa X, não deste card` / `é o orçamento do Cilia; neste sinistro HDI…` / `Card de RETORNO: não importei` | anexo lido e não importado | não | **M** (1 vez por anexo) |
 | `🔁 Passou para a oficina — …saiu do checklist FORNECIMENTO` | peça FO virou peça da oficina | não | **M** |
@@ -159,7 +160,7 @@ Legenda da coluna "Proposta": **M** manter como está · **S** silenciar · **J*
 | Comentário | Quando sai | @ | Proposta |
 |---|---|---|---|
 | `🔒 ALTERAÇÃO NÃO PERMITIDA — a descrição só muda pelo formulário; o texto voltou ao original` | edição manual da descrição | @quem editou | **M** |
-| `🔒 ALTERAÇÃO NÃO PERMITIDA — checklist só muda pelo formulário… Desfeito: …` | ✔/edição manual no checklist; checklist criado à mão sai com a lista dos itens que tinha (17/11, AYZ5A19) | @quem editou | **M** |
+| `🔒 ALTERAÇÃO NÃO PERMITIDA — checklist só muda pelo formulário… Desfeito: …` | ✔/edição manual no checklist; checklist criado à mão sai com a lista dos itens que tinha (17/11, AYZ5A19); peça convertida em cartão volta e o cartão criado é arquivado (29/12, AVL6479) | @quem editou | **M** |
 | `↩️ O card voltou para FALTA CHEGAR: foi para ENCERRADO com o checklist completo, mas depois N peça(s) ficaram sem ✔…` | trava de coluna desfaz encerramento feito pela conta do robô (Butler) quando peça foi desmarcada em seguida (12/11, ACQ0B71) | não | **M** |
 | `🔒 motivo — O card voltou para COLUNA` | card arrastado para coluna proibida | @quem moveu | **M** |
 | `🗑️ Anexo repetido removido: «a» é o mesmo arquivo que «b»` | anexo idêntico | @quem anexou | **M** |
