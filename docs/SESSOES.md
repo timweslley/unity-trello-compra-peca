@@ -12,6 +12,9 @@ da outra, deixar um recado aqui e no commit.
 | Leitura do principal pelo servidor | combinada | `tools/estatico_chamar.js` (cliente) × `servidor/src/index.ts` `/api?quadro=principal` | ver `docs/LEITURA-PELO-SERVIDOR.md` |
 
 ## Em andamento
+- 30/12 — **sessão "principal"** (Weslley, AYT6G99, O.S. 3395: "não consigo comprar parcial neste carro"; escolheu mudar a regra): peça com
+  autorização enviada é comprada com o card em EM COTAÇÃO, que fica na coluna até o resto ser cotado (`vdf_salvarCompra`, `vdf_autsEnviadas_`,
+  `compraEmCotacao` na tela). Testes em `servidor/test/compraEmCotacao.test.ts`.
 - 23/12 — **sessão "principal"** (SEB0J49): gravação da memória do robô que falhou e é refeita não passa mais por cima de gravação mais nova da
   mesma chave (`servidor/src/gas/propsPendentes.ts`). Teste em `servidor/test/propsPendentes.test.ts`.
 - 23/12 — **sessão "principal"** (Weslley: a leitura do servidor mostrava "nenhuma nota ligada à peça" mesmo havendo): a leitura do principal passa
@@ -762,3 +765,4 @@ da outra, deixar um recado aqui e no commit.
 - 29/12 — Weslley: TBR8I78 (Strada), pneu do complemento entrou em cotação sem a casa informar a marca. Causa: a marca lida do PDF valia como informada. Decisão: "sempre confirmar" — pneu de seguradora lido pelo robô entra sem a marca, com marca e modelo do orçamento na observação, e o card espera em FALTA DADOS (`VD_PNEU_CONFIRMA`). Corrigidos junto: aviso marcava o Weslley em card da Rotina, pedia "marcar o tipo" para pneu e perdia o modelo. Testes em `servidor/test/pneuConfirmaRobo.test.ts`.
 - 29/12 — Weslley: levantar o que outras sessões deixaram para trás. Branches todas já na `main`, sem PR aberto, chaves da tela todas em `todos`. Já resolvido (a anotação de 23/12, 3º grupo, ficou velha): falha ao gravar local, retirada, devolução ou ✔ da NF já é avisada (`naoGravou`). Corrigido: `mg_mesmaBase_` (pedido antigo que volta à cotação) juntava farol e farol de milha. Teste em `servidor/test/farolMilha.test.ts`.
 - 29/12 — Weslley: "dá mais uma revisada nele" (robô desde 24/12). Corrigido: aviso ⚠️ FALTA DADOS repetido quando a lista só diminuiu ou quando a peça já tinha saído em 🆕 PEÇA NOVA (`vd_fdSoDiminuiu_`, `VD_FD_SO_NOVO`); texto "0 peça(s) para chegar" (agora diz a devolução que espera NF ou "peça autorizada já comprada"); peça convertida em cartão no Trello passa a voltar ao checklist (`ck_normalizar_`, AVL6479). Testes em `servidor/test/avisoSoNovo.test.ts` e `servidor/test/pecaConvertidaEmCartao.test.ts`.
+- 30/12 — Weslley: RZS1J24 (O.S. 3540), kits diferentes viraram uma peça só. Causa: "PARALELO" digitado no campo código das quatro; `vd_juntarMesmoCodigo_` tratou como código igual. `vd_codigoUtil_` (`FormularioServidor.gs`) passa a ignorar código sem nenhum número, como o leitor do card já fazia. Código real repetido continua somando. Testes em `servidor/test/chavePeca.test.ts`.
