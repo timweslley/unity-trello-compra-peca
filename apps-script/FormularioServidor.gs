@@ -1229,10 +1229,12 @@ function vd_juntarDescricaoLados_(a, b) {
   if (n(a).indexOf(n(b)) >= 0) return a;
   return (a + ' E ' + b).slice(0, 110);
 }
-/** Código sem espaços, ou '' quando é enchimento ("0000") — chave e casamento passam a usar a descrição (09/11/2026, ICT9375). */
+/** Código sem espaços, ou '' quando é enchimento ("0000") — chave e casamento passam a usar a descrição (09/11/2026, ICT9375).
+ *  30/12/2026 (RZS1J24): texto sem nenhum número ("PARALELO", "S/C", "KIT") também não é código, como em vd_codigoVazio_. Quatro peças
+ *  com "PARALELO" no campo código viravam uma só, com a quantidade somada e o nome cortado. */
 function vd_codigoUtil_(codigo) {
   var cod = String(codigo || '').replace(/\s+/g, '');
-  return vd_codigoDeEnchimento_(cod) ? '' : cod;
+  return !/\d/.test(cod) || vd_codigoDeEnchimento_(cod) ? '' : cod;
 }
 
 /** O item de checklist ("CÓD DESC - FORN - R$" ou "DESC - FORN") é desta peça? Comparação exata, não por pedaço:
@@ -2237,6 +2239,15 @@ function vd_autorizacoesDaDescricao_(desc, pecas) {
   return Object.keys(porChave).map(function (k) { return porChave[k]; });
 }
 
+/** 30/12/2026 (Weslley, AYT6G99): só as autorizações que já foram ENVIADAS — a do "Salvar parcial" é rascunho. Vale a data do bloco
+ * AUTORIZAÇÃO até a data do último envio (VDF_AUT_ENV_); sem a marca do envio, nenhuma. */
+function vdf_autsEnviadas_(cardId, desc, pecas) {
+  var env = ''; try { env = PropertiesService.getScriptProperties().getProperty('VDF_AUT_ENV_' + cardId) || ''; } catch (e) {}
+  var num = function (t) { var m = String(t || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/); return m ? +m[3] * 1e8 + +m[2] * 1e6 + +m[1] * 1e4 + +(m[4] || 0) * 100 + +(m[5] || 0) : 0; };
+  var ate = num(env); if (!ate) return [];
+  return vd_autorizacoesDaDescricao_(desc, pecas).filter(function (a) { var q = num(a.quando); return q > 0 && q <= ate; });
+}
+
 var VDF_LISTA_AUTORIZADO = 'AUTORIZADO COMPRA';
 
 /** 21/10/2026 (Weslley: "só avisar se o prazo da tarefa expirar"): os comentários de fluxo do formulário (cotação, autorização,
@@ -2416,6 +2427,7 @@ function vdf_autorizar(token, p) {
     // mesma autorização de novo: nada muda no card; uma linha de registro, sem menção
     var totR = autsAntes.reduce(function (sum, a) { var pc = porChave[a.chave] || {}; return sum + (+a.valor || 0) * (vd_totaisPorQtd_() ? vd_qtdNum_(pc.qtd) : 1); }, 0);
     // 21/10/2026 19h03 (Weslley): sem comentário quando nada mudou
+    try { propsA.setProperty(kEnv, Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm')); } catch (e) {}   // 30/12/2026: o que estava salvo como parcial passa a valer como enviado
     return { ok: true, repetida: true, url: card.shortUrl, nome: card.name, n: autsAntes.length, total: totR, semAut: 0, aguarda: [], marcas: 0, lista: vdf_nomeLista_(ctx, card.idList) };
   }
 
@@ -2759,7 +2771,11 @@ function vdf_salvarCompra(token, p) {
    * (PENDENTE AUTORIZAR ou COTAÇÃO FINALIZADA) a compra entra se TODA peça desta gravação vier com o motivo; fica marcada
    * no card como FORA DA AUTORIZAÇÃO e segue o fluxo. Nas outras colunas (sem cotação enviada) continua recusada. */
   var antesAut = false;
-  if ([VD.LISTA_COTACAO, VD.LISTA_FALTA, VDF_LISTA_PENDENTE, VDF_LISTA_FINALIZADA, 'ESPERA/NÃO AUTORIZADO'].map(vd_nomeColuna_).indexOf(colunaAtual) >= 0) {
+  /* 30/12/2026 (Weslley, AYT6G99 O.S. 3395: "não consigo comprar parcial neste carro"): complemento novo sem cotação segura o card em
+   * EM COTAÇÃO e travava a compra da peça já autorizada. Em EM COTAÇÃO entra a peça com autorização ENVIADA, na cotação autorizada;
+   * o card fica na coluna enquanto houver peça por cotar ou autorizar. Mesma chave da compra antes da autorização. */
+  var emCotacao = vdf_compraAntesAutLigada_() && colunaAtual === vd_nomeColuna_(VD.LISTA_COTACAO);
+  if (!emCotacao && [VD.LISTA_COTACAO, VD.LISTA_FALTA, VDF_LISTA_PENDENTE, VDF_LISTA_FINALIZADA, 'ESPERA/NÃO AUTORIZADO'].map(vd_nomeColuna_).indexOf(colunaAtual) >= 0) {
     var colAntes = vdf_compraAntesAutLigada_() && [VDF_LISTA_PENDENTE, VDF_LISTA_FINALIZADA].map(vd_nomeColuna_).indexOf(colunaAtual) >= 0;
     var comMotivo = (p.compras || []).length > 0 && (p.compras || []).every(function (c) { return String((c && c.just) || '').trim(); });
     if (!colAntes || !comMotivo)
@@ -2769,6 +2785,15 @@ function vdf_salvarCompra(token, p) {
   var an = vd_analisar_(card.desc, card.name);
   var porChave = {};
   an.pecas.forEach(function (x) { porChave[vd_chavePeca_(x)] = x; });
+  if (emCotacao) {
+    var envC = vdf_autsEnviadas_(card.id, card.desc, an.pecas);
+    if (!envC.length || !(p.compras || []).length)
+      return { ok: false, faltas: [envC.length ? 'O card está em EM COTAÇÃO: escolha de quem comprar pelo menos uma peça já autorizada.' : 'A autorização ainda não foi enviada pela diretoria (o card está em ' + colunaAtual + '). Em EM COTAÇÃO só entra a compra de peça já autorizada.'] };
+    var semEnvC = (p.compras || []).filter(function (c) {
+      return c && porChave[c.chave] && !envC.some(function (a) { return a.chave === c.chave && a.fornecedor === String(c.fornecedor || '').trim().toUpperCase() && Math.abs(a.valor - vd_valorNum_(c.valor)) < 0.005; });
+    });
+    if (semEnvC.length) return { ok: false, faltas: semEnvC.map(function (c) { return vd_nomePeca_(porChave[c.chave]) + ': essa cotação não está autorizada — com o card em EM COTAÇÃO só entra a compra da cotação autorizada.'; }) };
+  }
   var cotLidas = vd_cotacoesDaDescricao_(card.desc, an.pecas), lidas = cotLidas.cotacoes;
   var naoCotadas = (cotLidas.semCot || []).map(function (x) { return x.chave; });   // justificadas: não ficam esperando compra
   var faltas = [], compras = [], complMarcas = [];
@@ -2933,7 +2958,7 @@ function vdf_salvarCompra(token, p) {
   try { vd_redesenhar_(card.id, token); } catch (e) { console.log('vitrine/compra: ' + e); }   // mostra 🛒 na descrição
 
   // tudo comprado? -> FALTA CHEGAR
-  var movido = '', pendentes = 0;
+  var movido = '', pendentes = 0, faltaCotar = [];
   try {
     var ls = vd_api_('/cards/' + card.id, { query: { fields: 'id', checklists: 'all', checkItem_fields: 'name' } }).checklists || [];
     var nomes = [];
@@ -2947,18 +2972,22 @@ function vdf_salvarCompra(token, p) {
       if (autCh.length && autCh.indexOf(k) < 0) return;
       if (!nomes.some(function (nm) { return vd_casaPaga_(nm, k); })) pendentes++;
     });
-    if (!pendentes && !parcial) movido = vdf_moverPara_(card, ctx, VDF_LISTA_CHEGAR, token, me.username);
+    if (emCotacao) faltaCotar = an.pecas.filter(function (x) {
+      var k = vd_chavePeca_(x);
+      return !x.naoComprar && naoCotadas.indexOf(k) < 0 && autCh.indexOf(k) < 0 && !nomes.some(function (nm) { return vd_casaPaga_(nm, k); });
+    }).map(vd_nomePeca_);
+    if (!pendentes && !parcial && !faltaCotar.length) movido = vdf_moverPara_(card, ctx, VDF_LISTA_CHEGAR, token, me.username);
   } catch (e) {}
   try {
     var dirs = foraAut.length ? sla_users_('SLA_AUTORIZAR', 'timweslley,comercialunity').filter(function (u) { return u !== me.username; }) : [];
     if (!parcial || naoEntrou.length || (antesAut && foraAut.length)) vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: dirs.map(function (u) { return '@' + u + ' '; }).join('') +   // 21/10/2026: salvar parcial não comenta
       (parcial ? '💾 **COMPRA PARCIAL salva** — ' : '🛒 **COMPRA** — ') + me.fullName + ' · ' + n + ' item(ns)' + (movido ? ' → **' + movido + '**' : '') +
-      (pendentes ? '\n⏳ Falta comprar: ' + pendentes + ' peça(s)' : '') + (parcial && !pendentes ? '\nTudo comprado — envie a compra para o card seguir.' : '') +
+      (pendentes ? '\n⏳ Falta comprar: ' + pendentes + ' peça(s)' : '') + (faltaCotar.length ? '\n⏳ O card segue em EM COTAÇÃO — falta cotar/autorizar: ' + faltaCotar.join('; ') : '') + (parcial && !pendentes ? '\nTudo comprado — envie a compra para o card seguir.' : '') +
       (nomesFalta.length ? '\n⚠️ **NÃO ENTROU NO CARD** (falha do Trello): ' + nomesFalta.join('; ') + ' — enviar de novo.' : '') +
       (foraAut.length ? '\n⚠️ **FORA DA AUTORIZAÇÃO:**\n' + foraAut.map(function (f) { return '- ' + f; }).join('\n') : '') + txtCompl + txtRefat + vdf_txtAnexosCompra_(axC) } }, token);
   } catch (e) {}
   try { vd_marcar_(card); } catch (e) {}
-  return { ok: true, parcial: parcial, url: card.shortUrl, nome: card.name, pagas: n, pendentes: pendentes, falhasCompra: nomesFalta, naoEntrou: naoEntrou.map(function (c) { return c.chave; }), foraAut: foraAut, anexos: axC.anexados, repetidos: axC.repetidos, falhasAnexo: axC.falhas, lista: movido || vdf_nomeLista_(ctx, card.idList) };
+  return { ok: true, parcial: parcial, url: card.shortUrl, nome: card.name, pagas: n, pendentes: pendentes, faltaCotar: faltaCotar, falhasCompra: nomesFalta, naoEntrou: naoEntrou.map(function (c) { return c.chave; }), foraAut: foraAut, anexos: axC.anexados, repetidos: axC.repetidos, falhasAnexo: axC.falhas, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
 /**
