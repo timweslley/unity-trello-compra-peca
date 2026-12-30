@@ -2195,6 +2195,8 @@ function itensIndisponivel(faltas) {
   });
   return itens;
 }
+/* 30/12/2026 (AYT6G99): compra com o card em EM COTAÇÃO — diz o que ainda segura o card nessa coluna */
+function txtFaltaCotar(r) { return r && (r.faltaCotar || []).length ? '<br>Falta cotar ou autorizar: ' + esc(r.faltaCotar.join('; ')) + '.' : ''; }
 function enviarCompra(parcial) {
   mostrar('erroComprador', false);
   if (!parcial && document.documentElement.classList.contains('v2') && $('compraItens').querySelector('.indisp:not(.oculto)')) return enviarCompraIndisp();   // só no 2.0; o Salvar parcial continua salvando só as outras peças
@@ -2230,8 +2232,8 @@ function enviarCompra(parcial) {
     var txtAx = (r.anexos && r.anexos.length ? '<br>📎 Anexado no card: ' + esc(r.anexos.join(' · ')) : '') + (r.repetidos && r.repetidos.length ? '<br>🗑️ Não anexado (já estava no card): ' + esc(r.repetidos.join(' · ')) : '') + txtFalhas(r);
     if (!r.pagas && r.parcial && !compras.length && ((r.anexos && r.anexos.length) || (r.falhasAnexo || []).length) && !(r.anexos && r.anexos.length)) return sucesso('⚠️ Nada foi gravado no card <b>' + esc(r.nome) + '</b>.' + txtAx, r.url, 'Voltar ao card');
     if (!r.pagas && r.parcial && r.anexos && r.anexos.length) return sucesso('📎 Arquivo(s) da negociação anexado(s) no card <b>' + esc(r.nome) + '</b>.' + txtAx + '<br>Nenhuma compra registrada ainda — o card continua em <b>' + esc(r.lista) + '</b>.', r.url, 'Voltar ao card');
-    if (r.parcial) return sucesso('💾 Compra parcial salva no card <b>' + esc(r.nome) + '</b>: ' + r.pagas + ' item(ns) no checklist PAGAS.' + (r.pendentes ? '<br>' + r.pendentes + ' peça(s) ainda sem compra.' : '<br>Todas as peças compradas — clique em <b>Enviar compra</b> para o card seguir.') + (r.foraAut && r.foraAut.length ? '<br>⚠️ Fora da autorização (avisado no card): ' + esc(r.foraAut.join('; ')) + '.' : '') + txtAx + '<br>O card continua em <b>' + esc(r.lista) + '</b>.', r.url, 'Voltar ao card');
-    sucesso('✅ Compra registrada no card <b>' + esc(r.nome) + '</b>: ' + r.pagas + ' item(ns) no checklist PAGAS.' + (r.pendentes ? '<br>' + r.pendentes + ' peça(s) ainda sem compra.' : '<br>Todas as peças da oficina compradas.') + (r.foraAut && r.foraAut.length ? '<br>⚠️ Fora da autorização (avisado no card): ' + esc(r.foraAut.join('; ')) + '.' : '') + txtAx + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
+    if (r.parcial) return sucesso('💾 Compra parcial salva no card <b>' + esc(r.nome) + '</b>: ' + r.pagas + ' item(ns) no checklist PAGAS.' + (r.pendentes ? '<br>' + r.pendentes + ' peça(s) ainda sem compra.' : (r.faltaCotar || []).length ? '' : '<br>Todas as peças compradas — clique em <b>Enviar compra</b> para o card seguir.') + txtFaltaCotar(r) + (r.foraAut && r.foraAut.length ? '<br>⚠️ Fora da autorização (avisado no card): ' + esc(r.foraAut.join('; ')) + '.' : '') + txtAx + '<br>O card continua em <b>' + esc(r.lista) + '</b>.', r.url, 'Voltar ao card');
+    sucesso('✅ Compra registrada no card <b>' + esc(r.nome) + '</b>: ' + r.pagas + ' item(ns) no checklist PAGAS.' + (r.pendentes ? '<br>' + r.pendentes + ' peça(s) ainda sem compra.' : (r.faltaCotar || []).length ? '' : '<br>Todas as peças da oficina compradas.') + txtFaltaCotar(r) + (r.foraAut && r.foraAut.length ? '<br>⚠️ Fora da autorização (avisado no card): ' + esc(r.foraAut.join('; ')) + '.' : '') + txtAx + (r.lista ? '<br>O card está em <b>' + esc(r.lista) + '</b>.' : ''), r.url, 'Voltar ao card');
   }).catch(function (e) { botoes.forEach(function (b) { if (b) b.disabled = false; }); mostrar('enviandoCompra', false); errosComprador([e.message]); });
 }
 /** Sobe na hora o print/arquivo da negociação da peça (aba Compra) e guarda em COMPRA_ANEXOS; o envio leva os ids. */
@@ -6769,6 +6771,9 @@ iniciar();
    * COTAÇÃO FINALIZADA) a compra segue com o motivo em cada peça (o servidor confere). PU_CFG.COMPRA_ANTES_AUT: 'teste' | 'todos'. */
   var ANTES_AUT_LIGADO = (function () { var cfg = window.PU_CFG && PU_CFG.COMPRA_ANTES_AUT, ehTeste = typeof URL_CHAMADA !== 'undefined' && window.PU_CFG && URL_CHAMADA === PU_CFG.URL_SERVIDOR; return cfg === 'todos' || (cfg === 'teste' && ehTeste); })();
   function compraAntesAut() { return ANTES_AUT_LIGADO && ['PENDENTE AUTORIZAR', 'COTACAO FINALIZADA'].indexOf(String((window.CARD && window.CARD.lista) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim()) >= 0; }
+  /* 30/12/2026 (Weslley, AYT6G99): em EM COTAÇÃO entra a compra da peça já autorizada, na cotação autorizada (mesma regra do servidor);
+   * a peça ainda sem cotação não segura as outras. */
+  function compraEmCotacao() { return ANTES_AUT_LIGADO && listaCard() === 'EM COTACAO' && $$('#compraItens > .item').some(function (it) { return !!it.dataset.aut && !!it.querySelector('.k-sel') && !it.querySelector('.v2c-feito, .k-agora'); }); }
   if (ANTES_AUT_LIGADO && typeof window.foraDaAut === 'function') { var foraDaAutBase = window.foraDaAut; window.foraDaAut = function (item, q) { return foraDaAutBase(item, q) || (!!q && compraAntesAut()); }; }
   function abaAtual() { var a = ''; Object.keys(ABA_PAINEL).some(function (k) { var p = g(ABA_PAINEL[k]); if (p && !p.classList.contains('oculto')) { a = k; return true; } return false; }); return a; }
   function compPC() { return PC && !!COMP && visivel(COMP); }
@@ -7397,6 +7402,7 @@ iniciar();
         var cots = []; try { cots = JSON.parse(it.dataset.cots || '[]'); } catch (e) {}
         var q = cots[+sel.value], kj = it.querySelector('.k-just'), kd = it.querySelector('.k-dias');
         var fora = !!q && foraDaAut(it, q);
+        if (fora && listaCard() === 'EM COTACAO') fs.push({ t: 'a autorização dessa cotação (com o card em EM COTAÇÃO só entra a compra autorizada)', c: 'cotação sem autorização', el: sel });
         pintarCampo(kj, fora && !vl(kj), fora && vl(kj)); if (fora && !vl(kj)) fs.push({ t: 'o motivo da compra fora da autorização', c: 'motivo (fora da autorização)', el: kj });
         var semPz = !!q && (q.dias === '' || q.dias == null), pzInv = semPz && !!vl(kd) && !/^\d+$/.test(vl(kd));
         pintarCampo(kd, semPz && (!vl(kd) || pzInv), semPz && vl(kd) && !pzInv);
@@ -7420,7 +7426,7 @@ iniciar();
       if (fs.length) lista.push(faltaHtml(it, fs));
       var sc = semCompra[semCompra.length - 1]; if (sc && sc.it === it) lista.push(faltaHtml(it, [{ t: sc.sem ? 'sem cotação (lance na aba Cotação)' : 'escolher de quem comprar', c: sc.sem ? 'sem cotação' : 'sem compra', el: sc.sem ? it : sel }]));
     });
-    if (LISTAS_SEM_COMPRA.map(semAcC).indexOf(listaCard()) >= 0 && !compraAntesAut()) cartao.push({ it: null, fs: [{ t: 'a autorização ser enviada (o card está em ' + (window.CARD.lista || '') + ')', c: 'card em ' + (window.CARD.lista || '') + ': a compra só depois da autorização', el: null }] });
+    if (LISTAS_SEM_COMPRA.map(semAcC).indexOf(listaCard()) >= 0 && !compraAntesAut() && !compraEmCotacao()) cartao.push({ it: null, fs: [{ t: 'a autorização ser enviada (o card está em ' + (window.CARD.lista || '') + ')', c: 'card em ' + (window.CARD.lista || '') + ': a compra só depois da autorização', el: null }] });
     return { its: its, pend: pend, jaC: jaC, agora: agora, semCompra: semCompra, lista: lista, cartao: cartao, indOk: indOk };
   }
 
