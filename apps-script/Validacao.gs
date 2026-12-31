@@ -296,6 +296,7 @@ function vd_dividir_(desc) {
 function vd_campo_(txt, rotulos) {
   var re = new RegExp('^\\s*(?:' + rotulos + ')\\s*[:\\-–]\\s*(.*)$', 'im');
   var m = vd_limpar_(txt).match(re);
+  if (m && /^OBS/.test(rotulos) && m[0].trim().indexOf('\n') < 0) return m[1].trim();   // observação que começa com "PEÇA:" ou "COR:" é texto da pessoa, não outro campo
   var v = m ? m[1].trim() : '';   // 31/12/2026: campo vazio pegava a linha de baixo (ANO vazio virava CHASSI: 9BW…)
   return /^(MODELO|VE[IÍ]CULO|ANO[^:]{0,25}|MOTOR[^:]{0,12}|VERS[ÃA]O|CHASSIS?|PLACA|COR|SEGURADORA|SINISTRO|ORDEM|UNIDADE|TIPO|PE[ÇC]AS?)\s*:/i.test(v) ? '' : v;
 }

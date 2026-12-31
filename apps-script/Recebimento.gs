@@ -506,6 +506,8 @@ function vdf_salvarRecebimento(token, p) {
       // a peça não saiu: o registro que acabou de entrar sai também, para o reenvio não deixar dois (sem certeza, fica)
       if (reg && reg.id && !e.naoSei) { try { vd_api_('/cards/' + card.id + '/checkItem/' + reg.id, { method: 'delete' }, token); } catch (eR) { console.log('devolução/desfazer registro: ' + eR); e.naoSei = true; } }
       if (reg && reg.id) rc_cache_('RC_DEVREG_' + it.id, e.naoSei ? reg.id : '');
+      // 31/12/2026: 404 ao criar o registro da devolução não quer dizer que a PEÇA saiu do card — confere antes de dizer isso
+      if (e && e.codigo === 404 && !e.naoSei) { var agD = rc_itensAgora_(card.id, token); if (!agD) e.naoSei = true; else if (agD[it.id]) e = { codigo: 0 }; }
       naoGravou.push(rc_falha_('devolução', it, e));
     }
   });
@@ -587,6 +589,28 @@ function vdf_salvarRecebimento(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: feitos, anexos: nAnexos, falhasAnexo: falhasAnexo, naoGravou: naoGravou, faltam: pend.length, locais: locaisNovos.length, retiradas: evsRet.length, devolucoes: devFeitas, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
+/** Peça da oficina cotada, fora do PAGAS, sem autorização nem 🚫: {alvo: coluna de quem decide, txt} ou null. A que foi deixada em
+ *  "não autorizar" sai com o nome certo (31/12/2026: o comentário dizia "sem decisão" para peça que a diretoria já tinha recusado). */
+function rc_semDecisao_(card) {
+  if (vd_legado_(card.id)) return null;
+  try {
+    var anP = vd_analisar_(card.desc, card.name), autsP = vd_autorizacoesDaDescricao_(card.desc, anP.pecas), pagasP = vdf_itensPagas_(card);
+    var semDec = (anP.pecas || []).filter(function (x) {
+      var k = vd_chavePeca_(x);
+      return k && !x.naoComprar && !autsP.some(function (a) { return a.chave === k; }) && !pagasP.some(function (n) { return vd_casaPaga_(n, k); });
+    });
+    if (!semDec.length) return null;
+    var faltamP = [], rec = [];
+    try { faltamP = vdf_coberturaCotacao_(card.desc, semDec).faltam || []; } catch (e) {}
+    try { rec = vdf_autRecusadas_(card.id, vd_cotacoesDaDescricao_(card.desc, anP.pecas).cotacoes, autsP); } catch (e) {}
+    var recP = semDec.filter(function (x) { return rec.indexOf(vd_chavePeca_(x)) >= 0; }), semP = semDec.filter(function (x) { return recP.indexOf(x) < 0; });
+    var soPartP = semDec.every(function (x) { return vdf_pecaParticular_(x, card, anP); });
+    return { alvo: faltamP.length ? VD.LISTA_COTACAO : (soPartP ? VDF_LISTA_FINALIZADA : VDF_LISTA_PENDENTE),
+      txt: 'tudo que foi comprado chegou, mas ' + [semP.length ? semP.length + ' peça(s) ainda sem decisão: ' + semP.map(vd_nomePeca_).join('; ') + ' — ' + (faltamP.length ? 'falta cotação do comprador' : 'autorizar ou marcar 🚫 não comprar pela aba ✅ Autorizar') : '',
+        recP.length ? recP.length + ' peça(s) não autorizada(s): ' + recP.map(vd_nomePeca_).join('; ') + ' — marcar 🚫 não comprar (ou autorizar) pela aba ✅ Autorizar' : ''].filter(String).join(' · ') };
+  } catch (e) { console.log('coluna/sem decisão: ' + e); return null; }
+}
+
 /**
  * Coluna certa pelo estado dos checklists PAGAS e FORNECIMENTO (chamado depois de toda escrita neles):
  *  - tudo recebido e card em FALTA CHEGAR                      -> ENCERRADO COMPRAS/FORNEC.
@@ -633,29 +657,18 @@ function rc_reavaliarColuna_(cardOuId, token, usuario, opt) {
     // 27/10/2026 (Weslley, ATP5105 — "encerrado mas não está completo, tem coisa sem autorizar"): peça da oficina cotada que
     // ninguém autorizou nem marcou 🚫 não comprar é "sem decisão" — tudo comprado chegou, mas o card NÃO encerra: volta para
     // quem decide (PENDENTE AUTORIZAR / COTAÇÃO FINALIZADA; EM COTAÇÃO se faltar cotação).
-    if (!semCompleta && !vd_legado_(card.id)) {
-      try {
-        var anP = vd_analisar_(card.desc, card.name), autsP = vd_autorizacoesDaDescricao_(card.desc, anP.pecas), pagasP = vdf_itensPagas_(card);
-        var semDec = (anP.pecas || []).filter(function (x) {
-          var k = vd_chavePeca_(x);
-          return k && !x.naoComprar && !autsP.some(function (a) { return a.chave === k; }) && !pagasP.some(function (n) { return vd_casaItem_(n, k); });
-        });
-        if (semDec.length) {
-          var faltamP = [];
-          try { faltamP = vdf_coberturaCotacao_(card.desc, semDec).faltam || []; } catch (e) {}
-          var soPartP = semDec.every(function (x) { return vdf_pecaParticular_(x, card, anP); });
-          alvo = faltamP.length ? VD.LISTA_COTACAO : (soPartP ? VDF_LISTA_FINALIZADA : VDF_LISTA_PENDENTE);
-          soFo = 'tudo que foi comprado chegou, mas ' + semDec.length + ' peça(s) ainda sem decisão: ' + semDec.map(vd_nomePeca_).join('; ') +
-            ' — ' + (faltamP.length ? 'falta cotação do comprador' : 'autorizar ou marcar 🚫 não comprar pela aba ✅ Autorizar');
-        }
-      } catch (e) { console.log('coluna/sem decisão: ' + e); }
-    }
+    var sdF = semCompleta ? null : rc_semDecisao_(card);
+    if (sdF) { alvo = sdF.alvo; soFo = sdF.txt; }
   }
   else if (lista === VDF_LISTA_AUTORIZADO && !semCompleta) {
     // toda peça autorizada já está no PAGAS (ex.: a não autorizada foi removida do pedido)
     var anA = vd_analisar_(card.desc, card.name), autsA = vd_autorizacoesDaDescricao_(card.desc, anA.pecas);
     var pagas = vdf_itensPagas_(card);
-    if (autsA.length && autsA.every(function (a) { return pagas.some(function (n) { return vd_casaItem_(n, a.chave); }); })) alvo = VDF_LISTA_CHEGAR;
+    if (autsA.length && autsA.every(function (a) { return pagas.some(function (n) { return vd_casaPaga_(n, a.chave); }); })) {
+      alvo = VDF_LISTA_CHEGAR;
+      // 31/12/2026: tudo comprado E recebido passava por FALTA CHEGAR ("esperar as peças chegarem") e só depois seguia
+      if (itens.length && !pendOuDev) { var sdA = rc_semDecisao_(card); alvo = sdA ? sdA.alvo : RC.LISTA_FIM; soFo = sdA ? sdA.txt : ''; }
+    }
   }
   else if ((lista === RC.LISTA_FIM || lista === 'ENTREGUES') && pend.length) alvo = VDF_LISTA_CHEGAR;
   else if (lista === RC.LISTA_FIM && devAbertas.length && !vd_legado_(card.id)) { alvo = VDF_LISTA_CHEGAR; soFo = devAbertas.length + ' devolução(ões) aguardando NF'; }
