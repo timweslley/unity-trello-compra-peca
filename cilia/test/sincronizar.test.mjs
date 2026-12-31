@@ -114,7 +114,10 @@ test('cliente: tenta de novo em queda de rede e em 503; não insiste em 429/500/
 
 test('cliente: chamada presa é cortada pelo limite de tempo', async () => {
   const c = criarCliente('t', { pausaMs: 0, timeoutMs: 50, tentativas: 2, fetchFn: (u, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(o.signal.reason))) });
-  await assert.rejects(c.detalhe({ sinistro: '1', orcamento: 1, versao: 1 }), /tempo esgotado/);
+  // o temporizador do AbortSignal.timeout não segura o processo sozinho (numa chamada real quem segura é a conexão)
+  const vivo = setInterval(() => {}, 20);
+  try { await assert.rejects(c.detalhe({ sinistro: '1', orcamento: 1, versao: 1 }), /tempo esgotado/); }
+  finally { clearInterval(vivo); }
 });
 
 test('disparaCompra: só versão analisada; supervisão com conclusão negativa não dispara (31/12/2026)', () => {
