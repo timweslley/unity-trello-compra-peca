@@ -954,7 +954,8 @@ function vdf_compraSemNota(token, p) {
 /**
  * Indica a quais peças compradas uma nota QUE JÁ ESTÁ NO CARD se refere (sem subir o arquivo de novo).
  * p = {shortLink, idAnexo, ids:[idItemPAGAS...]} — as peças marcadas ficam ligadas à nota; as que estavam ligadas a ela e
- * saíram da lista perdem a ligação.
+ * saíram da lista perdem a ligação. vistas (opcional, 31/12/2026): peças que a tela sabia estar nesta nota; só elas podem ser soltas,
+ * para a tela desatualizada não apagar a peça que um colega acabou de ligar. Sem o campo, vale a lista completa.
  */
 function vdf_indicarNota(token, p) {
   var me = vdf_usuario_(token);
@@ -968,11 +969,11 @@ function vdf_indicarNota(token, p) {
   if (!(rc_nfDeCompra_(at) || rc_nfCandidata_(at))) return { ok: false, faltas: ['Este anexo não é nota fiscal de compra da oficina.'] };
   var pagas = vdf_itensRecebimento_(card).filter(function (i) { return /^PAGAS/.test(i.lista); });
   var ids = (p.ids || []).map(String), liga = rc_nfPecasCard_(card), nv = {}, entrou = [], saiu = [];
-  var dadosNf = rc_nfDadosNota_(at);
+  var dadosNf = rc_nfDadosNota_(at), vistas = Array.isArray(p.vistas) ? p.vistas.map(String) : null;
   pagas.forEach(function (i) {
     var sel = ids.indexOf(i.id) >= 0, ja = liga[i.id] && liga[i.id].a === at.id, nomeP = String(i.base || i.nome).split(/\s+-\s+/)[0];
     if (sel && !ja) { nv[i.id] = { a: at.id, n: dadosNf.n, q: me.username, e: dadosNf.e }; entrou.push(nomeP + (liga[i.id] && liga[i.id].s ? ' (estava autorizada sem nota)' : '')); }
-    else if (!sel && ja) { nv[i.id] = null; saiu.push(nomeP); }
+    else if (!sel && ja && (!vistas || vistas.indexOf(i.id) >= 0)) { nv[i.id] = null; saiu.push(nomeP); }
   });
   if (!entrou.length && !saiu.length) return { ok: true, nada: true, n: 0 };
   rc_nfPecasGravar_(card.id, nv);

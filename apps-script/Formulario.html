@@ -11262,6 +11262,9 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
 #v2nfp ul.sn { list-style:none; margin:6px 0 0; } #v2nfp ul.sn li { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; padding:5px 0; border-top:1px solid rgba(9,30,66,.14); }
 #v2nfp ul.sn li span { flex:1 1 200px; min-width:0; overflow-wrap:anywhere; } #v2nfp ul.sn li small { display:block; font-size:13px; color:#44546f; }
 #v2nfp ul.sn button { min-height:32px; flex:none; } html.v2toque #v2nfp ul.sn button { min-height:48px; font-size:16px; }
+#v2nfp .nota .st { display:block; font-size:13px; line-height:18px; font-weight:600; color:#44546f; } #v2nfp .nota .st:not(:empty) { margin-top:6px; }
+#v2nfp .nota .st.ok { color:#1f845a; } #v2nfp .nota .st.erro { color:#ae2e24; } #v2nfp .nota .st.pend { color:#7f5f01; }
+#v2nfp .acoes.geral { margin:0 0 8px; } #v2nfp[aria-busy="true"] .chips label { cursor:default; opacity:.65; } #v2nfp .acoes button[aria-disabled="true"] { opacity:.65; cursor:default; }
 #v2nfp .res.neutra { background:#f7f8f9; border:1px solid #c1c7d0; color:#172b4d; }
 #recGerais .item.v2nfp-falta { outline:2px solid #c9372c; background:#ffeceb; }
 #recGerais .v2nfp-msg { color:#ae2e24; font-weight:600; font-size:13px; margin-top:6px; }
@@ -11293,6 +11296,12 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
   /* 23/12/2026 (Weslley): compra sem nota — EDSON nunca dá nota (c.semNotaForn, do servidor); as outras a diretoria autoriza aqui,
    * peça por peça (vdf_compraSemNota). Botões: PU_CFG.COMPRA_SEM_NOTA 'teste' | 'todos'; quem já está autorizado aparece sempre. */
   var cfgSn = window.PU_CFG && PU_CFG.COMPRA_SEM_NOTA, SN = cfgSn === 'todos' || (cfgSn === 'teste' && ehTeste);
+  /* 31/12/2026: "NF ML + resumo - LOJA X - AMORTECEDOR - 18-12.pdf" → "LOJA X"; "NF LOJA Y - 123 - 18-12.pdf" → "LOJA Y nº 123" */
+  function rotNota(n) {
+    var p = String(n && n.nome || '').replace(/\.(pdf|xml|jpe?g|png)$/i, '').replace(/^\s*(NF|DACE)\s+ML(\s*\+\s*resumo)?\s*-\s*/i, '').replace(/^\s*(📦\s*)?NF(-?e)?\s*[-·]?\s*/i, '').split(/\s+-\s+/);
+    var num = p.slice(1).filter(function (x) { return /^\d{1,9}$/.test(x.trim()); })[0];
+    return (p[0].trim() || 'outra nota') + (num ? ' nº ' + (+num) : '');
+  }
   function resto(i) { return String(i.base || i.nome || '').split(' - ').slice(1).join(' · '); }
   function linhaSn(p, rot, extra) {
     var dir = SN && window.CARD && window.CARD.diretoria && rot;
@@ -11312,7 +11321,7 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
     var tirar = !!(c.nfPecas && c.nfPecas[p.id] && c.nfPecas[p.id].s);
     // marca feita numa nota e ainda não salva se perderia quando o card recarrega
     var solta = Array.prototype.filter.call(box.querySelectorAll('.nota .chips input'), function (x) { return x.checked !== x.defaultChecked; })[0];
-    if (solta) { var stS = solta.closest('.nota').querySelector('.st'); stS.className = 'st erro'; stS.textContent = 'Salve ou desfaça esta marcação antes.'; solta.focus({ preventScroll: true }); stS.scrollIntoView({ block: 'center' }); return; }
+    if (solta) { var stS = solta.closest('.nota').querySelector('.st'); stS.className = 'st erro'; stS.textContent = 'Salve ou desfaça as marcações das notas antes.'; solta.focus({ preventScroll: true }); stS.scrollIntoView({ block: 'center' }); return; }
     var bal = V2_BALAO.abrir('v2nfpSnBal', bt, '<p class="v2-bt">' + (tirar ? 'Voltar a exigir a nota de <b>' : 'Autorizar <b>') + e2(nomeP(p)) + '</b>' + (tirar ? '?' : ' sem nota?') + '</p>'
       + '<div class="dica">' + (resto(p) ? e2(resto(p)) + '<br>' : '') + (tirar ? (/ENTREGUES/i.test(String(c.lista || '')) ? 'O robô devolve o card para ENCERRADO em alguns minutos, até a nota ser indicada.' : 'O card só vai para ENTREGUES com a nota desta compra.') : 'O card para de pedir a nota desta compra. Seu nome e a data ficam no card.') + '</div>'
       + '<div class="bts"><button type="button" class="secundario" id="v2nfpSnNao">Cancelar</button><button type="button" class="principal" id="v2nfpSnSim">' + (tirar ? 'Voltar a exigir' : 'Autorizar sem nota') + '</button></div>', 'v2nfpSnNao');
@@ -11339,6 +11348,7 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
     window.carregarCard = function (sl) { RECARGA = MODO_COMPRAS && window.CARD && CARD.shortLink === sl ? sl : ''; return ccOrig.apply(this, arguments); };
     window.abrirFormulario = function () {
       if (!RECARGA || CARD_EDICAO || !window.CARD || CARD.shortLink !== RECARGA) return afOrig.apply(this, arguments);
+      soltar(); desenhar(true);
       CARD_EDICAO = RECARGA; guardar('vd_card_pend', RECARGA);
       var gravou = FICAR; FICAR = false; MSG = ''; mostrar('telaCarregando', false);
       setTimeout(function () {
@@ -11352,8 +11362,39 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
     };
   }
   var ULT = '', ULT_CARD = null, ULT_SL = '', MSG = '', MSG_RUIM = false, FICAR = false;
+  /* 31/12/2026 (Weslley, RZS1J24 · O.S. 3540): cada nota tinha o seu Salvar; salvar uma recarregava o card, apagava as marcas das outras
+   * e a peça recém-salva aparecia desmarcada por instantes (um clique ali retirava a nota). Agora é UM Salvar para todas: grava uma nota
+   * por vez, a tela fica travada até o card recarregar, marca não salva sobrevive a qualquer recarga e retirar nota pede confirmação. */
+  var TRAVA = null, ERRO = '', INERTES = [], LIMPA = false;
+  function marcas() { return Array.prototype.slice.call(box.querySelectorAll('.nota .chips input')); }
+  function mudou(x) { return x.checked !== x.defaultChecked; }
+  function daNota(x) { return x.closest('.nota').dataset.id; }
+  function travar(c) {
+    TRAVA = { card: c, ate: 0, fila: [] }; box.setAttribute('aria-busy', 'true');
+    marcas().forEach(function (x) { x.disabled = true; });
+    // o recebimento ao lado também espera: o que fosse preenchido agora se perderia na recarga
+    for (var n = box, fim = g('painelRec'); n && fim && n !== fim && n.parentNode; n = n.parentNode) Array.prototype.forEach.call(n.parentNode.children, function (x) { if (x !== n && !x.inert) { x.inert = true; INERTES.push(x); } });
+  }
+  function soltar() { TRAVA = null; box.removeAttribute('aria-busy'); INERTES.forEach(function (x) { x.inert = false; }); INERTES = []; marcas().forEach(function (x) { x.disabled = false; }); }
+  function pintar() {
+    var n = 0;
+    Array.prototype.forEach.call(box.querySelectorAll('.nota'), function (nt) {
+      var st = nt.querySelector('.st'), m = Array.prototype.filter.call(nt.querySelectorAll('.chips input'), mudou).length; n += m;
+      if (m) { st.className = 'st pend'; st.textContent = 'Ainda não salva'; } else if (st.className !== 'st ok') { st.className = 'st'; st.textContent = ''; }
+    });
+    return n;
+  }
+  function aviso(cls, txt) { var st = box.querySelector('.geral .stg'); if (st) { st.className = 'st stg' + (cls ? ' ' + cls : ''); st.textContent = txt; } }
   function desenhar(forcar) {
     var c = window.CARD;
+    if (TRAVA) {
+      var mesmo = c && c.shortLink === TRAVA.card.shortLink, venceu = TRAVA.ate && Date.now() > TRAVA.ate;
+      if (mesmo && !TRAVA.ate) return;   // ainda gravando: recarga que chega no meio não interrompe a fila
+      if (c === TRAVA.card && !venceu) return;
+      // recarga pedida antes da última gravação: espera a certa (no máximo 8 s), senão a peça recém-salva aparece desmarcada
+      if (mesmo && !venceu && !TRAVA.fila.every(function (f) { var l = c.nfPecas || {}; return f.ids.every(function (k) { return l[k] && l[k].a === f.id; }) && f.vistas.every(function (k) { return f.ids.indexOf(k) >= 0 || !(l[k] && l[k].a === f.id); }); })) { if (!TRAVA.viu) { TRAVA.viu = 1; TRAVA.ate = Math.min(TRAVA.ate, Date.now() + 8000); } return; }
+      soltar(); forcar = true; LIMPA = true;   // o card recarregou (ou demorou demais para voltar)
+    }
     if (!c || !c.nfPecaLigada) { if (box.innerHTML) box.innerHTML = ''; ULT = ''; return; }
     // card acabou de abrir: se ele está parado em ENCERRADO só esperando a nota, a tela já abre na aba Recebimento
     // (e volta para ela depois de salvar uma indicação, quando o card é recarregado)
@@ -11370,6 +11411,12 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
     var sig = JSON.stringify([c.shortLink, liga, notas.map(function (n) { return n.id; }), ps.map(function (p) { return p.id; })]);
     if (!forcar && sig === ULT) return; ULT = sig;
     if (!ps.length) { box.innerHTML = ''; return; }
+    var soltas = {}, foco = null, at = document.activeElement;
+    if (box.dataset.sl === c.shortLink) {
+      if (!LIMPA) marcas().forEach(function (x) { if (mudou(x)) soltas[daNota(x) + '|' + x.value] = { on: x.checked, lig: x.dataset.lig }; });
+      if (at && box.contains(at) && at.type === 'checkbox') foco = daNota(at) + '|' + at.value;
+    } else ERRO = '';
+    LIMPA = false; box.dataset.sl = c.shortLink;
     var disp = ps.filter(function (p) { return semNf(c, p); }), comNf = ps.filter(function (p) { return !semNf(c, p); });
     var sem = comNf.filter(function (p) { return !(liga[p.id] && idsNota[liga[p.id].a]); });
     var h = sem.length
@@ -11380,40 +11427,109 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
     }).join('') + '</ul></div>';
     if (MSG) h = '<div class="res ' + (MSG_RUIM ? 'falta' : 'ok') + '" id="v2nfpMsg" tabindex="-1">' + e2(MSG) + '</div>' + h;
     if (!comNf.length && !disp.some(function (p) { return liga[p.id] && liga[p.id].s; })) notas = [];   // só EDSON: não há nota para indicar
-    if (notas.length) h += '<div class="dica" style="margin-bottom:6px">' + (sem.length || !disp.length ? 'Notas que já estão no card — marque de qual peça cada uma é e clique em <b>Salvar</b>:' : 'Se a nota de uma compra chegou depois, marque a peça e clique em <b>Salvar</b>:') + '</div>';
+    if (notas.length) h += '<div class="dica" style="margin-bottom:6px">' + (sem.length || !disp.length ? 'Notas que já estão no card — marque de qual peça cada uma é e clique em <b>Salvar notas</b>, no fim da lista:' : 'Se a nota de uma compra chegou depois, marque a peça e clique em <b>Salvar notas</b>:') + '</div>';
     h += notas.map(function (n, k) {
       return '<div class="nota" data-id="' + e2(n.id) + '" role="group" aria-labelledby="v2nfpN' + k + '"><div class="n" id="v2nfpN' + k + '">📄 ' + e2(n.nome) + '</div><div class="q">É a nota de:</div><div class="chips">'
         + ps.filter(function (p) { return (c.semNotaForn || []).indexOf(p.id) < 0; }).map(function (p) {
           var l = liga[p.id], desta = !!(l && l.a === n.id), outra = l && !desta && idsNota[l.a];
-          return '<label class="' + (desta ? 'on' : '') + '"><input type="checkbox" value="' + e2(p.id) + '"' + (desta ? ' checked' : '') + '> ' + e2(nomeP(p)) + (outra ? ' <small>(já na NF ' + e2(l.n || 'outra') + ')</small>' : l && l.s ? ' <small>(autorizada sem nota)</small>' : '') + '</label>';
-        }).join('') + '</div><div class="acoes"><button type="button" class="principal v2nfp-salvar">Salvar</button><span class="st" role="status"></span></div></div>';
+          return '<label class="' + (desta ? 'on' : '') + '"><input type="checkbox" value="' + e2(p.id) + '" data-lig="' + e2(l ? l.a || 's' : '') + '"' + (desta ? ' checked' : '') + '> ' + e2(nomeP(p)) + (outra ? ' <small>(já na nota de ' + e2(rotNota(outra)) + ')</small>' : l && l.s ? ' <small>(autorizada sem nota)</small>' : '') + '</label>';
+        }).join('') + '</div><span class="st"></span></div>';
     }).join('');
+    if (notas.length) h += '<div class="acoes geral"><button type="button" class="principal v2nfp-salvar">Salvar notas</button><span class="st stg" role="status"></span></div>';
     if (!notas.length && sem.length) h += '<div class="dica" style="margin-bottom:6px">Este card ainda não tem nota anexada. Anexe a nota abaixo e marque a peça que ela baixa.</div>';
     box.innerHTML = h;
+    var outro = {};
+    marcas().forEach(function (x) {
+      var k = daNota(x) + '|' + x.value, v = soltas[k];
+      if (v && v.lig === x.dataset.lig) { x.checked = v.on; x.parentNode.classList.toggle('on', v.on); }
+      else if (v && v.on !== x.checked) outro[x.value] = 1;   // outra pessoa mudou a nota desta peça: vale a dela
+      if (k === foco) x.focus({ preventScroll: true });
+    });
+    var mud = ps.filter(function (p) { return outro[p.id]; }).map(nomeP);
+    if (mud.length && !ERRO) ERRO = 'A nota de ' + mud.join(', ') + ' foi mudada por outra pessoa. Sua marcação dessa peça foi desfeita: confira.';
+    pintar(); if (ERRO) aviso('erro', ERRO);
   }
-  box.addEventListener('change', function (e) { var cb = e.target; if (cb && cb.type === 'checkbox') { cb.parentNode.classList.toggle('on', cb.checked); var stC = cb.closest('.nota') && cb.closest('.nota').querySelector('.st'); if (stC) { stC.className = 'st'; stC.textContent = ''; } } });
-  box.addEventListener('click', function (e) {
-    var sn = e.target && e.target.closest && e.target.closest('.v2nfp-sn'); if (sn) return balaoSn(sn);
-    var bt = e.target && e.target.closest && e.target.closest('.v2nfp-salvar'); if (!bt || bt.disabled) return;
-    var nt = bt.closest('.nota'), st = nt.querySelector('.st'), c = window.CARD; if (!c) return;
-    var ids = Array.prototype.slice.call(nt.querySelectorAll('.chips input')).filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
-    if (recAberto()) { st.className = 'st erro'; st.textContent = REC_AVISO; return; }
-    bt.disabled = true; st.className = 'st'; st.textContent = 'Salvando…';
-    window.chamar('vdf_indicarNota', TOKEN, { shortLink: c.shortLink, idAnexo: nt.dataset.id, ids: ids }).then(function (r) {
-      bt.disabled = false;
-      if (!r || r.ok === false) { st.className = 'st erro'; st.textContent = ((r && r.faltas) || ['Não deu para salvar. Tente de novo.']).join(' '); return; }
-      // a tela passa a mostrar o que ficou gravado
-      c.nfPecas = c.nfPecas || {};
-      Object.keys(c.nfPecas).forEach(function (k) { if (c.nfPecas[k] && c.nfPecas[k].a === nt.dataset.id && ids.indexOf(k) < 0) delete c.nfPecas[k]; });
-      var num = (String((nt.querySelector('.n') || {}).textContent || '').match(/\s-\s0*(\d{1,9})\s-\s\d{2}-\d{2}/) || [])[1] || '';
-      ids.forEach(function (k) { c.nfPecas[k] = { a: nt.dataset.id, n: num }; });
-      var msg = r.nada ? 'Nada mudou.' : 'Salvo ✓' + (r.movido ? ' — o card foi para ' + r.movido : '');
-      desenhar(true);
-      var novo = box.querySelector('.nota[data-id="' + nt.dataset.id + '"] .st'); if (novo) { novo.className = 'st ok'; novo.textContent = msg; }
-      // gravou: recarrega o card (coluna do cabeçalho, estado "salvo") e continua na aba Recebimento, com o aviso no alto do quadro
-      if (!r.nada && typeof window.carregarCard === 'function') { MSG_RUIM = false; MSG = r.movido ? 'Nota indicada ✓ — o card foi para ' + r.movido + '.' : (ids.length ? 'Nota indicada ✓' : 'Indicação retirada.'); FICAR = true; try { window.carregarCard(c.shortLink); } catch (x) { FICAR = false; } }
-    }).catch(function (x) { bt.disabled = false; st.className = 'st erro'; st.textContent = 'Não deu para salvar: ' + (x && x.message || x); });
+  box.addEventListener('change', function (e) {
+    var cb = e.target; if (!cb || cb.type !== 'checkbox' || !cb.closest('.nota')) return;
+    // cada peça tem uma nota só: marcar aqui tira da outra; desmarcar logo depois devolve
+    var outras = marcas().filter(function (x) { return x !== cb && x.value === cb.value; });
+    if (cb.checked) outras.forEach(function (x) { x.checked = false; });
+    else if (!cb.defaultChecked) outras.forEach(function (x) { if (x.defaultChecked) x.checked = true; });
+    marcas().forEach(function (x) { x.parentNode.classList.toggle('on', x.checked); });
+    ERRO = ''; var n = pintar(); aviso('', n ? 'Há marcações por salvar.' : '');
   });
+  box.addEventListener('click', function (e) {
+    var sn = e.target && e.target.closest && e.target.closest('.v2nfp-sn'); if (sn) { if (!TRAVA) balaoSn(sn); return; }
+    var bt = e.target && e.target.closest && e.target.closest('.v2nfp-salvar'); if (!bt || TRAVA || !window.CARD) return;
+    if (!marcas().some(mudou)) return aviso('', 'Nenhuma marcação nova para salvar.');
+    conferirESalvar(bt);
+  });
+  /* depois = o que fazer com as notas gravadas (Registrar recebimento com marcação pendente) */
+  function conferirESalvar(bt, depois) {
+    var ms = marcas();
+    var ficou = {}; ms.forEach(function (x) { if (x.checked) ficou[x.value] = 1; });
+    var tira = ms.filter(function (x) { return x.defaultChecked && !ficou[x.value]; }).map(function (x) { return x.value; });
+    if (!tira.length || !window.V2_BALAO) return salvarNotas(bt, depois);
+    var nomes = pagas().filter(function (p) { return tira.indexOf(p.id) >= 0; }).map(nomeP);
+    var bal = V2_BALAO.abrir('v2nfpTirBal', bt, '<p class="v2-bt">Deixar sem nota: <b>' + e2(nomes.join(', ')) + '</b>?</p><div class="dica">' + (nomes.length === 1 ? 'Esta compra volta' : 'Estas compras voltam') + ' a pedir a nota, e o card não vai para ENTREGUES até indicar outra.</div>'
+      + '<div class="bts"><button type="button" class="secundario" id="v2nfpTirNao">Cancelar</button><button type="button" class="principal" id="v2nfpTirSim">Salvar assim</button></div>', 'v2nfpTirNao');
+    g('v2nfpTirNao').onclick = function () { V2_BALAO.fechar(bal, true); };
+    g('v2nfpTirSim').onclick = function () { V2_BALAO.fechar(bal, true); if (!TRAVA) salvarNotas(box.querySelector('.v2nfp-salvar'), depois); };
+  }
+  function salvarNotas(bt, depois) {
+    var c = window.CARD, ms = marcas(), ficou = {}, fila = [], feitas = 0, mexeu = false, movido = '', soTirou = true, semRecarga = !!depois || !!recAberto(); if (!c || !bt) return;
+    ms.forEach(function (x) { if (x.checked) ficou[x.value] = daNota(x); });
+    Array.prototype.forEach.call(box.querySelectorAll('.nota'), function (nt) {
+      var cs = ms.filter(function (x) { return daNota(x) === nt.dataset.id; }), muda = cs.filter(mudou); if (!muda.length) return;
+      var entra = muda.some(function (x) { return x.checked; });
+      if (entra) soTirou = false;
+      else if (muda.every(function (x) { return ficou[x.value]; })) return;   // só perdeu peça que passou para outra nota: gravar a outra já resolve
+      var ids = cs.filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+      // peça ligada a esta nota que não aparece para marcar (fornecedor que dispensa nota) continua ligada
+      Object.keys(c.nfPecas || {}).forEach(function (k) { if (c.nfPecas[k] && c.nfPecas[k].a === nt.dataset.id && !cs.some(function (x) { return x.value === k; })) ids.push(k); });
+      // vistas: o que esta tela sabia estar nesta nota; peça que um colega ligou depois não é solta pelo servidor
+      var vistas = Object.keys(c.nfPecas || {}).filter(function (k) { return c.nfPecas[k] && c.nfPecas[k].a === nt.dataset.id; });
+      fila.push({ id: nt.dataset.id, ids: ids, entra: entra, vistas: vistas });
+    });
+    fila.sort(function (x, y) { return y.entra - x.entra; });
+    ERRO = ''; travar(c); TRAVA.fila = fila; bt.setAttribute('aria-disabled', 'true');
+    function aqui() { return !!window.CARD && CARD.shortLink === c.shortLink; }
+    function parou(motivo) {
+      ERRO = motivo + (feitas ? ' ' + (feitas === 1 ? '1 nota já foi salva' : feitas + ' notas já foram salvas') + '; as marcações que faltam continuam aqui.' : ' Suas marcações continuam aqui.');
+      soltar(); if (!aqui()) return; desenhar(true);
+      var b2 = box.querySelector('.v2nfp-salvar'); if (b2) b2.focus({ preventScroll: true });
+    }
+    function proxima() {
+      if (!TRAVA) { travar(c); TRAVA.fila = fila; }   // uma recarga que falhou no meio soltou a tela: a fila continua travada
+      var f = fila[feitas];
+      if (!f) {
+        if (!mexeu || semRecarga) {
+          soltar(); LIMPA = true; desenhar(true);
+          aviso('ok', !mexeu ? 'Nada mudou.' : 'Salvo ✓' + (movido ? ' — o card foi para ' + movido + '.' : '') + (depois ? '' : ' Falta registrar o recebimento.'));
+          var b3 = box.querySelector('.v2nfp-salvar'); if (b3 && !depois) b3.focus({ preventScroll: true });
+          if (depois) depois(); return;
+        }
+        MSG_RUIM = false; FICAR = true; TRAVA.card = window.CARD;
+        MSG = (soTirou ? 'Indicação retirada ✓' : feitas === 1 ? 'Nota indicada ✓' : feitas + ' notas salvas ✓') + (movido ? ' — o card foi para ' + movido + '.' : '');
+        aviso('', 'Salvo ✓ Atualizando o card…'); TRAVA.ate = Date.now() + 45000;
+        try { window.carregarCard(c.shortLink); } catch (x) { FICAR = false; soltar(); desenhar(true); aviso('ok', MSG); }
+        return;
+      }
+      aviso('', fila.length > 1 ? 'Salvando nota ' + (feitas + 1) + ' de ' + fila.length + '…' : 'Salvando…');
+      // peça que vai para outra nota ainda não gravada continua nesta até lá: se a próxima falhar, ela não fica sem nota
+      var envia = f.ids.concat(Object.keys(c.nfPecas || {}).filter(function (k) { return c.nfPecas[k] && c.nfPecas[k].a === f.id && ficou[k] && ficou[k] !== f.id && f.ids.indexOf(k) < 0; }));
+      window.chamar('vdf_indicarNota', TOKEN, { shortLink: c.shortLink, idAnexo: f.id, ids: envia, vistas: f.vistas }).then(function (r) {
+        if (!r || r.ok === false) return parou(((r && r.faltas) || ['Não deu para salvar. Tente de novo.']).join(' '));
+        if (!aqui()) return soltar();
+        c = window.CARD; c.nfPecas = c.nfPecas || {};
+        f.vistas.forEach(function (k) { if (c.nfPecas[k] && c.nfPecas[k].a === f.id && envia.indexOf(k) < 0) delete c.nfPecas[k]; });
+        envia.forEach(function (k) { if (!(c.nfPecas[k] && c.nfPecas[k].a === f.id)) c.nfPecas[k] = { a: f.id }; });
+        feitas++; if (!r.nada) mexeu = true; if (r.movido) movido = r.movido;
+        proxima();
+      }).catch(function (x) { parou('Não deu para salvar: ' + (x && x.message || x) + '.'); });
+    }
+    proxima();
+  }
   setInterval(function () { desenhar(false); }, 500);
 
   /* nota nova (PDF/XML) sem peça marcada: não envia */
@@ -11432,7 +11548,15 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
   window.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('#btnRec'); if (!b) return;
     if (!(window.CARD && window.CARD.nfPecaLigada)) return;
-    var ruins = semPeca(); if (!ruins.length) return;
+    if (TRAVA) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    var ruins = semPeca();
+    if (!ruins.length) {
+      if (b.disabled || !marcas().some(mudou)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      box.querySelector('.geral').scrollIntoView({ block: 'center' });
+      conferirESalvar(box.querySelector('.v2nfp-salvar'), function () { var b2 = g('btnRec'); if (b2) b2.click(); });
+      return;
+    }
     e.preventDefault(); e.stopImmediatePropagation();
     try { ruins[0].scrollIntoView({ block: 'center' }); var cb = ruins[0].querySelector('input[type=checkbox]'); if (cb) cb.focus({ preventScroll: true }); } catch (x) {}
   }, true);
