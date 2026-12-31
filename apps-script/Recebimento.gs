@@ -1491,9 +1491,15 @@ function vdf_salvarDevolucao(token, p) {
   // liberou? tudo recebido, sem devolução pendente e nota da compra da oficina no card -> ENTREGUES (06/11/2026: retirada não segura mais)
   var movido = '', segura = '';
   try {
+    // 31/12/2026 (revisão, ZZT9B21): a NF de devolução era a última pendência e o card ficava em FALTA CHEGAR até a varredura de
+    // 10 min — só olhava ENCERRADO. Agora reavalia a coluna na hora, como cancelar e dispensar a devolução já fazem.
+    try { movido = rc_reavaliarColuna_(card.id, token, me.username, { reavaliar: true }) || ''; } catch (e) { console.log('devolução/reavaliar: ' + e); }
     var c2 = vd_api_('/cards/' + card.id, { query: { fields: 'name,idList,shortLink,shortUrl,labels', checklists: 'all', checkItem_fields: 'name,state,due', attachments: 'true', attachment_fields: 'name,isUpload,fileName,url,mimeType,bytes,date' } });
-    var lib = rc_liberarEncerrado_(c2, ctx, token, me.username);
-    movido = lib.movido; if (!movido && vdf_nomeLista_(ctx, c2.idList) === RC.LISTA_FIM) segura = rc_textoSegura_(lib);
+    if (vdf_nomeLista_(ctx, c2.idList) === RC.LISTA_FIM) {
+      var lib = rc_liberarEncerrado_(c2, ctx, token, me.username);
+      if (lib.movido) movido = lib.movido; else segura = rc_textoSegura_(lib);
+    }
+    card.idList = c2.idList;
   } catch (e) { console.log('devolução/coluna: ' + e); }
   try {
     vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '↩️ **NF DE DEVOLUÇÃO** — ' + me.fullName + (movido ? ' → **' + movido + '**' : '') + '\n' + linhas.join('\n') + (nAnexos ? '\n📎 ' + nAnexos + ' anexo(s)' : '') + rc_txtFalhaAnexo_(falhasAnexo) + rc_txtNaoGravou_(naoGravou) + (segura ? '\n⏳ O card fica em **' + RC.LISTA_FIM + '**: ' + segura : '') } }, token);
@@ -1509,6 +1515,40 @@ function vdf_salvarDevolucao(token, p) {
  *  o item do checklist DEVOLUÇÕES fica (registro) com "· devolução cancelada dd/MM (motivo)" e ✔, a marca "↩️ A DEVOLVER" sai
  *  da compra (PAGAS*), fica o comentário de registro e o evento, e a coluna é reavaliada.
  *  p = {shortLink, id (item do checklist DEVOLUÇÕES), motivo}. */
+/** 31/12/2026 (revisão, ZZT9B21): a devolução marcada por engano foi cancelada, mas a peça continuava com a observação
+ *  "OBS <peça>: (devolvida dd/MM · FORN) motivo" (rc_aposCancelar_) — o comprador lia que a peça tinha sido devolvida. Tira a
+ *  última linha dessas da peça (devolução anterior, com NF, fica). Sem a descrição completa não regrava nada. */
+function rc_tirarObsDevolvida_(card, peca, token, dev, outrasAbertas) {
+  var c = vdf_comCompleta_({ id: card.id, name: card.name, desc: card.desc });
+  try { var cmp = vd_completa_(card.id); if (cmp) c.desc = cmp; } catch (e) {}
+  if (!c.desc || vd_ehVitrineSemCompleta_(c.desc)) return false;
+  var div = vd_dividir_(c.desc);
+  if (!div.temMarcador) return false;
+  var nz = function (t) { return vd_semAcento_(vd_limpar_(String(t || ''))).replace(/\s+/g, ' ').trim(); };
+  // 31/12/2026 (3ª rodada): a observação do pneu é "OBS PNEU <medida>:" e o item da devolução traz "PNEU <medida> <marca>" — o
+  // pneu casa pela medida. Com outra devolução ABERTA da mesma peça, só sai a observação desta (mesma data e motivo); sem
+  // conseguir dizer qual é, não tira nenhuma.
+  var pneu = /^PNEUS?(\s|$)/.test(nz(peca)), medida = pneu ? vd_medidaNorm_(peca) : '';
+  var ini = nz('OBS ' + String(peca || '') + ': (devolvida ');
+  var ls = String(div.resto).split('\n'), cand = [];
+  ls.forEach(function (l, i) {
+    var n = nz(l), k = n.indexOf(': (DEVOLVIDA ');
+    if (n.indexOf('OBS ') !== 0 || k < 0) return;
+    if (pneu ? (medida && /^OBS PNEUS? /.test(n) && vd_medidaNorm_(n.slice(0, k)) === medida) : n.indexOf(ini) === 0) cand.push(i);
+  });
+  if (!cand.length) return false;
+  var mD = String((dev && dev.nome) || '').match(/·\s*devolvida\s+(\d{1,2}\/\d{1,2})(?:\s*\(([^)]*)\))?/i);
+  var exatas = mD ? cand.filter(function (i) { var n = nz(ls[i]); return n.indexOf('(DEVOLVIDA ' + mD[1] + ' ') >= 0 || n.indexOf('(DEVOLVIDA ' + mD[1] + ')') >= 0; }) : [];
+  if (mD && mD[2] && exatas.length > 1) { var comMot = exatas.filter(function (i) { return nz(ls[i]).indexOf(nz(mD[2])) >= 0; }); if (comMot.length) exatas = comMot; }
+  var alvo = exatas.length ? exatas[exatas.length - 1] : (outrasAbertas ? -1 : cand[cand.length - 1]);
+  if (alvo < 0) return false;
+  ls.splice(alvo, 1);
+  var nova = div.bloco.replace(/\s+$/, '') + '\n\n' + ls.join('\n').replace(/\s+$/, '');
+  vd_gravarDesc_(card.id, nova, token);
+  card.desc = nova;
+  return true;
+}
+
 function vdf_cancelarDevolucao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -1539,6 +1579,7 @@ function vdf_cancelarDevolucao(token, p) {
   if (compra && /DEVOLVER/i.test(compra.marcas.devolvida || '')) { try { rc_gravarMarcas_(card.id, compra, { devolvida: '' }, token); } catch (e) { console.log('cancelar devolução/marca: ' + e); } }
   var forn = String(d.nome).replace(/^↩️\s*/, '').split(/\s+-\s+/)[1] || '';
   forn = forn.split(/\s*·\s*/)[0];
+  try { rc_tirarObsDevolvida_(card, d.peca, token, d, rc_devolucoes_(card).filter(function (x) { return x.id !== d.id && !x.ok && x.peca === d.peca; }).length); } catch (e) { console.log('cancelar devolução/obs: ' + e); }
   try { ev_registrar_('DEVOLUÇÃO', card, me.username, [{ peca: d.peca, fornecedor: forn, detalhe: 'devolução CANCELADA · ' + motivo.slice(0, 120) }], { detalhe: 'devolução cancelada' }); } catch (e) {}
   var movido = '', segura = '';
   try {

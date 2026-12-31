@@ -433,16 +433,57 @@ function vd_pneuDoOrc_(p) {
   var m = p && p.pneu && !p.marca ? String(p.obs || '').match(/^OR[ÇC]AMENTO:\s*([^·]+)/i) : null;
   return m ? m[1].trim() : '';
 }
-/** Devolve o teste "este pneu já foi comprado?" (linha COMPRADO: … PNEU <medida> … na descrição). Pneu comprado fica como está. */
-function vd_pneuCompradoFn_(desc) {
+/** Devolve o teste "este pneu já foi comprado?" (linha COMPRADO: … PNEU <medida> … na descrição). Pneu comprado fica como está.
+ *  31/12/2026 (revisão, ZZT9A16): a compra pela aba Compra não escreve mais "COMPRADO:" na descrição — vira item do checklist
+ *  PAGAS. Sem olhar o PAGAS, o pneu comprado pelo formulário era tratado como não comprado (a varredura devolvia o card a
+ *  FALTA DADOS e o pedido recusava qualquer edição). pagas = nomes dos itens dos checklists PAGAS* do card (vdf_itensPagas_);
+ *  item "↩" (compra em devolução) não conta. */
+function vd_pneuCompradoFn_(desc, pagas) {
   var nz = function (x) { return vd_semAcento_(String(x || '')).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
   var compradas = null;
+  // 31/12/2026 (3ª rodada): o item pode estar no formato antigo do quadro ("FORN - [CÓD] PNEU … - R$", "2 PNEU …") e a medida
+  // escrita de outro jeito ("185/65/15", "185/65 R15"): vale o item que fala de PNEU e traz a mesma medida (vd_medidaNorm_)
+  var noPagas = (pagas || []).filter(function (n) { return !/↩/.test(String(n || '')); }).map(function (n) { return vd_semAcento_(String(n || '')); }).filter(function (n) { return /(^|[^A-Z])PNEUS?([^A-Z]|$)/.test(n); });
   return function (p) {
     if (!p || !p.pneu) return false;
-    if (compradas === null) { try { compradas = vd_comprasDaDescricao_(desc).map(function (c) { return nz((c.codigo || '') + (c.descricao || '')); }); } catch (e) { compradas = []; } }
-    var k = 'PNEU' + nz(p.medida);
-    return compradas.some(function (c) { return c.indexOf(k) >= 0; });
+    if (compradas === null) { try { compradas = vd_comprasDaDescricao_(desc).map(function (c) { return [nz(c.descricao || ''), nz((c.codigo || '') + (c.descricao || ''))]; }); } catch (e) { compradas = []; } }
+    var k = 'PNEU' + nz(p.medida), m = vd_medidaNorm_(p.medida);
+    if (k === 'PNEU') return false;
+    // a palavra PNEU e a medida têm de estar no mesmo trecho do item ("CALOTA 185/65R15 - PNEUS ZETA" não é pneu)
+    // 4ª rodada: o trecho da peça tem de COMEÇAR por PNEU (antes dele só quantidade e código) — "VALVULA DE PNEU 185/65R15" e
+    // "CAMARA DE AR PNEU 185/65 15" são acessórios, não o pneu
+    var comeca = /^\s*(?:\d+\s*X?\s+)?(?:\[[^\]]*\]\s*|[A-Z0-9.\/-]*\d[A-Z0-9.\/-]*\s+)?PNEUS?([^A-Z]|$)/;
+    return compradas.some(function (c) { return c[0].indexOf(k) === 0 || c[1].indexOf(k) === 0; }) || (!!m && noPagas.some(function (n) { return n.split(/\s+-\s+/).some(function (t) { return comeca.test(t) && vd_medidasDoTexto_(t).indexOf(m) >= 0; }); }));
   };
+}
+/** 31/12/2026 (3ª rodada): coluna do card que sai de FALTA DADOS só porque o pneu sem marca já estava comprado. '' = regra de
+ *  sempre (EM COTAÇÃO: ainda há peça por cotar). Peça cotada sem autorização → PENDENTE AUTORIZAR; tudo autorizado ou comprado →
+ *  AUTORIZADO COMPRA (de lá a reavaliação normal leva adiante se tudo já foi comprado). */
+function vd_destinoPneuPago_(card, an, pagas, ctx) {
+  var noPagas = function (x) { var k = vd_chavePeca_(x); return !!k && (pagas || []).some(function (n) { return vd_casaPaga_(n, k); }); };
+  var abertas = (an.pecas || []).filter(function (x) { return !x.naoComprar && !noPagas(x); });
+  var semCot = vd_pecasSemCotacao_(card);
+  if (abertas.some(function (x) { return semCot.indexOf(vd_nomePeca_(x)) >= 0; })) return '';
+  var auts = vd_autorizacoesDaDescricao_(card.desc, an.pecas);
+  var dest = abertas.some(function (x) { return !auts.some(function (a) { return a.chave === vd_chavePeca_(x); }); }) ? VDF_LISTA_PENDENTE : VDF_LISTA_AUTORIZADO;
+  return ctx.listas[dest] ? dest : '';
+}
+/** Medida do pneu num formato só: "185/65R15", "185/65 R15", "185/65/15", "185 65 15", "185/65ZR15" → "185/65/15" ('' = não é medida). */
+function vd_medidaNorm_(t) { return vd_medidasDoTexto_(t)[0] || ''; }
+/** Todas as medidas de pneu escritas num texto, já normalizadas. */
+function vd_medidasDoTexto_(t) {
+  // 4ª rodada: aceita "185/65-15"; só vale número com cara de pneu (largura 125–355 terminada em 5, perfil 25–95 de 5 em 5, aro
+  // 10–24) — código de peça como "8K0 941 03 04" não é medida
+  var out = [], re = /(^|[^0-9.,])(\d{3})\s*[\/ ]\s*(\d{2})\s*(?:\/\s*Z?R?|-\s*Z?R?|Z?R|\s)\s*(\d{2})(?![0-9,.])/g, m, s = vd_semAcento_(String(t || '')).toUpperCase();
+  while ((m = re.exec(s))) { var w = +m[2], pf = +m[3], ar = +m[4]; if (w >= 125 && w <= 355 && w % 10 === 5 && pf >= 25 && pf <= 95 && pf % 5 === 0 && ar >= 10 && ar <= 24) out.push(m[2] + '/' + m[3] + '/' + m[4]); }
+  return out;
+}
+/** Assinatura do pneu sem a categoria/marca (3º campo): "PNEU|185/65R15|IMPORTADO|QTD 2" → "PNEU|185/65R15|QTD 2". '' = não é pneu. */
+function vd_sigPneuSemMarca_(sig) {
+  var t = String(sig || '').split('|');
+  if (!/^PNEUS?$/.test(t[0] || '')) return '';
+  if (t.length > 2 && !/^(QTD|COMPLEMENTO|COMPL|PARTICULAR|NAO COMPRAR)\b/.test(t[2])) t.splice(2, 1);
+  return t.join('|').replace(/\s+/g, '');
 }
 /** Põe a falta da marca na peça (no lugar da "falta categoria … ou marca"). n = número do item; rotulo troca "item n". */
 function vd_aplicarMarcaPneu_(p, semSeg, n, rotulo) {
@@ -456,12 +497,24 @@ function vd_aplicarMarcaPneu_(p, semSeg, n, rotulo) {
 function vd_pneusSemMarca_(card) {
   if (!vd_pneuMarcaLigada_() || !/PNEU/i.test(card.desc || '')) return [];
   try { if (vd_ehVitrineSemCompleta_(card.desc)) return []; } catch (e) {}
-  var an = vd_analisar_(card.desc, card.name);
+  var an = vd_analisar_(card.desc, card.name, card.checklists ? { pagas: vdf_itensPagas_(card) } : null);
   var semSeg = vd_semSeguradora_(an.dados.tipo);
   try { semSeg = semSeg || vdf_ehParticular_(card, an); } catch (e) {}
   if (semSeg) return [];
   // vd_analisar_ já deixa de fora o pneu comprado: sobra na peça só a falta de quem ainda não foi comprado
   return an.pecas.filter(function (p) { return (p.faltas || []).some(function (f) { return /falta a marca do pneu/.test(f); }); });
+}
+/** 31/12/2026 (ZZT9A16): o mesmo, para quem vai AGIR no card (varredura do ciclo, trava da autorização/compra). A compra pelo
+ *  formulário fica no checklist PAGAS e o card do ciclo vem sem checklists: só quando sobrou pneu sem marca é que lê os checklists
+ *  (uma chamada, só nos cards candidatos). Falha de leitura sobe: quem chama não mexe no card. */
+function vd_pneusSemMarcaCard_(card) {
+  var sem = vd_pneusSemMarca_(card);
+  if (sem.length && !card.checklists) {
+    var ck = vd_api_('/cards/' + card.id + '/checklists', { query: { checkItem_fields: 'name,state' } }) || [];
+    var comprado = vd_pneuCompradoFn_('', vdf_itensPagas_({ checklists: ck }));
+    sem = sem.filter(function (p) { return !comprado(p); });
+  }
+  return sem;
 }
 /** Ciclo do robô: card em PENDENTE AUTORIZAR / COTAÇÃO FINALIZADA / AUTORIZADO COMPRA com pneu de seguradora sem marca volta
  *  para FALTA DADOS; o aviso ⚠️ sai pela conferência normal da coluna (no ciclo seguinte), com o link do formulário. */
@@ -473,7 +526,7 @@ function vd_pneuSemMarcaVarrer_(cards, ctx, out) {
   (cards || []).forEach(function (c) {
     if (Date.now() > ctx.prazo || !c || alvo.indexOf(c.idList) < 0 || vd_legado_(c.id)) return;
     if (/^\s*AVISO\b/i.test(c.name || '') || /NOVO PEDIDO DE PE[ÇC]A/i.test(c.name || '')) return;
-    var sem = []; try { sem = vd_pneusSemMarca_(c); } catch (e) { console.log('pneu sem marca: ' + e); return; }
+    var sem = []; try { sem = vd_pneusSemMarcaCard_(c); } catch (e) { console.log('pneu sem marca: ' + e); return; }   // 31/12/2026: olha o PAGAS
     if (!sem.length) return;
     var nomeL = ''; Object.keys(ctx.listas).forEach(function (k) { if (ctx.listas[k] === c.idList) nomeL = k; });
     try {
@@ -633,7 +686,10 @@ function vd_analisar_(desc, nomeCard, opts) {
   var semComp = function (s) { return String(s || '').replace(/\|COMPLEMENTO(?: \d{1,2}\/\d{1,2})?(?=\||$)/g, ''); };
   var baseSem = base.map(semComp);
   var pecas = [], novas = [], naoComprar = [];
-  var pneuComprado = vd_pneuCompradoFn_(desc);
+  // 31/12/2026: opts.pagas = itens do checklist PAGAS do card (compra pelo formulário); opts.descCompras = descrição completa
+  // do card quando "desc" é só o bloco do pedido (vdf_salvar) — para achar a linha COMPRADO: do fluxo antigo
+  var pneuComprado = vd_pneuCompradoFn_(opts.descCompras || desc, opts.pagas);
+  var basePneu = modoNova ? baseSem.map(vd_sigPneuSemMarca_).filter(String) : [];
   lp.linhas.forEach(function (l) {
     var p = vd_analisarPeca_(l, pecas.length + 1, { codigoOpcional: semSeg });
     if (particular) p.particular = true;
@@ -642,7 +698,12 @@ function vd_analisar_(desc, nomeCard, opts) {
     // "NÃO COMPRAR": fica só de registro — fora de cotação, autorização, compra, totais e coluna (como se não existisse)
     if (p.naoComprar) { naoComprar.push(p); return; }
     pecas.push(p);
-    if (baseSem.indexOf(semComp(p.sig)) < 0) novas.push(p);
+    if (baseSem.indexOf(semComp(p.sig)) < 0) {
+      // 31/12/2026 (ZZT9A16): escrever/trocar a marca de um pneu JÁ COMPRADO (mesma medida e quantidade) não é peça nova — o card
+      // não volta para cotação (a compra está feita; a marca só completa o registro)
+      if (p.pneu && modoNova && pneuComprado(p) && basePneu.indexOf(vd_sigPneuSemMarca_(semComp(p.sig))) >= 0) return;
+      novas.push(p);
+    }
   });
   if (!modoNova && !pecas.length && !naoComprar.length && !lp.semOficina) {
     faltas.push('lista de peças no padrão (use o formulário ou escreva "PEÇAS:" e uma peça por linha: CÓDIGO | DESCRIÇÃO | TIPO)');
@@ -2078,6 +2139,17 @@ function vd_conferirCard_(card, ctx) {
   // mantém a "foto" das linhas do consultor atualizada enquanto o card está em EM COTAÇÃO / FALTA DADOS
   vd_pkSet_(card.id, vd_linhasConsultor_(an.div.bloco).map(vd_sigItem_));
 
+  /* 31/12/2026 (3ª rodada, ZZT9A21): card parado em FALTA DADOS só porque o pneu de seguradora está sem marca — e o pneu JÁ foi
+   * comprado pelo formulário (item no PAGAS). Esta conferência não olhava o PAGAS e o card não saía mais sozinho. Só quando a
+   * falta da marca aparece é que lê os checklists deste card (uma chamada) e analisa de novo com os itens do PAGAS. */
+  var pneuPago = false, pagasCard = [];   // a falta da marca saiu porque o pneu já está comprado: o card já andou, não volta para cotação à toa
+  if ((an.faltas || []).some(function (f) { return /falta a marca do pneu/.test(f); })) {
+    try {
+      var pagasPn = vdf_itensPagas_(card.checklists ? card : { checklists: vd_api_('/cards/' + card.id + '/checklists', { query: { checkItem_fields: 'name,state' } }) || [] });
+      pagasCard = pagasPn;
+      if (pagasPn.length) { an = vd_analisar_(card.desc, nome, { base: base, tipo: tipoEtiq, pagas: pagasPn }); pneuPago = !(an.faltas || []).some(function (f) { return /falta a marca do pneu/.test(f); }); }
+    } catch (ePn) { console.log('falta dados/pneu comprado: ' + ePn); }
+  }
   var faltas = vd_agruparTipo_(an.faltas).concat(faltasExtra);
   // pedido de seguradora: o orçamento autorizado tem de estar no card (o robô importa as peças dele)
   var temOrc = an.doOrcamento || (lido && lido.orcamento);
@@ -2139,7 +2211,13 @@ function vd_conferirCard_(card, ctx) {
     if (ctx.modoAtivo) {
       // 13/10/2026: antes de mandar para EM COTAÇÃO (ou já nela — AUX4331: peça marcada 🚫 pela edição), vê se ainda há o que cotar (tudo já comprado / 🚫 não comprar -> coluna certa)
       var mvJ = ''; if (card.idList === idFalta || card.idList === idCot) { try { mvJ = rc_reavaliarColuna_(card.id, null, 'robô'); } catch (e) { console.log('falta/coluna: ' + e); } }
+      // 31/12/2026 (3ª rodada): saiu de FALTA DADOS porque o pneu sem marca já estava comprado — o card volta para onde estava no fluxo
+      var destPn = ''; if (!mvJ && pneuPago && card.idList === idFalta) { try { destPn = vd_destinoPneuPago_(card, an, pagasCard, ctx); } catch (e) { console.log('pneu comprado/coluna: ' + e); destPn = ''; } }
       if (mvJ) { res.acao = '→ ' + mvJ; }
+      else if (destPn) {
+        vd_mover_(card, ctx.listas[destPn], 'top'); res.acao = '→ ' + destPn;
+        if (destPn === VDF_LISTA_AUTORIZADO) { try { var mvPn = rc_reavaliarColuna_(card.id, null, 'robô'); if (mvPn) res.acao = '→ ' + mvPn; } catch (e) { console.log('pneu comprado/coluna 2: ' + e); } }
+      }
       else if (card.idList === idFalta) {
         vd_mover_(card, idCot, 'bottom');
         // 21/10/2026 (Weslley: "calar os avisos de dados — quando está ok o pedido já anda, basta"): sem "DADOS COMPLETOS";

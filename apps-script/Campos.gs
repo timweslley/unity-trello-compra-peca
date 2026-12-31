@@ -75,7 +75,7 @@ function cf_opcao_(defs, campo, texto) {
 
 /**
  * Totais do card por grupo (seg = seguradora, part = particular, tot = seg+part):
- *   cot = soma da menor cotação de cada peça · aut = soma autorizada · comp = soma comprada (PAGAS*)
+ *   cot = soma da menor cotação de cada peça (kit só inteiro: vd_menorCotacaoPorPeca_) · aut = soma autorizada · comp = soma comprada (PAGAS*)
  *   valor = por peça, o comprado quando já comprada, senão o autorizado.
  * c = card com desc completa, name, labels e checklists.
  */
@@ -84,6 +84,62 @@ function cf_opcao_(defs, campo, texto) {
  *  principal só com VD_TOTAIS_QTD=SIM (OK do Weslley depois do teste). */
 function vd_totaisPorQtd_() { try { return vd_board_() === 'ZX4gRmnX' || vd_prop_('VD_TOTAIS_QTD', 'SIM') === 'SIM'; } catch (e) { return false; } }   // principal: LIGADO com o OK do Weslley (15/10 17h57: "unidade"); VD_TOTAIS_QTD=NAO desliga
 function vd_qtdNum_(q) { var n = parseFloat(String(q == null ? '' : q).replace(',', '.')); return n > 0 ? n : 1; }
+
+/**
+ * Menor cotação de cada peça, respeitando o kit (31/12/2026): o kit só se compra com todas as peças juntas, então o total não
+ * pode somar a parte rateada do kit de uma peça com a cotação avulsa de outra. Para cada conjunto de peças ligadas por kit, vale
+ * o caminho mais barato entre "kit inteiro" e "melhor avulsa de cada peça"; caminho que deixa peça sem preço perde para o que
+ * dá preço a todas (kit sem avulsa de uma das peças = vale o kit, como no quadro "Kit ou avulsas?" da tela).
+ * Kit "órfão" não conta: se alguma peça do kit saiu das cotações (ficou indisponível) ou não está mais no pedido, as linhas que
+ * sobraram dele são ignoradas (o kit declara quantas peças tem em kit.n) — senão a parte do kit de uma peça voltava a somar sozinha.
+ * pecas = [{chave, q}] · cots = cotações lidas ({chave, valor, kit:{id, n}}). Devolve {chave: valor da unidade} (sem cotação = fora).
+ * kitDe (opcional) = objeto que recebe {chave: id do kit} das peças em que o caminho mais barato é o kit (a tela usa nos selos).
+ */
+function vd_menorCotacaoPorPeca_(pecas, cots, kitDe) {
+  var qtd = {}, avulsa = {}, kits = {}, ids = [], out = {}, decl = {}, noCard = {};
+  (pecas || []).forEach(function (p) { if (p.chave) qtd[p.chave] = p.q > 0 ? p.q : 1; });
+  (cots || []).forEach(function (x) {
+    if (!x || isNaN(x.valor)) return;
+    if (x.kit && x.kit.id) { if (!noCard[x.kit.id]) noCard[x.kit.id] = {}; noCard[x.kit.id][x.chave] = 1; if (+x.kit.n > 0) decl[x.kit.id] = Math.max(decl[x.kit.id] || 0, +x.kit.n); }
+    if (!qtd[x.chave]) return;
+    if (!x.kit || !x.kit.id) { if (avulsa[x.chave] == null || x.valor < avulsa[x.chave]) avulsa[x.chave] = x.valor; return; }
+    if (!kits[x.kit.id]) { kits[x.kit.id] = {}; ids.push(x.kit.id); }
+    var m = kits[x.kit.id]; if (m[x.chave] == null || x.valor < m[x.chave]) m[x.chave] = x.valor;
+  });
+  Object.keys(avulsa).forEach(function (k) { out[k] = avulsa[k]; });
+  // kit inteiro = pelo menos 2 peças, todas no pedido, e tantas quantas o kit declara
+  ids = ids.filter(function (id) { var n = Object.keys(kits[id]).length; return n >= 2 && n === Object.keys(noCard[id]).length && (!decl[id] || n >= decl[id]); });
+  if (!ids.length) return out;
+  // conjuntos de kits que dividem alguma peça são decididos juntos
+  var grupoDe = {}, grupos = [];
+  ids.forEach(function (id) {
+    var meus = Object.keys(kits[id]), achados = [];
+    meus.forEach(function (k) { if (grupoDe[k] != null && achados.indexOf(grupoDe[k]) < 0) achados.push(grupoDe[k]); });
+    var g = achados.length ? achados[0] : grupos.push({ ids: [], chaves: [] }) - 1;
+    achados.slice(1).forEach(function (o) { grupos[o].ids.forEach(function (i) { grupos[g].ids.push(i); }); grupos[o].chaves.forEach(function (k) { grupos[g].chaves.push(k); grupoDe[k] = g; }); grupos[o] = { ids: [], chaves: [] }; });
+    grupos[g].ids.push(id);
+    meus.forEach(function (k) { if (grupoDe[k] == null) { grupoDe[k] = g; grupos[g].chaves.push(k); } });
+  });
+  grupos.forEach(function (G) {
+    if (!G.ids.length) return;
+    var n = Math.min(G.ids.length, 10), melhor = null;   // mais de 10 kits cruzados no mesmo card: os primeiros bastam (não acontece na prática)
+    for (var mask = 0; mask < (1 << n); mask++) {
+      var esc = {}, ok = true;
+      for (var i = 0; i < n && ok; i++) {
+        if (!(mask & (1 << i))) continue;
+        var m = kits[G.ids[i]];
+        Object.keys(m).forEach(function (k) { if (esc[k] != null) ok = false; else esc[k] = m[k]; });   // dois kits não levam a mesma peça
+      }
+      if (!ok) continue;
+      var sem = 0, tot = 0;
+      G.chaves.forEach(function (k) { var v = esc[k] != null ? esc[k] : avulsa[k]; if (v == null) sem++; else tot += v * qtd[k]; });
+      if (!melhor || sem < melhor.sem || (sem === melhor.sem && tot < melhor.tot - 0.004)) melhor = { sem: sem, tot: tot, esc: esc, mask: mask };
+    }
+    G.chaves.forEach(function (k) { var v = melhor.esc[k] != null ? melhor.esc[k] : avulsa[k]; if (v == null) delete out[k]; else out[k] = v; });
+    if (kitDe) for (var j = 0; j < n; j++) { if (melhor.mask & (1 << j)) Object.keys(kits[G.ids[j]]).forEach(function (k) { kitDe[k] = G.ids[j]; }); }
+  });
+  return out;
+}
 
 function vd_totais_(c) {
   var porQtd = vd_totaisPorQtd_();
@@ -106,10 +162,11 @@ function vd_totais_(c) {
       itens.push({ nome: vd_semAcento_(it.name), valor: m ? vd_valorNum_(m[1]) : 0, part: /PARTICULAR/i.test(nm), usado: false });
     });
   });
+  // 31/12/2026: kit só vale inteiro — a menor cotação não mistura a parte do kit de uma peça com a avulsa de outra
+  var menorKit = {}, menor = vd_menorCotacaoPorPeca_(an.pecas.map(function (p) { return { chave: vd_chavePeca_(p), q: porQtd ? vd_qtdNum_(p.qtd) : 1 }; }), cots, menorKit);
   an.pecas.forEach(function (p) {
     var g = T[grupo(p)], k = vd_chavePeca_(p), q = porQtd ? vd_qtdNum_(p.qtd) : 1;
-    var minhas = cots.filter(function (x) { return x.chave === k && !isNaN(x.valor); }).map(function (x) { return x.valor; });
-    if (minhas.length) g.cot += Math.min.apply(null, minhas) * q;
+    if (menor[k] != null) g.cot += menor[k] * q;
     var a = auts.filter(function (x) { return x.chave === k; })[0];
     if (a && !isNaN(a.valor)) { g.aut += a.valor * q; g.nAut++; }
     var it = itens.filter(function (x) { return !x.usado && k && vd_casaItem_(x.nome, k); })[0];
@@ -121,6 +178,8 @@ function vd_totais_(c) {
   var r2 = function (v) { return Math.round(v * 100) / 100; };
   ['seg', 'part', 'ret'].forEach(function (k) { ['cot', 'aut', 'comp', 'valor'].forEach(function (f) { T[k][f] = r2(T[k][f]); }); });
   T.tot = {}; ['cot', 'aut', 'comp', 'valor', 'nAut', 'nComp'].forEach(function (f) { T.tot[f] = r2(T.seg[f] + T.part[f] + T.ret[f]); });
+  // menor cotação de cada peça já com a regra do kit: a tela marca o selo "menor preço" e o "fora do menor preço" por aqui, sem refazer a conta
+  T.menor = {}; Object.keys(menor).forEach(function (k) { T.menor[k] = { v: menor[k], kit: menorKit[k] || '' }; });
   T.temPart = cardPart || an.pecas.some(function (p) { return p.particular; });
   T.temSeg = !cardPart && an.pecas.some(function (p) { return !p.particular; });
   return T;

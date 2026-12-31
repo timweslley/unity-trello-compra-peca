@@ -437,6 +437,20 @@ function vdf_pecasAguardandoDecisao_(c, an, auts) {
     return k && !x.naoComprar && !(auts || []).some(function (a) { return a.chave === k; }) && !pagas.some(function (n) { return vd_casaItem_(n, k); });
   });
 }
+/* 31/12/2026 (revisão, ZZT9A17): card parado em FALTA DADOS porque falta a marca do pneu de seguradora (regra de 02/12) aceitava
+ * autorização e compra — o pneu saía comprado sem a marca. Devolve o texto da recusa ('' = não trava). Só trava o card que está
+ * em FALTA DADOS e tem pneu de seguradora sem marca e ainda não comprado; particular, retorno, pneu 👤/🚫, pneu já comprado e
+ * card antigo (vd_legado_) ficam de fora — é o mesmo teste da varredura (vd_pneusSemMarcaCard_). Falha de leitura não trava. */
+function vdf_travaMarcaPneu_(card, nomeLista) {
+  try {
+    if (!card || vd_nomeColuna_(nomeLista) !== vd_nomeColuna_(VD.LISTA_FALTA)) return '';
+    if (vd_legado_(card.id)) return '';
+    var sem = vd_pneusSemMarcaCard_(card);
+    if (!sem.length) return '';
+    return sem.map(function (x) { return 'PNEU ' + String(x.medida || '').replace(/\s+/g, ''); }).join(', ') + ': falta a marca do pneu — o card está em ' + VD.LISTA_FALTA +
+      '. Abra o pedido no formulário (✏️ editar/incluir peça), escreva a marca do pneu (ex.: PIRELLI) e envie; depois disso o card volta a andar.';
+  } catch (e) { console.log('trava marca do pneu: ' + e); return ''; }
+}
 /** '' (livre) | 'AUTORIZADA' | 'COMPRADA' */
 function vdf_travaPeca_(p, auts, c) {
   var k = vd_chavePeca_(p);
@@ -696,7 +710,7 @@ function vdf_montarCard_(c, lista, me) {
     autRecusadas: (function () { try { return vdf_autRecusadas_(c.id, vd_cotacoesDaDescricao_(c.desc, an.pecas).cotacoes, autorizadas); } catch (e) { return []; } })(),   // 31/12/2026: "não autorizar" guardado
     devolucao: (function () { try { return vd_ultimaDevolucao_(c.desc); } catch (e) { return null; } })(),
     obsAutorizacao: (function () { try { return vd_obsAutorizacoes_(c.desc); } catch (e) { return []; } })(),   // 11/11/2026: aviso de quem autorizou, em destaque para o comprador
-    podeAutorizar: vdf_podeAutorizar_(me, c, an),
+    podeAutorizar: vdf_podeAutorizar_(me, c, an) && !vdf_travaMarcaPneu_(c, lista),   // 31/12/2026: FALTA DADOS por marca do pneu não autoriza
     podeDevolver: vdf_podeDevolver_(me, c, an),
     podeEnviarDiretoria: (function () { try { return vdf_podeEnviarDiretoria_(me, c, an, lista); } catch (e) { return false; } })(),   // 24/11/2026
     naDiretoria: (function () { try { return vdf_naDiretoria_(c); } catch (e) { return false; } })(),
@@ -1915,21 +1929,61 @@ function vdf_kitExpandir_(k, porChave, foNome, auts, idsUsados, i) {
   }) };
 }
 
-/** Escolha final de cada peça (a nova desta autorização, senão a já autorizada) → kit dela; kit com peça fora = falta. */
-function vdf_kitConferirAutorizacao_(escolhas, lidas, autsAntes, porChave, naoComprar) {
+/* 31/12/2026 (3ª rodada da revisão, ZZT9K5x): situação de um kit lido da descrição. membros = peças do pedido que ainda têm a
+ * linha do kit; desfeito = menos linhas que o "(n peças)" da marca (a cotação de alguma ficou indisponível, ou a peça saiu do
+ * pedido); saiu = existe linha do kit na descrição de peça que não está mais entre as peças a comprar (removida ou 🚫). */
+function vdf_kitSituacao_(lidas, kit, desc, an) {
+  var linhasK = (lidas || []).filter(function (q) { return q.kit && q.kit.id === kit.id; });
+  var membros = linhasK.map(function (q) { return q.chave; }).filter(function (c, j, a) { return a.indexOf(c) === j; });
+  var desfeito = (+kit.n || 0) > membros.length, saiu = false;
+  if (desfeito) {
+    try {
+      var nz = function (t) { return vd_semAcento_(vd_limpar_(String(t || ''))).replace(/\s+/g, ' ').trim(); };
+      var nomes = ((an && an.pecas) || []).map(function (x) { return nz(vd_nomePeca_(x)); });
+      var rx = new RegExp('KIT\\s+' + String(kit.id).replace(/[^A-Z0-9]/gi, '') + '(?![A-Z0-9])', 'i');
+      String(desc || '').split('\n').forEach(function (l) {
+        if (!rx.test(l)) return;
+        var cab = nz(l.split(/\s+-\s+/)[0]);
+        if (cab && !/^(INDISPONIVEL|REMOVIDA|AUTORIZADO|NAO AUTORIZADA|COMPRADO)\b/.test(cab) && nomes.indexOf(cab) < 0) saiu = true;
+      });
+    } catch (e) { console.log('kit/situação: ' + e); }
+  }
+  return { membros: membros, desfeito: desfeito, saiu: saiu, q0: linhasK[0] || null };
+}
+/** Por que o kit se desfez, em palavras (para recusa e comentário). */
+function vdf_kitMotivo_(sit) { return sit.saiu ? 'outra peça do kit saiu do pedido (foi removida ou marcada 🚫 não comprar)' : 'a cotação de outra peça do kit não está mais disponível'; }
+
+/** Kit se autoriza inteiro. 31/12/2026 (3ª rodada): a conferência vale para o que ESTE envio toca — escolha nova por linha de kit
+ *  (o kit tem de existir inteiro e todas as peças dele ficarem no kit) e peça de kit retirada / marcada 🚫 neste envio (as outras
+ *  não podem ficar pelo kit). Autorização antiga que o envio não toca não gera recusa: se o kit dela se desfez, quem trata é
+ *  vdf_autorizar (a peça deixa de estar autorizada, com comentário). desc/an: para dizer se a peça saiu do pedido. */
+function vdf_kitConferirAutorizacao_(escolhas, lidas, autsAntes, porChave, naoComprar, desc, an) {
   var kitDe = function (ch, forn, valor) { var q = lidas.filter(function (x) { return x.chave === ch && x.fornecedor === forn && Math.abs(x.valor - valor) < 0.005; })[0]; return q && q.kit ? q.kit.id : ''; };
-  var final = {};
+  var final = {}, novos = {}, tocados = {};
   (autsAntes || []).forEach(function (a) { final[a.chave] = kitDe(a.chave, a.fornecedor, +a.valor || 0); });
-  escolhas.forEach(function (e) { if (porChave[e.chave]) final[e.chave] = kitDe(e.chave, String(e.fornecedor || '').trim().toUpperCase(), vd_valorNum_(e.valor)); });
+  Object.keys(naoComprar || {}).forEach(function (ch) { if (final[ch]) tocados[final[ch]] = 1; });
+  escolhas.forEach(function (e) {
+    if (!e || !porChave[e.chave]) return;
+    if (final[e.chave]) tocados[final[e.chave]] = 1;   // trocou a escolha de uma peça que estava pelo kit
+    final[e.chave] = kitDe(e.chave, String(e.fornecedor || '').trim().toUpperCase(), vd_valorNum_(e.valor));
+    if (final[e.chave]) novos[final[e.chave]] = 1;
+  });
   Object.keys(naoComprar || {}).forEach(function (ch) { final[ch] = null; });
-  var faltas = [], vistos = {};
-  Object.keys(final).forEach(function (ch) {
-    var id = final[ch]; if (!id || vistos[id]) return; vistos[id] = 1;
-    var membros = lidas.filter(function (q) { return q.kit && q.kit.id === id; }).map(function (q) { return q.chave; }).filter(function (c, j, a) { return a.indexOf(c) === j; });
-    var fora = membros.filter(function (c) { return final[c] !== id; });
-    if (fora.length) {
-      var q0 = lidas.filter(function (q) { return q.kit && q.kit.id === id; })[0];
-      faltas.push('Kit ' + q0.fornecedor + ' ' + vd_valorBR_(q0.kit.total) + ' cobre ' + membros.map(function (c) { return porChave[c] ? vd_nomePeca_(porChave[c]) : c; }).join(' + ') + ': autorize todas essas peças pelo kit, ou escolha outra cotação para cada uma.');
+  var faltas = [];
+  var nome = function (c) { return porChave[c] ? vd_nomePeca_(porChave[c]) : c; };
+  Object.keys(novos).concat(Object.keys(tocados).filter(function (id) { return !novos[id]; })).forEach(function (id) {
+    var q0 = lidas.filter(function (q) { return q.kit && q.kit.id === id; })[0]; if (!q0) return;
+    var sit = vdf_kitSituacao_(lidas, q0.kit, desc, an), membros = sit.membros;
+    if (sit.desfeito) {
+      // kit desfeito: só é falta para quem ESCOLHE o kit agora
+      if (novos[id]) faltas.push(sit.saiu
+        ? 'Kit ' + q0.fornecedor + ' ' + vd_valorBR_(q0.kit.total) + ' era de ' + q0.kit.n + ' peças e ' + vdf_kitMotivo_(sit) + ' — o preço do kit não vale para ' + membros.map(nome).join(' + ') + ' sem ela. Escolha outra cotação (ou peça uma cotação nova ao comprador).'
+        : 'Kit ' + q0.fornecedor + ' ' + vd_valorBR_(q0.kit.total) + ' era de ' + q0.kit.n + ' peças e a cotação de uma delas não está mais disponível — o kit só vale inteiro. Para ' + membros.map(nome).join(' + ') + ', escolha outra cotação (ou peça uma cotação nova ao comprador).');
+      return;
+    }
+    var dentro = membros.filter(function (c) { return final[c] === id; }), fora = membros.filter(function (c) { return final[c] !== id; });
+    if (fora.length && dentro.length) {
+      faltas.push('Kit ' + q0.fornecedor + ' ' + vd_valorBR_(q0.kit.total) + ' cobre ' + membros.map(nome).join(' + ') + ': autorize todas essas peças pelo kit, ou escolha outra cotação para cada uma.');
     }
   });
   return faltas;
@@ -2363,6 +2417,9 @@ function vdf_autorizar(token, p) {
   if (!vdf_podeAutorizar_(me, card, an) && !soNcComp) {
     return { ok: false, faltas: [vdf_ehParticular_(card, an) ? 'Pedido particular: quem autoriza é o consultor que fez o pedido (ou a diretoria).' : 'Só a diretoria autoriza as peças da seguradora; as peças particulares, o consultor que as lançou (sua conta: ' + me.username + ').'] };
   }
+  // 31/12/2026 (ZZT9A17): card em FALTA DADOS por falta da marca do pneu não recebe autorização (só a marca 🚫 não comprar passa)
+  var soNaoComprar = !(p.escolhas || []).length && (p.marcas || []).length > 0 && (p.marcas || []).every(function (m) { return m && m.naoComprar; });
+  if (!soNaoComprar) { var trvPneuA = vdf_travaMarcaPneu_(card, vdf_nomeLista_(ctx, card.idList)); if (trvPneuA) return { ok: false, faltas: [trvPneuA] }; }
   var criador; try { criador = vd_criador_(card.id); } catch (e) { criador = ''; }
   /* 01/12/2026 (Weslley: "não é possível recalcular automaticamente o frete, diluindo o valor na peça autorizada?"): frete do
    * pedido de um fornecedor dividido entre várias peças — se só parte delas fica com esse fornecedor, o frete é redividido entre
@@ -2472,7 +2529,33 @@ function vdf_autorizar(token, p) {
     evAut.push(ea);
   });
   // 27/10/2026 (Weslley): kit se autoriza inteiro — todas as peças pelo kit, ou nenhuma pelo kit
-  try { faltas = faltas.concat(vdf_kitConferirAutorizacao_(p.escolhas || [], lidas, autsAntes, porChave, retirar.reduce(function (m, k) { m[k] = 1; return m; }, Object.assign({}, naoComprarAgora)))); } catch (e) { console.log('kit/autorização: ' + e); }
+  try { faltas = faltas.concat(vdf_kitConferirAutorizacao_(p.escolhas || [], lidas, autsAntes, porChave, retirar.reduce(function (m, k) { m[k] = 1; return m; }, Object.assign({}, naoComprarAgora)), card.desc, an)); } catch (e) { console.log('kit/autorização: ' + e); }
+  /* 31/12/2026 (3ª rodada, ZZT9K51 — estado que o fluxo antigo deixou no ar): kit A+B autorizado, A ficou indisponível e B
+   * continuou "autorizada" pelo preço rateado de um kit que não existe mais. No "Enviar autorização" (sem recusa para quem
+   * autoriza), a peça que este envio não toca e está autorizada por kit desfeito deixa de estar autorizada: entra a linha
+   * INDISPONÍVEL dela (anula a autorização e tira a cotação do kit) e o comentário diz que ela precisa de nova cotação e nova
+   * autorização. Peça já comprada fica como está. */
+  var orfasKit = [];
+  if (!parcial && !faltas.length) {
+    try {
+      // 4ª rodada: só quem PODE autorizar a peça tira a autorização dela (consultor enviando a peça particular dele não mexe na da seguradora)
+      var candK = autsAntes.filter(function (a) { return porChave[a.chave] && vdf_podeAutorizarPeca_(me, card, an, porChave[a.chave], criador) && !naoComprarAgora[a.chave] && retirar.indexOf(a.chave) < 0 && !(p.escolhas || []).some(function (e) { return e && e.chave === a.chave; }); }).map(function (a) {
+        var qK = lidas.filter(function (x) { return x.chave === a.chave && x.fornecedor === a.fornecedor && Math.abs(x.valor - (+a.valor || 0)) < 0.005; })[0];
+        if (!qK || !qK.kit) return null;
+        var sK = vdf_kitSituacao_(lidas, qK.kit, card.desc, an);
+        return sK.desfeito ? { a: a, q: qK, sit: sK, nome: nomeAut(porChave[a.chave]) } : null;
+      }).filter(Boolean);
+      if (candK.length) {
+        var pagasK = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } }));
+        orfasKit = candK.filter(function (o) { return !pagasK.some(function (nm) { return vd_casaPaga_(nm, o.a.chave); }); });
+      }
+    } catch (e) { console.log('kit desfeito/autorização: ' + e); orfasKit = []; }
+  }
+  orfasKit.forEach(function (o) { linhasRet.push('INDISPONÍVEL: ' + o.a.fornecedor + ' - ' + o.nome + ' - ' + vd_valorBR_(o.a.valor) + ' - kit desfeito, ' + vdf_kitMotivo_(o.sit).replace(/\s+-\s+/g, ' – ')); });
+  var txtKit = orfasKit.map(function (o) {
+    return '\n🧩 **Kit desfeito** — ' + o.nome + ': estava autorizada pelo kit ' + o.q.fornecedor + ' ' + vd_valorBR_(o.q.kit.total) + ' (' + o.q.kit.n + ' peças), que não vale mais: ' + vdf_kitMotivo_(o.sit) +
+      '. A autorização dela pelo kit foi retirada — a peça precisa de nova cotação e nova autorização (verificar compra do item ' + o.nome + ').';
+  }).join('');
   // marcas na linha da peça (bloco do consultor): troca só a linha daquela peça, o resto do bloco fica igual
   var div = vd_dividir_(card.desc);
   var blocoNovo = div.bloco, marcadas = [];
@@ -2521,7 +2604,7 @@ function vdf_autorizar(token, p) {
   var recusas = minhasA.filter(function (k) { return p.recusas.indexOf(k) >= 0 && !naoComprarAgora[k] && (!antesPorChave[k] || retirar.indexOf(k) >= 0) && !(p.escolhas || []).some(function (e) { return e.chave === k; }); });
   var naoAutP = recusas.filter(function (k) { return retirar.indexOf(k) < 0; }).map(function (k) { return nomeAut(porChave[k]); });
   var txtNao = naoAutP.length ? '\n✖️ Não autorizada(s): ' + naoAutP.join('; ') + ' — para o card encerrar, marcar 🚫 não comprar' : '';
-  if (!linhas.length && !marcadas.length && !faltas.length && !fechar && !(parcial && recusas.length) && !retirar.length) {
+  if (!linhas.length && !marcadas.length && !faltas.length && !fechar && !(parcial && recusas.length) && !retirar.length && !orfasKit.length) {
     // 10/10/2026: toda peça "sem cotação" = nada a autorizar — a saída é decidir por peça (🚫 não comprar) ou devolver
     var semNada = !lidas.length && an.pecas.length > 0;
     faltas.push(parcial ? 'Escolha a cotação de pelo menos uma peça para salvar.'
@@ -2552,6 +2635,7 @@ function vdf_autorizar(token, p) {
   var cabAut = linhas.length || obsL.linhas.length || linhasRet.length ? '\n\n**AUTORIZAÇÃO ' + agora + ' - ' + me.fullName + '**\n' + linhasRet.concat(linhas, obsL.linhas).join('\n') : '';
   var novaDesc = blocoNovo.replace(/\s+$/, '') + '\n\n' + resto + cabAut;
   if (cabAut || marcadas.length) vd_gravarDesc_(card.id, novaDesc, token);
+  if (orfasKit.length) try { ev_registrar_('COTAÇÃO INDISPONÍVEL', card, me.username, orfasKit.map(function (o) { var e = ev_peca_(porChave[o.a.chave]); e.fornecedor = o.a.fornecedor; e.valor = o.a.valor; e.detalhe = 'kit desfeito: ' + vdf_kitMotivo_(o.sit); return e; })); } catch (e) {}
   if (retirar.length) try { ev_registrar_('AUTORIZAÇÃO RETIRADA', card, me.username, retirar.map(function (k) { var e = ev_peca_(porChave[k]); e.fornecedor = antesPorChave[k].fornecedor; e.valor = antesPorChave[k].valor; return e; }), {}); } catch (e) {}
   if (marcadas.length) {
     // a base de "peça nova" acompanha a linha alterada (senão o robô acharia que é peça nova e devolveria para cotação)
@@ -2629,12 +2713,16 @@ function vdf_autorizar(token, p) {
     }
   } catch (e) { semCotAgora = []; }
   if (semCotAgora.length) {
-    if (fechar && !retirar.length && !marcadas.length) return { ok: false, faltas: ['Ainda há peça aguardando cotação do comprador: ' + semCotAgora.join('; ') + '. O card fica em ' + vdf_nomeLista_(ctx, card.idList) + ' até a cotação chegar — depois autorize essa peça. (As peças já autorizadas/compradas continuam valendo.)'] };
+    // 31/12/2026 (4ª rodada): com peça de kit desfeito a descrição já foi gravada acima — não recusa; o envio segue, comenta e move o card
+    if (fechar && !retirar.length && !marcadas.length && !orfasKit.length) return { ok: false, faltas: ['Ainda há peça aguardando cotação do comprador: ' + semCotAgora.join('; ') + '. O card fica em ' + vdf_nomeLista_(ctx, card.idList) + ' até a cotação chegar — depois autorize essa peça. (As peças já autorizadas/compradas continuam valendo.)'] };
     aguarda.push('cotação do comprador: ' + semCotAgora.join('; '));
   }
+  // 31/12/2026 (3ª rodada): peça de kit desfeito que ainda tem outra cotação espera nova autorização — o card não segue sem ela
+  var orfasSemCot = orfasKit.filter(function (o) { return semCotAgora.indexOf(vd_nomePeca_(porChave[o.a.chave])) >= 0; });
+  if (orfasKit.length > orfasSemCot.length) aguarda.push('nova autorização (kit desfeito): ' + orfasKit.filter(function (o) { return orfasSemCot.indexOf(o) < 0; }).map(function (o) { return o.nome; }).join('; '));
   /* 31/12/2026 (teste no real): "Enviar autorização" sem escolha nova, com tudo o que foi autorizado JÁ comprado, devolvia o card para
    * AUTORIZADO COMPRA, repetia "✅ AUTORIZADO" e chamava o comprador. Agora só registra a recusa e deixa o card onde ele deve ficar. */
-  if (fechar && !retirar.length && !marcadas.length && !aguarda.length && autsAgora.length) {
+  if (fechar && !retirar.length && !marcadas.length && !aguarda.length && autsAgora.length && !orfasKit.length) {
     var cardP = null, pagasP = [];
     try { cardP = vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name,state' } }); pagasP = vdf_itensPagas_(cardP); } catch (e) { cardP = null; }
     if (cardP && autsAgora.every(function (a) { return pagasP.some(function (nm) { return vd_casaPaga_(nm, a.chave); }); })) {
@@ -2650,6 +2738,8 @@ function vdf_autorizar(token, p) {
   try { ev_registrar_('AUTORIZAÇÃO', card, me.username, evAut, { detalhe: (fechar ? 'enviada (fecha as parciais)' : '') + (aguarda.length ? ' aguardando: ' + aguarda.join('; ') : '') }); } catch (e) {}
   if (!aguarda.length) { try { movido = vdf_moverPara_(card, ctx, VDF_LISTA_AUTORIZADO, token, me.username); } catch (e) {} }
   if (retirar.length && !movido) { try { movido = vdf_colunaSemAut_(card, ctx, an, autsAgora, token, me.username); } catch (e) {} }
+  // kit desfeito e a peça ficou sem cotação: o card volta para EM COTAÇÃO (as já autorizadas continuam podendo ser compradas lá)
+  if (orfasSemCot.length && !movido && card.idList !== ctx.listas[VD.LISTA_COTACAO]) { try { movido = vdf_moverPara_(card, ctx, VD.LISTA_COTACAO, token, me.username); } catch (e) { console.log('kit desfeito/coluna: ' + e); } }
   var totalCard = autsAgora.reduce(function (sum, a) { var pc = porChave[a.chave] || {}; return sum + (+a.valor || 0) * (vd_totaisPorQtd_() ? vd_qtdNum_(pc.qtd) : 1); }, 0);   // tudo o que está autorizado no card
   // "sem autorização" só conta as peças que ESTA pessoa podia autorizar
   // 27/10/2026 (ATP5105): peça não autorizada e não marcada 🚫 fica "sem decisão" (o card não encerra com ela assim) — antes o comentário dizia "não comprar"
@@ -2658,18 +2748,21 @@ function vdf_autorizar(token, p) {
   var semDec = Math.max(0, semAut - recusas.length);
   try {
     var compr = String(vd_prop_('VD_COMPRADORES', VDF_COMPRADORES_PADRAO)).split(/[,;\s]+/).filter(function (u) { return u && u.toLowerCase() !== String(me.username).toLowerCase(); })[0];
-    if (fechar && jaEnviada && !reenvio && !soAgora.length && !recNova && !obsL.linhas.length && !marcadas.length && !retirar.length && card.idList === ctx.listas[VDF_LISTA_AUTORIZADO]) {
+    // 31/12/2026 (4ª rodada): envio em que nada foi autorizado (só o kit desfeito tirou autorização) não diz "AUTORIZADO · 0 peça(s)"
+    var cabSemNova = !linhas.length ? '✏️ **AUTORIZAÇÃO** — ' + me.fullName + ' · nenhuma peça autorizada neste envio'
+      : (orfasKit.length && fechar ? '✏️ **AUTORIZAÇÃO ALTERADA** — ' + me.fullName + ' · ' + autsAgora.length + ' peça(s) autorizada(s) no card' : '');
+    if (fechar && jaEnviada && !reenvio && !soAgora.length && !recNova && !obsL.linhas.length && !marcadas.length && !retirar.length && !orfasKit.length && card.idList === ctx.listas[VDF_LISTA_AUTORIZADO]) {
       // nada mudou desde o último envio: sem comentário (regra de 21/10/2026)
     } else if (reenvio) {
       // só o que mudou, com o total do card depois da mudança
       var totC = autsAgora.reduce(function (sum, a) { var pc = porChave[a.chave] || {}; return sum + (+a.valor || 0) * (vd_totaisPorQtd_() ? vd_qtdNum_(pc.qtd) : 1); }, 0);
       vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: vdf_mencao_([compr]) + '✏️ **AUTORIZAÇÃO ALTERADA** — ' + me.fullName + ' · ' + autsAgora.length + ' peça(s) · ' + vd_valorBR_(totC) + (movido ? ' → **' + movido + '**' : '') +
-        (trocadasA.length ? '\n🔁 Trocou: ' + trocadasA.join('; ') : '') + (novasA.length ? '\n➕ Autorizou agora: ' + novasA.join('; ') : '') + txtRet + txtNao +
+        (trocadasA.length ? '\n🔁 Trocou: ' + trocadasA.join('; ') : '') + (novasA.length ? '\n➕ Autorizou agora: ' + novasA.join('; ') : '') + txtRet + txtKit + txtNao +
         (typeof txtM === 'string' ? txtM : '') + obsL.texto + (aguarda.length ? '\n⏳ Aguarda: ' + aguarda.join('; ') : '') } }, token);
       total = totC; linhas = autsAgora.map(function (a) { return a.chave; });
     } else {
-      vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: vdf_mencao_([compr]) + '✅ **AUTORIZADO** — ' + me.fullName + ' · ' + linhas.length + ' peça(s) · ' + vd_valorBR_(total) + (autsAgora.length > linhas.length ? ' (no card: ' + autsAgora.length + ' peças · ' + vd_valorBR_(totalCard) + ')' : '') + (movido ? ' → **' + movido + '**' : '') +
-        txtNao + (semDec ? '\n⏳ Sem decisão: ' + semDec + ' peça(s) — autorizar depois ou marcar 🚫 não comprar (o card não encerra com peça sem decisão)' : '') + txtRet + (typeof txtM === 'string' ? txtM : '') + obsL.texto + (aguarda.length ? '\n⏳ Aguarda: ' + aguarda.join('; ') : '') } }, token);
+      vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: vdf_mencao_([compr]) + (cabSemNova || '✅ **AUTORIZADO** — ' + me.fullName + ' · ' + linhas.length + ' peça(s) · ' + vd_valorBR_(total) + (autsAgora.length > linhas.length ? ' (no card: ' + autsAgora.length + ' peças · ' + vd_valorBR_(totalCard) + ')' : '')) + (movido ? ' → **' + movido + '**' : '') +
+        txtNao + (semDec ? '\n⏳ Sem decisão: ' + semDec + ' peça(s) — autorizar depois ou marcar 🚫 não comprar (o card não encerra com peça sem decisão)' : '') + txtRet + txtKit + (typeof txtM === 'string' ? txtM : '') + obsL.texto + (aguarda.length ? '\n⏳ Aguarda: ' + aguarda.join('; ') : '') } }, token);
     }
   } catch (e) {}
   try { propsA.setProperty(kEnv, agora); } catch (e) {}   // daqui em diante, reenvio compara com esta autorização
@@ -2917,6 +3010,8 @@ function vdf_salvarCompra(token, p) {
   // (revisão 07/10/2026, Weslley) autorização parcial é rascunho: compra só depois de a diretoria ENVIAR a autorização
   // (card em AUTORIZADO COMPRA ou adiante). Antes disso o card ainda está em cotação/autorização.
   var colunaAtual = vd_nomeColuna_(vdf_nomeLista_(ctx, card.idList));
+  // 31/12/2026 (ZZT9A17): card em FALTA DADOS por falta da marca do pneu — a recusa diz o que falta (antes dizia só a coluna)
+  var trvPneuC = vdf_travaMarcaPneu_(card, vdf_nomeLista_(ctx, card.idList)); if (trvPneuC) return { ok: false, faltas: [trvPneuC] };
   /* 25/11/2026 (Weslley, SEB0J49 O.S. 2840): compra liberada ANTES de a autorização ser enviada — com a cotação já no card
    * (PENDENTE AUTORIZAR ou COTAÇÃO FINALIZADA) a compra entra se TODA peça desta gravação vier com o motivo; fica marcada
    * no card como FORA DA AUTORIZAÇÃO e segue o fluxo. Nas outras colunas (sem cotação enviada) continua recusada. */
@@ -2947,6 +3042,7 @@ function vdf_salvarCompra(token, p) {
   var cotLidas = vd_cotacoesDaDescricao_(card.desc, an.pecas), lidas = cotLidas.cotacoes;
   var naoCotadas = (cotLidas.semCot || []).map(function (x) { return x.chave; });   // justificadas: não ficam esperando compra
   var faltas = [], compras = [], complMarcas = [];
+  var pagasKit = null;   // itens do PAGAS, lidos só se houver compra de peça de kit (31/12/2026)
   /* 07/10/2026 (Weslley): "Salvar parcial" registra o que já comprou e o card fica em AUTORIZADO COMPRA;
    * "Enviar compra" exige toda peça autorizada comprada (pode vir sem compra nova, só para fechar) */
   var parcial = !!p.parcial;
@@ -2963,6 +3059,38 @@ function vdf_salvarCompra(token, p) {
     if (qc && String(qc.dias == null ? '' : qc.dias) !== '' && String(c.dias == null ? '' : c.dias).trim() !== '' && +c.dias !== +qc.dias && !String(c.just || '').trim())
       { faltas.push(rot + ': prazo ' + c.dias + ' d.u. diferente do cotado (' + qc.dias + ' d.u.) — escreva o motivo.'); return; }
     if (!ok) { faltas.push(rot + ': escolha uma cotação lançada no card (' + forn + ' ' + vd_valorBR_(valor) + ' não está na descrição)'); return; }
+    /* 31/12/2026 (revisão, ZZT9K41 e 3ª rodada ZZT9K5x): kit só se compra inteiro. (1) Kit desfeito (a cotação de outra peça ficou
+     * indisponível, ou a outra peça saiu do pedido) não é comprado pela metade — a recusa diz o motivo e a saída que a tela oferece
+     * (peça autorizada: "cotação autorizada indisponível"; sem autorização: outra cotação). (2) Kit inteiro: as outras peças do
+     * kit têm de estar neste mesmo envio, pelo kit, ou já compradas — senão a tela gravava a compra de uma e a indisponível da
+     * outra no mesmo "Enviar compra". */
+    if (qc.kit) {
+      var sitK = vdf_kitSituacao_(lidas, qc.kit, card.desc, an), rotK = 'kit ' + forn + ' ' + vd_valorBR_(qc.kit.total) + ' (' + qc.kit.n + ' peças)';
+      if (sitK.desfeito) {
+        var autK = false; try { autK = vd_autorizacoesDaDescricao_(card.desc, an.pecas).some(function (a) { return a.chave === c.chave; }); } catch (e) {}
+        faltas.push(rot + ': esta cotação é parte do ' + rotK + ' e ' + vdf_kitMotivo_(sitK) + ' — o kit só vale inteiro. ' +
+          (autK ? 'Abra "cotação autorizada indisponível" nesta peça e lance a cotação nova, com o preço só dela.' : 'Lance outra cotação para esta peça na aba Cotação, com o preço só dela.'));
+        return;
+      }
+      var outrasK = sitK.membros.filter(function (ch) {
+        if (ch === c.chave) return false;
+        return !(p.compras || []).some(function (o) {
+          if (!o || o.chave !== ch) return false;
+          var fo = String(o.fornecedor || '').trim().toUpperCase(), vo = vd_valorNum_(o.valor);
+          return lidas.some(function (q) { return q.chave === ch && q.fornecedor === fo && Math.abs(q.valor - vo) < 0.005 && q.kit && q.kit.id === qc.kit.id; });
+        });
+      });
+      if (outrasK.length) {
+        if (pagasKit === null) { try { pagasKit = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } })); } catch (e) { console.log('compra/kit: ' + e); pagasKit = false; } }
+        if (pagasKit === false) { faltas.push(rot + ': não consegui conferir no Trello se as outras peças do kit já estão compradas. Nada foi alterado — envie de novo em alguns segundos.'); return; }
+        outrasK = outrasK.filter(function (ch) { return !pagasKit.some(function (nm) { return vd_casaPaga_(nm, ch); }); });
+      }
+      if (outrasK.length) {
+        faltas.push(rot + ': esta cotação é do ' + rotK + ' — o kit só se compra inteiro. Marque também a compra de ' + outrasK.map(function (ch) { return porChave[ch] ? vd_nomePeca_(porChave[ch]) : ch; }).join(' e ') +
+          ' pelo kit, neste mesmo envio. Se alguma peça do kit não está mais disponível, abra "cotação autorizada indisponível" em todas as peças do kit.');
+        return;
+      }
+    }
     // 10/10/2026 (revisão): compra sem prazo gerava item PAGAS sem data — o aviso de recebimento atrasado nunca saía
     var diasC = String(c.dias == null ? '' : c.dias).trim();
     if (diasC === '' || !/^\d+$/.test(diasC)) { faltas.push(rot + ': informe o prazo de entrega em dias úteis (número).'); return; }
@@ -3347,6 +3475,9 @@ function vdf_salvar(token, p) {
     // 17/10/2026: pneu que chegou como peça comum sem código ("PNEU HIFLY 195/55R15 …") vira pneu (BDD2J09)
     var dP = String(x.descricao || '').trim().toUpperCase(), mP = !x.pneu && /^PNEUS?\b/.test(dP) && !/\d{4}/.test(String(x.codigo || '').replace(/[^A-Z0-9]/gi, '')) && dP.match(/\d{3}\s*\/\s*\d{2}\s*Z?R?\s*\d{2}/);
     if (mP) x = Object.assign({}, x, { pneu: true, medida: mP[0], marca: dP.replace(/^PNEUS?\b/, '').replace(mP[0], ' ').replace(/\s+/g, ' ').trim(), categoria: x.categoria || '' });
+    // 31/12/2026 (revisão, ZZT9A15): quem chama a API com categoria E marca (Rotina, integração) perdia a marca sem aviso — a
+    // linha do pneu só tem um campo e a categoria vencia. Marca de verdade (não "IMPORT", "QUALQUER"…) vale mais: fica a marca.
+    if (x.pneu && x.categoria && String(x.marca || '').trim() && !vd_marcaGenerica_(x.marca)) x = Object.assign({}, x, { categoria: '' });
     return x.pneu
       ? { pneu: true, medida: String(x.medida || '').trim().toUpperCase().replace(/\s+/g, ''), categoria: x.categoria || '', marca: String(x.marca || '').trim().toUpperCase(), qtd: x.qtd || '', descricaoOrc: x.descricaoOrc || '' }
       : vd_ehAcessorio_(x.codigo)
@@ -3595,7 +3726,20 @@ function vdf_salvar(token, p) {
   }
   extra.refat = refatAgora.sim ? 'SIM' : ''; extra.refatCnpj = refatAgora.cnpj;
   var bloco = vd_montarBloco_(d, pecas, obs, 'Pedido enviado por ' + me.fullName + ' pelo formulário em ' + agora, extra);
-  var an = vd_analisar_(bloco, d.placa, posCot ? { base: baseSigs, tipo: tipo } : { tipo: tipo });
+  // 31/12/2026 (ZZT9A16): pneu já comprado (item no PAGAS ou linha COMPRADO: do card) fica fora da regra da marca e, se só a
+  // marca mudou, não é peça nova
+  var optsAn = posCot ? { base: baseSigs, tipo: tipo } : { tipo: tipo };
+  if (card) { optsAn.pagas = vdf_itensPagas_(card); optsAn.descCompras = card.desc; }
+  var an = vd_analisar_(bloco, d.placa, optsAn);
+  // a base de "peça nova" acompanha a marca nova do pneu comprado (senão a conferência seguinte o contaria como peça nova)
+  if (posCot && baseTodas) {
+    an.pecas.forEach(function (x) {
+      if (!x.pneu || an.novas.indexOf(x) >= 0 || baseTodas.indexOf(x.sig) >= 0) return;
+      var sP = vd_sigPneuSemMarca_(x.sig), iP = -1;
+      baseTodas.forEach(function (b, j) { if (iP < 0 && vd_sigPneuSemMarca_(b) === sP) iP = j; });
+      if (iP >= 0) baseTodas[iP] = x.sig;
+    });
+  }
   var faltas = an.faltas.slice();
   if (!String(n.carro || '').trim()) faltas.unshift('carro (nome curto para o título)');
   // ROTINA (diretoria): card aberto a partir do Cilia/portal pela Rotina Unity. Peça sem tipo/código é aceita;
@@ -3842,8 +3986,13 @@ function vdf_salvar(token, p) {
     // não estava comprada/autorizada (a lista chegou sem ela); aqui só o registro no comentário, no mesmo formato do robô
     var paraFoC = (comp.paraFo || []).filter(function (x) { return x && x.peca; }).map(function (x) { return { peca: { descricao: x.peca }, comprada: !!x.comprada, autorizada: !!x.autorizada, naoComprar: !!x.naoComprar }; });
     if (compOf.length || nFoComp || (comp.pareadas || []).length || paraOf.length || paraFoC.length) {
+      // 31/12/2026 (revisão, ZZT9C33): o complemento lido pelo robô avisa "⚠️ Já comprada em outro card da placa"; o importado pelo
+      // formulário não avisava. O servidor confere de novo aqui, no envio (nada que venha da tela é usado). Em cópias: a linha
+      // da peça já foi gravada e não muda — o aviso sai só no comentário.
+      var compAviso = compOf.map(function (x) { return Object.assign({}, x); });
+      try { cp_compradasEmOutroCard_(card, compAviso, card.idBoard || ctx.board); } catch (e) { console.log('complemento/outro card: ' + e); }
       try {
-        vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: cp_textoComentario_(me.fullName, comp.origem || '', '', compOf, compFo.slice(0, nFoComp ? compFo.length : 0), 0, '', comp.pareadas || [], [], paraOf.map(function (x) { return { item: { name: x.nome || '', lista: x.lista || '' }, peca: { descricao: x.peca || '' } }; }), paraFoC) } }, token);
+        vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: cp_textoComentario_(me.fullName, comp.origem || '', '', compAviso, compFo.slice(0, nFoComp ? compFo.length : 0), 0, '', comp.pareadas || [], [], paraOf.map(function (x) { return { item: { name: x.nome || '', lista: x.lista || '' }, peca: { descricao: x.peca || '' } }; }), paraFoC) } }, token);
       } catch (e) {}
       try { ev_registrar_('COMPLEMENTO', card, me.username, compOf.map(ev_peca_).concat(compFo.map(function (x) { var e = ev_peca_(x); e.fornecedor = 'SEGURADORA (FO)'; return e; })), { detalhe: compOf.length + ' oficina · ' + nFoComp + ' FO · ' + (comp.origem || '') }); } catch (e) {}
     }
@@ -4075,6 +4224,24 @@ function vdf_cotacaoIndisponivel(token, p) {
     resumo.push('- **' + nomeP + '**: ' + forn + ' ' + vd_valorBR_(valor) + ' indisponível — ' + motivo + '\n  ' + (novaTxt ? '↪️ cotação nova: **' + novaTxt + '**' : '↪️ sem cotação nova: volta para cotação'));
   });
   if (!linhas.length && !faltas.length) faltas.push('Marque a peça com cotação indisponível e escreva o motivo.');
+  /* 31/12/2026 (revisão, ZZT9K41): a cotação indisponível de UMA peça de um kit deixava a outra autorizada pelo preço rateado —
+   * dava para comprá-la sozinha. Kit só vale inteiro: a cotação de kit só sai junto com a das outras peças do kit ainda não
+   * compradas, no mesmo envio (cada uma com o seu motivo e, se houver, a cotação nova). */
+  if (!faltas.length) {
+    var kitsVistos = {};
+    (p.itens || []).forEach(function (it) {
+      var fI = String(it.fornecedor || '').trim().toUpperCase(), vI = vd_valorNum_(it.valor);
+      var qI = lidas.filter(function (q) { return q.chave === it.chave && q.fornecedor === fI && Math.abs(q.valor - vI) < 0.005; })[0];
+      if (!qI || !qI.kit || kitsVistos[qI.kit.id]) return;
+      kitsVistos[qI.kit.id] = 1;
+      var membrosK = lidas.filter(function (q) { return q.kit && q.kit.id === qI.kit.id; });
+      var faltamK = membrosK.filter(function (q) {
+        if (pagos.some(function (n) { return vd_casaPaga_(n, q.chave); })) return false;   // já comprada: não tem como voltar
+        return !(p.itens || []).some(function (o) { return o && o.chave === q.chave && String(o.fornecedor || '').trim().toUpperCase() === q.fornecedor && Math.abs(vd_valorNum_(o.valor) - q.valor) < 0.005 && String(o.motivo || '').trim(); });
+      }).map(function (q) { return porChave[q.chave] ? vd_nomePeca_(porChave[q.chave]) : q.chave; }).filter(function (n, j, a) { return a.indexOf(n) === j; });
+      if (faltamK.length) faltas.push('Kit ' + qI.fornecedor + ' ' + vd_valorBR_(qI.kit.total) + ' (' + qI.kit.n + ' peças): o kit só vale inteiro. Marque a cotação indisponível também em ' + faltamK.join(' e ') + ', com o motivo, e envie tudo junto. Nada foi gravado.');
+    });
+  }
   if (faltas.length) return { ok: false, faltas: faltas };
 
   var agora = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy');

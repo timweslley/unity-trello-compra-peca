@@ -10470,6 +10470,13 @@ document.addEventListener('input', function (e) {
         g('v2ktDias').addEventListener('input', function () { if (bk.dataset.semPrz) { delete bk.dataset.semPrz; bk.textContent = bk.dataset.rotK; } });
         return erro('Falta o prazo de entrega do kit. Escreva os dias úteis ou use "Incluir sem prazo".', g('v2ktDias'));
       }
+      var altoK = d && window.V2_PRAZO_ALTO ? V2_PRAZO_ALTO(d) : '';   // 31/12/2026: prazo muito alto costuma ser erro de digitação; avisa, não barra
+      if (altoK && this.dataset.altoPrz !== d) {
+        var ba = this, cd = g('v2ktDias'); ba.dataset.altoPrz = d; ba._altoT = Date.now(); if (!ba.dataset.rotA) ba.dataset.rotA = ba.textContent; ba.textContent = 'Está certo, incluir';
+        if (!cd.dataset.altoOuve) { cd.dataset.altoOuve = '1'; cd.addEventListener('input', function () { if (ba.dataset.altoPrz) { delete ba.dataset.altoPrz; ba.textContent = ba.dataset.rotA; } }); }   // uma escuta só
+        return erro('Prazo de ' + altoK + '. Está certo? Corrija o número ou use "Está certo, incluir".', cd);
+      }
+      if (altoK && Date.now() - (this._altoT || 0) < 400) return;   // Enter duas vezes seguidas não confirma: a mesma trava de 400 ms dos balões
       KITS.push({ n: ++nk, chaves: cs, fornecedor: typeof nomeForn === 'function' ? nomeForn(f) : f, tipo: g('v2ktTipo').value, marca: g('v2ktMarca').value.trim().toUpperCase(), valor: v, dias: d, nota: g('v2ktNota').value.trim() });
       V2_BALAO.fechar(bal, true); cobrir(); barra(); var ak = document.getElementById('v2ktAbrir'); if (ak) ak.focus({ preventScroll: true });
     };
@@ -10550,6 +10557,12 @@ document.addEventListener('input', function (e) {
     if (!r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
   }
   function prazoTx(d) { return d === '' || d == null || !isFinite(d) ? 'sem prazo' : d + (+d === 1 ? ' dia útil' : ' dias úteis'); }
+  /* 31/12/2026: prazo de um conjunto de cotações — o maior das que têm e quantas estão sem; "sem prazo" sozinho só quando nenhuma tem */
+  function prazoConj(ds) {
+    var com = ds.filter(function (d) { return !(d === '' || d == null || !isFinite(+d)); }).map(Number), sem = ds.length - com.length;
+    if (!com.length) return 'sem prazo';
+    var mx = Math.max.apply(null, com); return sem ? 'até ' + prazoTx(mx) + ' · ' + sem + (sem === 1 ? ' peça' : ' peças') + ' sem prazo' : prazoTx(mx);
+  }
   function cenarios(id) {
     var its = itensDoKit(id); if (its.length < 2) return null;
     var k0 = null, prK = 0, okA = true, semK = false, semB = false, semD = function (q) { return q.dias === '' || q.dias == null || !isFinite(+q.dias); };
@@ -10558,7 +10571,7 @@ document.addEventListener('input', function (e) {
     var compB = av.every(Boolean), totB = 0, prB = 0;
     if (compB) av.forEach(function (a) { totB += a.q.valor * qtdN(pecaDe(a.it.dataset.chave)); if (semD(a.q)) semB = true; prB = Math.max(prB, isFinite(+a.q.dias) && a.q.dias !== '' ? +a.q.dias : 0); });
     var orc = 0, temOrc = true; its.forEach(function (it) { var p = pecaDe(it.dataset.chave) || {}, v = num(p.valorOrc); if (v > 0) orc += v * qtdN(p); else temOrc = false; });
-    return { its: its, k: k0, totA: k0.kit.total, prA: semK ? '' : prK, av: av, compB: compB, totB: totB, prB: semB ? '' : prB, orc: temOrc ? orc : 0 };
+    return { its: its, k: k0, totA: k0.kit.total, prA: semK ? '' : prK, av: av, compB: compB, totB: totB, prB: semB ? '' : prB, txB: prazoConj(av.filter(Boolean).map(function (a) { return a.q.dias; })), orc: temOrc ? orc : 0 };
   }
   function estado(id) {
     var c = cenarios(id); if (!c) return '';
@@ -10582,7 +10595,7 @@ document.addEventListener('input', function (e) {
     var h = '<h3>🧩 Kit ou avulsas?</h3><div class="v2kt-sub">' + e2(nomes.join(' + ')) + (c.orc ? ' · orçamento somado ' + e2(fmtValor(c.orc)) : '') + ' — escolha um caminho para as ' + c.its.length + ' peças juntas.</div>';
     h += op('A', '', '<b>Kit ' + e2(c.k.fornecedor) + '</b> · ' + e2([c.k.tipo, c.k.marca].filter(String).join(' ') || '—') + ' · ' + e2(prazoTx(c.prA)) + '<span class="v2kt-tot">' + e2(fmtValor(c.totA)) + '</span>' + ecoA + (melhorA && c.compB ? ' <span class="v2kt-bom">mais barato</span>' : ''),
       c.its.map(function (it) { var q = cotsDe(it)[idxKit(it, id)]; return e2(nomeCurto(pecaDe(it.dataset.chave) || {})) + ' ' + e2(fmtValor(q.valor)); }).join(' · ') + (c.k.nota ? ' · 📝 ' + e2(c.k.nota) : ''));
-    if (c.compB) h += op('B', '', '<b>Avulsas</b> (melhor cotação de cada peça) · ' + e2(prazoTx(c.prB)) + '<span class="v2kt-tot">' + e2(fmtValor(c.totB)) + '</span>' + ecoB + (!melhorA ? ' <span class="v2kt-bom">mais barato</span>' : ' <span class="dica">(+' + e2(fmtValor(dif)) + (difP > 0 ? ' · +' + difP + ' d.u.' : '') + ')</span>'),
+    if (c.compB) h += op('B', '', '<b>Avulsas</b> (melhor cotação de cada peça) · ' + e2(c.txB) + '<span class="v2kt-tot">' + e2(fmtValor(c.totB)) + '</span>' + ecoB + (!melhorA ? ' <span class="v2kt-bom">mais barato</span>' : ' <span class="dica">(+' + e2(fmtValor(dif)) + (difP > 0 ? ' · +' + difP + ' d.u.' : '') + ')</span>'),
       c.av.map(function (a) { return e2(nomeCurto(pecaDe(a.it.dataset.chave) || {})) + ': ' + e2(a.q.fornecedor) + ' ' + e2(a.q.tipo || '') + ' ' + e2(fmtValor(a.q.valor)) + ' · ' + e2(prazoTx(a.q.dias)); }).join('<br>'));
     else h += op('B', 'inc', '<b>Avulsas</b> — não dá para comparar', 'Falta cotação avulsa de: ' + e2(c.av.map(function (a, i) { return a ? '' : nomes[i]; }).filter(String).join(', ')) + '. Sem ela não dá para comparar com o kit.', true);
     h += op('N', '', 'Não autorizar estas peças', '');
@@ -10805,7 +10818,11 @@ document.addEventListener('input', function (e) {
       + (function () { var nm = function (l) { return '<ul style="margin:2px 0 4px 18px;padding:0">' + l.map(function (it) { return '<li>' + e2(nomeIt(it)) + '</li>'; }).join('') + '</ul>'; };
           var ind = parcial ? [] : qa('#compraItens > .item').filter(function (it) { return it.querySelector('.indisp:not(.oculto)'); });
           var sem = parcial ? [] : qa('#compraItens > .item').filter(function (it) { var s = it.querySelector('.k-sel'); return s && !s.value && ind.indexOf(it) < 0 && !it.querySelector('.v2c-feito, .k-agora'); });
-          return (ind.length ? '<div class="dica"><b>Cotação indisponível</b>, volta para cotação ou autorização:' + nm(ind) + '</div>' : '') + (sem.length ? '<div class="dica"><b>Continua sem compra</b>:' + nm(sem) + '</div>' : ''); })()
+          var temNova = function (it) { var f = it.querySelector('.indisp .i-forn'); return !!(f && String(f.value || '').trim()); };
+          // o servidor (vdf_cotacaoIndisponivel) manda o card para EM COTAÇÃO se alguma peça veio sem cotação nova; a nova das outras fica guardada
+          var dest = function (it, misto) { return !temNova(it) ? 'volta para cotação' : misto ? 'cotação nova guardada; vai para autorização depois de cotar a outra' : 'volta para autorização, com a cotação nova'; };
+          var misto = ind.some(temNova) && !ind.every(temNova);
+          return (ind.length ? '<div class="dica"><b>Cotação indisponível</b>:<ul style="margin:2px 0 4px 18px;padding:0">' + ind.map(function (it) { return '<li>' + e2(nomeIt(it)) + ': <b>' + dest(it, misto) + '</b></li>'; }).join('') + '</ul></div>' : '') + (sem.length ? '<div class="dica"><b>Continua sem compra</b>:' + nm(sem) + '</div>' : ''); })()
       + '<div class="dica">A peça registrada entra no checklist PAGAS como comprada' + (parcial ? ' (o card não muda de coluna no parcial)' : '') + '.</div>'
       + ((window.V2_REFAT && V2_REFAT.htmlCompra && V2_REFAT.htmlCompra()) || '')   /* 16/11/2026: caixa obrigatória da nota de refaturamento */
       + '<div class="bts' + (ficam.length ? ' v2cp-3' : '') + '">' + (ficam.length ? '<button type="button" class="principal" id="v2cpTodas">Conferir as ' + (vao.length + ficam.length) + ' juntas</button>' : '') + '<button type="button" class="' + (ficam.length ? 'secundario' : 'principal') + '" id="v2cpSim">' + (ficam.length ? (vao.length === 1 ? 'Registrar só 1' : 'Registrar só ' + vao.length) : parcial ? 'Registrar e salvar' : 'Registrar compra') + '</button><button type="button" class="secundario" id="v2cpNao">Cancelar</button></div>';
@@ -13690,11 +13707,20 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   function perguntaAut(bt, esc) {
     var parc = bt.id === 'btnAutParcial';
     var total = 0, fora = [], its = $$('#autItens > .item'), ret = retirarAut();
+    // 31/12/2026: o "menor" vem do robô (CARD.totais.menor), já com a regra do kit inteiro — o mesmo número da lateral
+    var REF = (window.CARD && CARD.totais && CARD.totais.menor) || null, kitsEsc = {};
     esc.forEach(function (x) {
       var it = its.filter(function (i) { return i.dataset.chave === x.chave; })[0], cots = []; try { cots = JSON.parse(it.dataset.cots); } catch (e) {}
       total += (+x.valor || 0) * qtdDe(x.chave);
-      var menor = cots.reduce(function (m, q) { return +q.valor > 0 && +q.valor < m ? +q.valor : m; }, Infinity);
-      if (menor < +x.valor - 0.005) fora.push('<li><b>' + e2(it ? nomeLimpoPeca(it, true) : x.chave) + '</b>: ' + e2(x.fornecedor) + ' ' + e2(numero(x.valor)) + ' (menor: ' + e2(numero(menor)) + ')</li>');
+      var rd = it && it.querySelector('input[type=radio]:checked'), q = rd && rd.value !== '' ? cots[+rd.value] : null, ref = REF && REF[x.chave];
+      if (ref && q && q.kit) { if (ref.kit !== q.kit.id) kitsEsc[q.kit.id] = q.fornecedor; return; }   // kit escolhido: compara o kit inteiro, não peça por peça
+      var menor = ref ? +ref.v : cots.reduce(function (m, c) { return +c.valor > 0 && +c.valor < m ? +c.valor : m; }, Infinity);
+      if (menor < +x.valor - 0.005) fora.push('<li><b>' + e2(it ? nomeLimpoPeca(it, true) : x.chave) + '</b>: ' + e2(x.fornecedor) + ' ' + e2(numero(x.valor)) + ' (menor: ' + e2(numero(menor)) + (ref && ref.kit ? ', no kit' : '') + ')</li>');
+    });
+    Object.keys(kitsEsc).forEach(function (id) {
+      var tk = 0, tm = 0, n = 0;
+      its.forEach(function (i) { var cs = []; try { cs = JSON.parse(i.dataset.cots || '[]'); } catch (e) {} var qk = cs.filter(function (c) { return c.kit && c.kit.id === id; })[0], r = REF[i.dataset.chave]; if (!qk) return; n++; tk += (+qk.valor || 0) * qtdDe(i.dataset.chave); tm += (r ? +r.v : +qk.valor || 0) * qtdDe(i.dataset.chave); });
+      if (tm < tk - 0.005) fora.push('<li><b>Kit ' + e2(kitsEsc[id]) + '</b> (' + pecas(n) + '): ' + e2(numero(tk)) + ' (menor, sem o kit: ' + e2(numero(tm)) + ')</li>');
     });
     var nao = $$('#autItens .a-nao:checked').length, sem = its.filter(function (i) { var r = i.querySelector('input[type=radio]:checked'), n = i.querySelector('.a-nao'); return !i.dataset.fora && !i.dataset.ja && !(n && n.checked) && (!r || r.value === ''); }), nmSem = sem.map(function (i) { return e2(nomeLimpoPeca(i, true)); }); sem = sem.length;
     var jaIt = its.filter(function (i) { var n = i.querySelector('.a-nao'); return i.dataset.ja && !(n && n.checked) && ret.indexOf(i.dataset.chave) < 0 && !esc.some(function (x) { return x.chave === i.dataset.chave; }); }), ja = jaIt.length, jaT = 0;
@@ -13795,7 +13821,12 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var bt = e.target && e.target.closest && e.target.closest('#comprador .prev button.principal, #comprador .cancel button.principal'); if (!bt || bt.disabled) return;
     var bx = bt.closest('.prev, .cancel'), ruins = [['.p-dias', 'Escreva o prazo em dias úteis.'], ['.p-data', 'Informe a nova data.'], ['.p-motivo', 'Escreva o motivo.'], ['.c-motivo', 'Escreva o motivo.']].map(function (x) { return [bx.querySelector(x[0]), x[1]]; }).filter(function (x) { return x[0] && !vl(x[0]); }), pd = bx.querySelector('.p-dias');
     if (pd && vl(pd) && !/^\d+$/.test(vl(pd))) ruins.unshift([pd, 'Use dias úteis em número inteiro: 0 (hoje) ou mais.']);
-    limparErro(bx); if (!ruins.length) return;
+    limparErro(bx);
+    if (!ruins.length) {   // prazo novo muito alto: a mesma pergunta da cotação e da compra
+      var ta = pd && window.V2_BALAO ? V2_PRAZO_ALTO(vl(pd)) : '', la = ta ? [{ campo: pd, it: bx.closest('.item'), forn: '', t: ta }] : [];
+      if (la.length && LIB_ALTO !== chaveAlto(la)) { e.preventDefault(); e.stopImmediatePropagation(); perguntaAlto(bt, la); }
+      return;
+    }
     e.preventDefault(); e.stopImmediatePropagation();
     ruins.forEach(function (x) { var m = document.createElement('div'); m.className = 'v2af-msg'; m.id = 'v2afm' + Math.random().toString(36).slice(2, 8); m.setAttribute('role', 'alert'); m.textContent = x[1]; x[0].insertAdjacentElement('afterend', m); x[0].classList.add('v2af-inv'); x[0].setAttribute('aria-invalid', 'true'); x[0].setAttribute('aria-describedby', m.id); });
     irAo({ campo: ruins[0][0] });
@@ -13899,6 +13930,88 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     g('v2afPriIr').onclick = function () { V2_BALAO.fechar(b, false); irAo({ campo: l[0].querySelector('.i-dias') }); };
     g('v2afPriSim').onclick = function () { V2_BALAO.fechar(b, true); LIB_PRI = chavePri(l); clicar(bt); };
   }
+  /* 31/12/2026 (3ª rodada da revisão, Weslley liberou corrigir): kit só se compra inteiro. No mesmo "Enviar compra" a tela grava
+     antes a compra das peças marcadas e depois a cotação indisponível; com uma peça do kit marcada indisponível e outra do mesmo
+     kit marcada para comprar, o servidor recusa o envio (a regra é dele: vdf_salvarCompra). Aqui é só o aviso antes de enviar:
+     marcar todas como indisponíveis ou cancelar. itens: [{ aberta, aut, cots, sel }] na ordem da tela; devolve um grupo por kit. */
+  function kitPartido(itens) {
+    var out = [];
+    itens.forEach(function (x) {
+      if (!x.aberta || !x.aut) return;
+      var qa = (x.cots || []).filter(function (q) { return q.kit && q.fornecedor === x.aut.fornecedor && Math.abs((+q.valor || 0) - (+x.aut.valor || 0)) < 0.005; })[0];
+      if (!qa) return;
+      var outras = itens.filter(function (y) { var q = y !== x && !y.aberta && y.sel !== '' && y.sel != null ? (y.cots || [])[+y.sel] : null; return !!(q && q.kit && q.kit.id === qa.kit.id); });
+      if (!outras.length) return;
+      var gr = out.filter(function (o) { return o.id === qa.kit.id; })[0];
+      if (!gr) out.push(gr = { id: qa.kit.id, forn: qa.fornecedor, total: qa.kit.total, n: qa.kit.n, ind: [], comprar: [] });
+      gr.ind.push(x); outras.forEach(function (y) { if (gr.comprar.indexOf(y) < 0) gr.comprar.push(y); });
+    });
+    return out;
+  }
+  function kitPartidoTela() {
+    return kitPartido($$('#compraItens > .item').map(function (it) {
+      var s0 = it.querySelector('.k-sel'), aut = null, cots = [];
+      try { aut = it.dataset.aut ? JSON.parse(it.dataset.aut) : null; cots = JSON.parse(it.dataset.cots || '[]'); } catch (e) {}
+      return { it: it, aberta: !!it.querySelector('.indisp:not(.oculto)'), aut: aut, cots: cots, sel: s0 && !s0.disabled ? s0.value : '' };
+    }));
+  }
+  function perguntaKitPartido(bt, l) {
+    var k0 = l[0], nC = k0.comprar.length, rot = 'Kit ' + e2(k0.forn) + (k0.total ? ' ' + reais(+k0.total) : '') + (k0.n ? ' (' + pecas(+k0.n) + ')' : '');
+    var b = balao('v2afKitP', bt, '<p class="v2-bt">' + rot + ': o kit só se compra inteiro</p><ul class="v2af-ul">'
+      + k0.ind.map(function (x) { return '<li>' + e2(nomeLimpoPeca(x.it, true)) + ': <b>marcada indisponível</b></li>'; }).join('')
+      + k0.comprar.map(function (x) { return '<li>' + e2(nomeLimpoPeca(x.it, true)) + ': <b>marcada para comprar pelo kit</b></li>'; }).join('')
+      + '</ul><div class="dica">Sem uma peça, o preço do kit não vale para ' + (nC === 1 ? 'a outra' : 'as outras') + '. Marque ' + (nC === 1 ? 'as duas' : 'todas') + ' como indisponíveis e escreva o motivo (e a cotação nova de cada uma, se houver).</div>'
+      + '<div class="bts"><button type="button" class="principal" id="v2afKitPSim">Marcar ' + (nC === 1 ? 'as duas' : 'todas') + ' como indisponíveis</button><button type="button" class="secundario" id="v2afKitPNao">Cancelar</button></div>', 'v2afKitPSim');
+    g('v2afKitPSim').onclick = function () {
+      V2_BALAO.fechar(b, false); FILA = [];
+      k0.comprar.forEach(function (x) { var bx = x.it.querySelector('.indisp'), bi = $$('button', x.it).filter(function (q) { return /abrirIndisp/.test(q.getAttribute('onclick') || ''); })[0]; if (bx && bi && bx.classList.contains('oculto') && typeof window.abrirIndisp === 'function') window.abrirIndisp(bi); });
+      var m0 = k0.comprar[0] && k0.comprar[0].it.querySelector('.i-motivo'); if (m0) setTimeout(function () { irAo({ campo: m0 }); }, 60);
+    };
+    g('v2afKitPNao').onclick = function () { FILA = []; V2_BALAO.fechar(b, true); };
+  }
+  /* selo "menor preço" com kit: vale o caminho mais barato que o robô calculou (kit inteiro × avulsas), igual à lateral.
+     Sem kit na lista, ou sem a conta do robô, fica o selo de sempre. A função clássica não muda: é só envolvida. */
+  function seloMenorKit(orig, ref) {
+    return function (lista) {
+      var f = orig.apply(this, arguments), r = lista && lista[0] && ref() ? ref()[lista[0].chave] : null;
+      var igual = function (q) { return ((q.kit && q.kit.id) || '') === (r.kit || '') && Math.abs((+q.valor || 0) - +r.v) < 0.005; };
+      // 31/12/2026 (3ª rodada): cotação única não ganha selo, mesmo sendo linha de kit — igual à regra clássica ("só marca quando há mais de uma")
+      if (!r || lista.length < 2 || !lista.some(function (q) { return q.kit; }) || !lista.some(igual)) return f;
+      return function (q, texto) {
+        var resto = String(f(q, texto) || '').replace(' 💲menor preço', '').replace('<span class="selo preco">💲 menor preço</span>', '');
+        return (igual(q) ? (texto ? ' 💲menor preço' : '<span class="selo preco">💲 menor preço</span>') : '') + resto;
+      };
+    };
+  }
+  if (typeof window.selosPeca === 'function' && !window.selosPeca.v2afKit) { window.selosPeca = seloMenorKit(window.selosPeca, function () { return (window.CARD && CARD.totais && CARD.totais.menor) || null; }); window.selosPeca.v2afKit = 1; }
+  try {   // card com kit que chegou antes deste bloco: monta de novo para o selo sair certo (nada foi mexido ainda), como faz o bloco do kit
+    var cK = window.CARD, temK = cK && cK.totais && cK.totais.menor && ((cK.cotacoes && cK.cotacoes.cotacoes) || []).some(function (q) { return q.kit; });
+    if (temK && !BASE && typeof window.montarCotacao === 'function') { window.montarCotacao(cK); window.montarAutorizacao(cK); }
+  } catch (e) { console.log('v2af/selo kit: ' + e); }
+
+  /* prazo muito alto (acima de 90 dias úteis) costuma ser erro de digitação: pergunta antes, sem barrar */
+  var LIB_ALTO = '', PRAZO_MAX = 90;
+  function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  window.V2_PRAZO_ALTO = function (v) { v = String(v == null ? '' : v).trim(); return /^\d+$/.test(v) && +v > PRAZO_MAX ? milhar(+v) + ' dias úteis' : ''; };
+  function prazosAltos(k, bt) {
+    var l = [], por = function (campo, it, forn) { var t = campo && V2_PRAZO_ALTO(vl(campo)); if (t) l.push({ campo: campo, it: it, forn: forn, t: t }); };
+    if (k === 'cot') $$('#cotItens > .item .cot').forEach(function (c) { if (!c.closest('.indisp') && vl(c.querySelector('.q-forn')) && vl(c.querySelector('.q-valor'))) por(c.querySelector('.q-dias'), c.closest('.item'), vl(c.querySelector('.q-forn'))); });
+    if (k === 'compra') $$('#compraItens > .item').forEach(function (it) {
+      var ind = it.querySelector('.indisp:not(.oculto)'), s = it.querySelector('.k-sel'), d = it.querySelector('.k-dias');
+      if (ind) { if (bt.id === 'btnCompra' && vl(ind.querySelector('.i-forn'))) por(ind.querySelector('.i-dias'), it, vl(ind.querySelector('.i-forn'))); }
+      else if (s && s.value && d && vis(d) && (bt.id === 'btnCompra' || s.dataset.v2tocado === '1')) por(d, it, '');
+    });
+    return l;
+  }
+  function chaveAlto(l) { return l.map(function (x) { return ((x.it && x.it.dataset.chave) || '') + '|' + x.forn + '|' + vl(x.campo); }).join('\u0002'); }
+  function textoAlto(l) { return l.length === 1 ? 'Prazo de ' + l[0].t + '. Está certo?' : l.length + ' prazos acima de ' + PRAZO_MAX + ' dias úteis. Estão certos?'; }
+  function perguntaAlto(bt, l) {
+    var b = balao('v2afAlto', bt, '<p class="v2-bt">' + e2(textoAlto(l)) + '</p><ul class="v2af-ul" id="v2afAltoL">' + l.map(function (x) { return '<li>' + e2(x.it ? nomeLimpoPeca(x.it, true) : 'Peça') + (x.forn ? ', ' + e2(x.forn) : '') + ': <b>' + e2(x.t) + '</b></li>'; }).join('') + '</ul><div class="dica" id="v2afAltoD">Prazo em dias úteis. Acima de ' + PRAZO_MAX + ' costuma ser erro de digitação.</div>'
+      + '<div class="bts"><button type="button" class="principal" id="v2afAltoIr">Corrigir</button><button type="button" class="secundario" id="v2afAltoSim">Está certo, salvar</button></div>', 'v2afAltoIr');
+    var ad = (b.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (x) { return x && !/^v2afAlto/.test(x); }); b.setAttribute('aria-describedby', ad.concat(['v2afAltoL', 'v2afAltoD']).join(' '));   // o leitor de tela lê também as peças
+    g('v2afAltoIr').onclick = function () { V2_BALAO.fechar(b, false); var c0 = l[0].campo, row = c0.closest('.cot'), ed = CEL && row && row.querySelector('.v2af-ed'); if (ed) { ed.click(); setTimeout(function () { irAo({ campo: c0 }); try { c0.select(); } catch (x) {} }, 80); } else { irAo({ campo: c0 }); try { c0.select(); } catch (x) {} } };
+    g('v2afAltoSim').onclick = function () { V2_BALAO.fechar(b, true); LIB_ALTO = chaveAlto(l); clicar(bt); };
+  }
   function pintarPrazo() { if (CEL) return; var l = semPrazo(); $$('#cotItens .cot').forEach(function (c) { var on = l.indexOf(c) >= 0, d = c.querySelector('.q-dias'); if (c.classList.contains('v2af-semprz') !== on) { c.classList.toggle('v2af-semprz', on); if (d) { if (on) d.title = 'Sem prazo de entrega'; else d.removeAttribute('title'); } } }); }
   // na janela (antes dos outros avisos do formulário): a pergunta vem primeiro e o caminho normal segue depois do "sim"
   window.addEventListener('click', function (e) {
@@ -13909,14 +14022,17 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var outras = []; if (!NA_FILA && !FILA.length) try { outras = abasSujas(k); } catch (x) {}
     if (outras.length && LIB_ABA !== outras.map(assinatura).join('\u0002')) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaAbas(bt, k, outras); }
     if (k === 'rec' && coletaPend() && (mudou('rec') || notasPend()) && LIB_COL !== vl(g('v2kPeca')) + '|' + vl(g('v2kMotivo'))) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaColeta(bt); }
+    if (k === 'compra') { var kp = []; try { kp = kitPartidoTela(); } catch (x) {} if (kp.length) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaKitPartido(bt, kp); } }
     if (bt.id === 'btnCompraParcial') { var li = indispPend(); if (li.length && LIB_IND !== chaveInd(li)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaIndisp(bt, li); } }
-    if (k === 'cot' && !(bt.id === 'btnCotacao' && $$('#cotItens > .item').some(function (it) { return cotada(it) === 'pend'; }))) { var sp = semPrazo(); if (sp.length && LIB_PRZ !== chavePrz(sp)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaPrazo(bt, sp); } }
+    if (k === 'cot' && !(bt.id === 'btnCotacao' && $$('#cotItens > .item').some(function (it) { return cotada(it) === 'pend'; }))) { var sp = semPrazo(); if (sp.length && LIB_PRZ !== chavePrz(sp)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaPrazo(bt, sp); }
+      var pa = prazosAltos('cot', bt); if (pa.length && LIB_ALTO !== chaveAlto(pa)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaAlto(bt, pa); } }
     if (k === 'compra') {
       var sj = $$('#compraItens > .item').filter(function (it) { var j = it.querySelector('.k-just'); return j && vis(j) && !vl(j); });
       if (sj.length) { e.preventDefault(); e.stopImmediatePropagation(); return errosComprador(sj.map(function (it) { return nomeLimpoPeca(it) + ': compra fora da autorização — escreva o motivo.'; })); }
       var pz = $$('#compraItens > .item').filter(function (it) { var s = it.querySelector('.k-sel'), d = it.querySelector('.k-dias'); return s && s.value && d && vis(d) && !it.querySelector('.indisp:not(.oculto)') && (bt.id === 'btnCompra' || s.dataset.v2tocado === '1') && !/^\d+$/.test(vl(d)); });
       if (pz.length) { e.preventDefault(); e.stopImmediatePropagation(); return errosComprador(pz.map(function (it) { return nomeLimpoPeca(it) + (vl(it.querySelector('.k-dias')) ? ': prazo de entrega inválido, use número inteiro de 0 para cima.' : ': informe o prazo de entrega em dias úteis (a cotação não tinha prazo).'); })); }
       var pi = bt.id === 'btnCompra' ? indSemPrazo() : []; if (pi.length && LIB_PRI !== chavePri(pi)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaPrazoInd(bt, pi); }
+      var pk = prazosAltos('compra', bt); if (pk.length && LIB_ALTO !== chaveAlto(pk)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaAlto(bt, pk); }
       var fc = bt.id === 'btnCompra' ? faltaComprar() : [];
       if (fc.length) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaFalta(bt, fc); }
     }
@@ -14379,6 +14495,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     '#comprador > .abas .aba{position:relative}.v2af-pt{display:inline-block;width:9px;height:9px;border-radius:50%;background:#c9372c;margin-left:6px;flex:0 0 9px;box-shadow:0 0 0 2px #fff}',
     '#v2afAbas .v2af-bts3{display:flex !important;flex-wrap:wrap !important;gap:8px}html.v2toque.v2af #v2afAbas .v2af-bts3 button{flex:1 1 100% !important}',
     '.v2af-ul{margin:4px 0 6px;padding-left:18px}.v2af-ul li{margin:2px 0}',
+    // aviso rápido (Salvo ✓ / amarelo): nasce abaixo da barra do topo, para não cobrir a placa e a etapa
+    'html.v2af #v2toast{pointer-events:none}html.v2toque.v2af #v2toast{top:var(--v2af-tt,12px)}html.v2toque.v2af #v2toast:not(.on){transform:translateY(calc(-100% - var(--v2af-tt,12px) - 24px))}html.v2pc.v2af #v2toast{max-width:calc(100vw - 24px);box-sizing:border-box}@media (max-width:420px){html.v2pc.v2af #v2toast{right:12px}}',
     '.v2af-selo{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:12px;line-height:18px;font-weight:700;white-space:nowrap;margin-left:8px}.v2af-selo.r{background:#ffeceb;color:#ae2e24}.v2af-selo.a{background:#fff7d6;color:#7f5f01}',
     'html.v2af.v2pc #comprador.v2c #fornItens > .item.v2af-atr::before{background:#e2483d !important}html.v2af.v2pc #comprador.v2c #fornItens > .item.v2af-sem::before{background:#e2b203 !important}',
     'html.v2pc.v2af #cotItens .cot.v2af-semprz .q-dias{background:#fff7d6 !important;border-color:#e2b203 !important}html.v2pc.v2af #comprador .v2-nomearq:not(:empty){display:block;margin:6px 0 0;word-break:break-word}html.v2pc.v2af #v2cLado .v2c-links a{display:inline-flex;align-items:center;min-height:28px}html.v2pc.v2af #v2cAcoes button.principal{white-space:normal;line-height:18px}',
@@ -14458,6 +14576,18 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       if (t !== v) n.nodeValue = t;
     }
   }
+  /* ---------- aviso rápido no celular: fica abaixo da barra do topo (cobria a placa por 6 s); não segura o toque ---------- */
+  function topoAviso(r, alt) { var y = r && r.bottom > 0 ? Math.round(r.bottom) + 8 : 12; return Math.max(12, Math.min(y, Math.round((alt || 800) * 0.4))); }   // piso 12 px, teto 40% da janela
+  (function () {
+    var t = g('v2toast'); if (!t) return;
+    if (!t.getAttribute('role')) { t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); }
+    if (!CEL) return;   // no computador o aviso fica à direita, no lugar de sempre: a placa está à esquerda e não é coberta
+    var por = function () { var tp = g('v2topo'); t.style.setProperty('--v2af-tt', topoAviso(tp && vis(tp) ? tp.getBoundingClientRect() : null, window.innerHeight) + 'px'); };
+    new MutationObserver(function () { if (t.classList.contains('on')) por(); }).observe(t, { attributes: true, attributeFilter: ['class'] });
+    ['scroll', 'resize'].forEach(function (ev) { window.addEventListener(ev, function () { if (t.classList.contains('on')) por(); }, { passive: true }); });
+    por();
+  })();
+
   var raf = 0;
   function tick() {
     raf = 0; try { pintarPrazo(); if (vis(COMP)) (CEL ? [COMP] : [g('autTotal'), g('erroComprador')]).forEach(acertarTextos); } catch (e) { console.log('v2af', e && e.message); }
