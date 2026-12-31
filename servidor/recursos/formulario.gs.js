@@ -509,7 +509,7 @@ var RC_SO_VALOR = /^(\d+\s*X\s*)?(R\$\s*)?[\d.,]*(\s*\d+\s*X)?(\s*(PIX|BOLETO|CA
 // Recebimento.gs:836
 var RC_NF_LEITURAS = { max: 4, feitas: 0 };
 
-// Recebimento.gs:1344
+// Recebimento.gs:1345
 var RC_DEV = { LISTA: 'DEVOLUÇÕES', RX: /^DEVOLU[ÇC][ÕO]ES/i, AGUARDA: 'aguardando NF', RX_CANC: /·\s*devolução cancelada\s+\d{1,2}\/\d{1,2}/i, RX_SEMNF: /·\s*sem NF de devolução\s+\d{1,2}\/\d{1,2}/i };
 
 // Saude.gs:12
@@ -11090,7 +11090,7 @@ function vdf_compraSemNota(token, p) {
   return { ok: true, movido: movido };
 }
 
-// Recebimento.gs:959
+// Recebimento.gs:960
 function vdf_indicarNota(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -11103,11 +11103,11 @@ function vdf_indicarNota(token, p) {
   if (!(rc_nfDeCompra_(at) || rc_nfCandidata_(at))) return { ok: false, faltas: ['Este anexo não é nota fiscal de compra da oficina.'] };
   var pagas = vdf_itensRecebimento_(card).filter(function (i) { return /^PAGAS/.test(i.lista); });
   var ids = (p.ids || []).map(String), liga = rc_nfPecasCard_(card), nv = {}, entrou = [], saiu = [];
-  var dadosNf = rc_nfDadosNota_(at);
+  var dadosNf = rc_nfDadosNota_(at), vistas = Array.isArray(p.vistas) ? p.vistas.map(String) : null;
   pagas.forEach(function (i) {
     var sel = ids.indexOf(i.id) >= 0, ja = liga[i.id] && liga[i.id].a === at.id, nomeP = String(i.base || i.nome).split(/\s+-\s+/)[0];
     if (sel && !ja) { nv[i.id] = { a: at.id, n: dadosNf.n, q: me.username, e: dadosNf.e }; entrou.push(nomeP + (liga[i.id] && liga[i.id].s ? ' (estava autorizada sem nota)' : '')); }
-    else if (!sel && ja) { nv[i.id] = null; saiu.push(nomeP); }
+    else if (!sel && ja && (!vistas || vistas.indexOf(i.id) >= 0)) { nv[i.id] = null; saiu.push(nomeP); }
   });
   if (!entrou.length && !saiu.length) return { ok: true, nada: true, n: 0 };
   rc_nfPecasGravar_(card.id, nv);
@@ -11120,12 +11120,12 @@ function vdf_indicarNota(token, p) {
   return { ok: true, n: entrou.length, tirou: saiu.length, movido: movido };
 }
 
-// Recebimento.gs:988
+// Recebimento.gs:989
 function rc_nfCodsCache_(idAnexo) {
   try { var v = vd_anxGet_(idAnexo); if (!v) return null; var r = JSON.parse(v); return r && r.nf && Array.isArray(r.nf.cods) ? r.nf.cods : null; } catch (e) { return null; }
 }
 
-// Recebimento.gs:993
+// Recebimento.gs:994
 function rc_lerCodsNotas_(card, fim) {
   try {
     var comCod = vdf_itensRecebimento_(card).filter(function (i) { return /^PAGAS/.test(i.lista) && /\d/.test(String(i.base || '').split(/\s+/)[0]); }).length;
@@ -11138,7 +11138,7 @@ function rc_lerCodsNotas_(card, fim) {
   } catch (e) { console.log('códigos das notas: ' + e); }
 }
 
-// Recebimento.gs:1004
+// Recebimento.gs:1005
 function rc_lerNotasMao_(card, fim) {
   var cand = (card.attachments || []).filter(function (a) { return rc_nfCandidata_(a) && a.url && vd_anexoLegivel_(a); });
   var faltam = 0;
@@ -11158,7 +11158,7 @@ function rc_lerNotasMao_(card, fim) {
   return faltam;
 }
 
-// Recebimento.gs:1027
+// Recebimento.gs:1028
 function rc_umaLetra_(a, b) {
   a = String(a || ''); b = String(b || '');
   if (a === b) return true;
@@ -11168,7 +11168,7 @@ function rc_umaLetra_(a, b) {
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
 
-// Recebimento.gs:1035
+// Recebimento.gs:1036
 function rc_notasOficina_(card) {
   var pagas = vdf_itensRecebimento_(card).filter(function (i) { return /^PAGAS/.test(i.lista); });
   // NFS-e (serviço) só cobre fornecedor com palavra em comum — não entra na contagem (06/11/2026: NRQ8F23 saiu com a NFS-e da
@@ -11320,7 +11320,7 @@ function rc_notasOficina_(card) {
   return { semNotaPeca: semNotaPeca, pagas: pagas.length - doEstoque - semNotaAut, estoque: doEstoque, semNota: semNotaAut, fornecedores: forns.length, cobertos: cobertos, faltam: faltam, faltamN: faltamN, notas: notas.length };
 }
 
-// Recebimento.gs:1190
+// Recebimento.gs:1191
 function rc_liberarEncerrado_(card, ctx, token, usuario, opt) {
   opt = opt || {};
   var r = { movido: '', pendRec: [], devAbertas: [], faltamNf: [], faltamN: 0, notas: 0 };
@@ -11360,7 +11360,7 @@ function rc_liberarEncerrado_(card, ctx, token, usuario, opt) {
   return r;
 }
 
-// Recebimento.gs:1229
+// Recebimento.gs:1230
 function rc_textoSegura_(r) {
   if (!r) return '';
   if (r.pendRec.length) return r.pendRec.length + ' peça(s) ainda não recebida(s)';
@@ -11370,7 +11370,7 @@ function rc_textoSegura_(r) {
   return '';
 }
 
-// Recebimento.gs:1238
+// Recebimento.gs:1239
 function rc_varrerEncerrado_() {
   if (!vd_ligado_() || vd_modo_() !== 'ATIVO') return;
   if (new Date().getMinutes() % RC_NF.CADA_MIN !== 0) return;
@@ -11426,7 +11426,7 @@ function rc_varrerEncerrado_() {
   return n + m + v;
 }
 
-// Recebimento.gs:1293
+// Recebimento.gs:1294
 function rc_particularParaFinalizada_(ctx, fim) {
   var idPend = ctx.listas[VDF_LISTA_PENDENTE], idFin = ctx.listas[VDF_LISTA_FINALIZADA];
   if (!idPend || !idFin) return 0;
@@ -11445,7 +11445,7 @@ function rc_particularParaFinalizada_(ctx, fim) {
   return n;
 }
 
-// Recebimento.gs:1311
+// Recebimento.gs:1312
 function rc_devolverEntregues_(ctx, fim) {
   var idEnt = ctx.listas['ENTREGUES'], idEnc = ctx.listas[RC.LISTA_FIM];
   if (!idEnt || !idEnc) return 0;
@@ -11473,7 +11473,7 @@ function rc_devolverEntregues_(ctx, fim) {
   return v;
 }
 
-// Recebimento.gs:1346
+// Recebimento.gs:1347
 function rc_checklistDev_(card, token) {
   var k = (card.checklists || []).filter(function (c) { return RC_DEV.RX.test(String(c.name || '').trim()); })[0];
   if (k) return k;
@@ -11482,10 +11482,10 @@ function rc_checklistDev_(card, token) {
   return k;
 }
 
-// Recebimento.gs:1354
+// Recebimento.gs:1355
 function rc_devLigado_() { try { return vd_board_() === VD.BOARD_PADRAO || vd_prop_('RC_DEV_PRINCIPAL', 'SIM') !== 'NAO'; } catch (e) { return false; } }
 
-// Recebimento.gs:1355
+// Recebimento.gs:1356
 function rc_registrarDevolucao_(card, it, motivo, fo, token, quando, opt) {
   if (!rc_devLigado_()) return null;
   var k = rc_checklistDev_(card, token);
@@ -11507,7 +11507,7 @@ function rc_registrarDevolucao_(card, it, motivo, fo, token, quando, opt) {
   return novo;
 }
 
-// Recebimento.gs:1376
+// Recebimento.gs:1377
 function rc_devolucoes_(card) {
   var out = [];
   (card.checklists || []).forEach(function (k) {
@@ -11525,23 +11525,23 @@ function rc_devolucoes_(card) {
   return out;
 }
 
-// Recebimento.gs:1393
+// Recebimento.gs:1394
 function rc_devEstoque_(forn) {
   var f = vd_semAcento_(String(forn || '').split(/\s*·\s*/)[0]).toUpperCase().replace(/\s+/g, ' ').trim();
   return RC_NF_ESTOQUE.test(f);
 }
 
-// Recebimento.gs:1397
+// Recebimento.gs:1398
 function rc_devolucoesPendentes_(card) { return rc_devolucoes_(card).filter(function (d) { return !d.ok; }); }
 
-// Recebimento.gs:1400
+// Recebimento.gs:1401
 function rc_nomeArq_(nome, f, padrao) {
   var n = typeof nome === 'string' ? nome : '';
   if (!n.trim() && f) { try { n = String(f.getName() || ''); } catch (e) {} }
   return n.replace(/\s+/g, ' ').trim().slice(0, 80) || padrao || 'arquivo';
 }
 
-// Recebimento.gs:1407
+// Recebimento.gs:1408
 function rc_anexar_(cardId, blob, nome, jaNoCard, token) {
   var t0 = Date.now();
   try { return vd_api_('/cards/' + cardId + '/attachments', { method: 'post', multipart: { file: blob, name: nome } }, token); }
@@ -11554,13 +11554,13 @@ function rc_anexar_(cardId, blob, nome, jaNoCard, token) {
   }
 }
 
-// Recebimento.gs:1418
+// Recebimento.gs:1419
 function rc_txtFalhaAnexo_(falhas) { return falhas.length ? '\n⚠️ Arquivo que não entrou no card (falha ao anexar): ' + falhas.join(' · ') : ''; }
 
-// Recebimento.gs:1419
+// Recebimento.gs:1420
 function rc_nadaEntrou_(falhas) { return 'Nada foi gravado: o arquivo não entrou no card (' + falhas.join('; ') + '). Envie de novo; se falhar outra vez, recarregue a página e anexe o arquivo de novo.'; }
 
-// Recebimento.gs:1422
+// Recebimento.gs:1423
 function vdf_salvarDevolucao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -11630,7 +11630,7 @@ function vdf_salvarDevolucao(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, n: evs.length, anexos: nAnexos, falhasAnexo: falhasAnexo, naoGravou: naoGravou, pendentes: rc_devolucoesPendentes_(card).length - evs.length, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// Recebimento.gs:1498
+// Recebimento.gs:1499
 function vdf_cancelarDevolucao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -11682,7 +11682,7 @@ function vdf_cancelarDevolucao(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, peca: d.peca, aviso: aviso, pendentes: rc_devolucoesPendentes_(card).length - 1, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// Recebimento.gs:1554
+// Recebimento.gs:1555
 function vdf_dispensarNfDevolucao(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
@@ -11724,7 +11724,7 @@ function vdf_dispensarNfDevolucao(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, peca: d.peca, pendentes: rc_devolucoesPendentes_(card).length - 1, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// Recebimento.gs:1599
+// Recebimento.gs:1600
 function vdf_reavaliarColuna(token, p) {
   var me = vdf_usuario_(token);
   if (!vdf_ehAutorizador_(me)) return { ok: false, faltas: ['Só a diretoria reavalia a coluna.'] };
@@ -11737,7 +11737,7 @@ function vdf_reavaliarColuna(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, movido: movido, lista: movido || vdf_nomeLista_(ctx, card.idList) };
 }
 
-// Recebimento.gs:1610
+// Recebimento.gs:1611
 function vdf_incluirDevolucao(token, p) {
   var me = vdf_usuario_(token);
   if (!vdf_ehAutorizador_(me)) return { ok: false, faltas: ['Só a diretoria inclui devolução antiga.'] };
@@ -11755,7 +11755,7 @@ function vdf_incluirDevolucao(token, p) {
   return { ok: true, url: card.shortUrl, nome: card.name, item: novo.name };
 }
 
-// Recebimento.gs:1632
+// Recebimento.gs:1633
 function vdf_incluirColetaFo(token, p) {
   var me = vdf_usuario_(token);
   p = vdf_entrada_(p);
