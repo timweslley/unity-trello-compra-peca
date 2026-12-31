@@ -10320,7 +10320,9 @@ document.addEventListener('input', function (e) {
     '#v2ktBal [aria-invalid=true]{border:2px solid #c9372c;background:#ffeceb}',
     '#v2ktErro{color:#ae2e24;font-size:13px;margin:4px 0}',
     '#v2ktPrev{font-size:13px;line-height:18px;color:#44546f;margin:4px 0;min-height:36px}.v2kt-fora{margin-top:4px;padding:4px 8px;border-radius:4px;background:#fff7d6;color:#7f5f01;font-weight:600}',
-    'html.v2pc #v2ktBal{max-height:calc(100vh - 24px);overflow-y:auto;box-sizing:border-box}#v2ktBal > .bts{position:sticky;bottom:-12px;z-index:2;background:inherit;padding:8px 0 10px;margin-bottom:-10px;border-top:1px solid #dcdfe4}',
+    // 31/12/2026: o quadro nunca passa da janela — o corpo rola por dentro e os botões ficam sempre à vista (computador e celular)
+    '#v2ktBal{display:flex;flex-direction:column;overflow:hidden !important;box-sizing:border-box}html.v2pc #v2ktBal{max-height:calc(100vh - 16px) !important}html.v2toque #v2ktBal{max-height:90vh !important}',
+    '#v2ktBal > .v2kt-corpo{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 10px;scroll-padding:8px 0 16px}#v2ktBal > .bts{flex:0 0 auto;position:static;background:inherit;padding:8px 0 0;margin:0 !important;border-top:1px solid #dcdfe4}',
     '.v2kt-cen{margin:4px 0 12px;padding:10px 12px;border:1px solid #c1c7d0;border-left:6px solid #0c66e4;border-radius:var(--r-sm,6px);background:#f7f8f9;color:#172b4d}',
     '.v2kt-cen fieldset[aria-invalid=true],#v2ktBal fieldset[aria-invalid=true]{outline:2px solid #c9372c;outline-offset:2px}',
     '.v2-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}',
@@ -10380,7 +10382,7 @@ document.addEventListener('input', function (e) {
     var h = '<div class="v2kt-topo"><button type="button" class="v2kt-btn" id="v2ktAbrir">🧩 Cotação de kit</button><span class="dica">Duas ou mais peças vêm juntas num jogo/kit com um preço só? Lance aqui: o valor é dividido entre as peças.</span></div>';
     KITS.forEach(function (k, i) {
       var ps = k.chaves.map(pecaDe), rt = rateio(num(k.valor), ps);
-      h += '<div class="v2kt-pend" role="status"><b>🧩 Kit ' + e2(k.fornecedor) + ' · ' + e2([k.tipo, k.marca].filter(String).join(' ')) + ' · ' + e2(fmtValor(k.valor)) + (k.dias !== '' ? ' · ' + e2(k.dias) + (+k.dias === 1 ? ' dia útil' : ' dias úteis') : ' · sem prazo') + '</b> — vai para o card quando você <b>salvar</b>.'
+      h += '<div class="v2kt-pend" role="status"><b>🧩 Kit ' + e2(k.fornecedor) + ' · ' + e2([k.tipo, k.marca].filter(String).join(' ')) + ' · ' + e2(fmtValor(k.valor)) + (k.dias !== '' ? ' · ' + e2(prazoTx(k.dias)) : ' · sem prazo') + '</b> — vai para o card quando você <b>salvar</b>.'
         + '<button type="button" data-k="' + i + '" class="v2kt-desf" aria-label="Desfazer kit ' + e2(k.fornecedor) + ' ' + e2(fmtValor(k.valor)) + '">Desfazer</button>'
         + '<ul>' + ps.map(function (p, j) { return '<li>' + e2(nomeCurto(p)) + ' → <b>' + e2(fmtValor(rt.unit[j])) + '</b>' + (p.valorOrc ? ' <span class="dica">(orç. ' + e2(fmtValor(p.valorOrc)) + ')</span>' : '') + '</li>'; }).join('') + '</ul>'
         + '<div class="dica">Divisão ' + e2(rt.criterio) + '.' + (k.nota ? ' 📝 ' + e2(k.nota) : '') + '</div></div>';
@@ -10453,14 +10455,23 @@ document.addEventListener('input', function (e) {
         + (so > 0 && pp.every(function (p) { return num(p.valorOrc) > 0; }) ? ' — orçamento somado ' + e2(fmtValor(so)) + seloEco(so, v) : '')
         + (function () { var t = g('v2ktTipo').value, sa = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }, f = pp.filter(function (p) { return (p.tipos || []).length && !p.tipos.some(function (x) { return sa(x) === sa(t); }); }); return f.length ? '<div class="v2kt-fora">O pedido não é ' + e2(t) + ' em: ' + f.map(function (p) { return e2(nomeCurto(p)) + ' (' + e2(p.tipos.join(' ou ')) + ')'; }).join('; ') + '. A cotação vai marcada como fora do pedido.</div>' : ''; })();
     };
-    var prev0 = prev; prev = function () { prev0(); if (!html31pc() || !bal) return; var rb = bal.getBoundingClientRect(), so = rb.bottom - (window.innerHeight - 8); if (so > 0) bal.style.top = (parseFloat(getComputedStyle(bal).top) - Math.min(so, Math.max(0, rb.top - 8))) + 'px'; };   // o aviso cresce: o balão sobe e os botões continuam à vista
+    // corpo com rolagem própria e rodapé de botões fora dele (o quadro cresce com o aviso do prazo e os botões saíam da tela)
+    var caber = function () { if (!html31pc() || !bal) return; var rb = bal.getBoundingClientRect(), so = rb.bottom - (window.innerHeight - 8); if (so > 0.5) bal.style.top = (parseFloat(getComputedStyle(bal).top) - Math.min(so, Math.max(0, rb.top - 8))) + 'px'; };
+    if (bal && !bal.querySelector(':scope > .v2kt-corpo')) {
+      var corpo = document.createElement('div'), bts0 = bal.querySelector(':scope > .bts'), focoK = document.activeElement; corpo.className = 'v2kt-corpo';
+      Array.prototype.slice.call(bal.childNodes).forEach(function (n) { if (n !== bts0) corpo.appendChild(n); });
+      bal.insertBefore(corpo, bts0 || null);
+      if (focoK && bal.contains(focoK) && document.activeElement !== focoK) try { focoK.focus({ preventScroll: true }); } catch (x) {}   // mover o campo de lugar tira o foco dele
+      if (window.ResizeObserver && !bal._v2ktRO) { bal._v2ktRO = new ResizeObserver(function () { caber(); }); bal._v2ktRO.observe(bal); }
+    }
+    var prev0 = prev; prev = function () { prev0(); caber(); };   // o aviso cresce: o balão sobe e os botões continuam à vista
     function html31pc() { return document.documentElement.classList.contains('v2pc'); }
     $$('#v2ktBal input, #v2ktBal select').forEach(function (x) { x.addEventListener('input', function () { x.removeAttribute('aria-invalid'); x.removeAttribute('aria-describedby'); var fs0 = g('v2ktPecas') && g('v2ktPecas').closest('fieldset'); if (fs0) { fs0.removeAttribute('aria-invalid'); fs0.removeAttribute('aria-describedby'); } g('v2ktErro').textContent = ''; prev(); }); x.addEventListener('change', prev); });
     g('v2ktForn').addEventListener('change', function () { if (typeof nomeForn === 'function') this.value = nomeForn(this.value); });
     g('v2ktNao').onclick = function () { V2_BALAO.fechar(bal, true); };
     g('v2ktSim').onclick = function () {
       var cs = marcadas(), f = g('v2ktForn').value.trim().toUpperCase(), v = g('v2ktValor').value.trim(), d = g('v2ktDias').value.trim();
-      var erro = function (t, el) { if (el) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'v2ktErro'); el.focus({ preventScroll: true }); } var er = g('v2ktErro'); er.textContent = t; if (el) { var cxE = el.closest('fieldset') || el.parentNode; if (cxE && cxE !== er.parentNode) cxE.appendChild(er); el.scrollIntoView({ block: 'center' }); } };
+      var erro = function (t, el) { if (el) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'v2ktErro'); el.focus({ preventScroll: true }); } var er = g('v2ktErro'); er.textContent = t; if (el) { var cxE = el.closest('fieldset') || el.parentNode; if (cxE && cxE !== er.parentNode) cxE.appendChild(er); el.scrollIntoView({ block: 'center' }); } caber(); };
       if (cs.length < 2) { var fs = g('v2ktPecas').closest('fieldset'); if (fs) { fs.setAttribute('aria-invalid', 'true'); fs.setAttribute('aria-describedby', 'v2ktErro'); } return erro('Marque pelo menos 2 peças que vêm no kit.', g('v2ktPecas').querySelector('input:not(:disabled)')); }
       if (!f) return erro('Digite o fornecedor do kit.', g('v2ktForn'));
       if (!(num(v) > 0)) return erro('Digite o valor do kit, maior que zero (ex.: 85,00).', g('v2ktValor'));
@@ -10556,7 +10567,7 @@ document.addEventListener('input', function (e) {
     var r = it.querySelector('input[type=radio][value="' + val + '"]'); if (!r || r.disabled) return;
     if (!r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
   }
-  function prazoTx(d) { return d === '' || d == null || !isFinite(d) ? 'sem prazo' : d + (+d === 1 ? ' dia útil' : ' dias úteis'); }
+  function prazoTx(d) { return d === '' || d == null || !isFinite(d) ? 'sem prazo' : String(d).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (+d === 1 ? ' dia útil' : ' dias úteis'); }   // 1.200 dias úteis, como no balão
   /* 31/12/2026: prazo de um conjunto de cotações — o maior das que têm e quantas estão sem; "sem prazo" sozinho só quando nenhuma tem */
   function prazoConj(ds) {
     var com = ds.filter(function (d) { return !(d === '' || d == null || !isFinite(+d)); }).map(Number), sem = ds.length - com.length;
@@ -13798,7 +13809,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
   }
   document.addEventListener('click', function (e) { if (e.target && e.target.id === 'v2cpNao') $$('.k-sel[data-v2af-pre]').forEach(function (s) { delete s.dataset.v2tocado; delete s.dataset.v2afPre; }); }, true);
   document.addEventListener('keydown', function () { window.V2AF_TECLA = true; }, true); document.addEventListener('pointerdown', function () { window.V2AF_TECLA = false; }, true);
-  document.addEventListener('change', function (e) { var r = e.target; if (r && r.type === 'radio' && r.closest('#autItens')) { delete r.closest('.item').dataset.jaSem; totalAut(); } }, true);
+  document.addEventListener('change', function (e) { var r = e.target; if (r && r.type === 'radio' && r.closest('#autItens')) { var itR = r.closest('.item'); if (!itR) return; delete itR.dataset.jaSem; totalAut(); } }, true);   // o rádio do quadro "Kit ou avulsas?" fica fora de .item: o quadro mesmo recalcula
   window.V2_TOTAL_COMPRA = function (vao) { var t = 0; vao.forEach(function (x) { t += (+((x.q || {}).valor) || 0) * qtdDe(x.it.dataset.chave); }); return t ? ', total <b>' + reais(t) + '</b>' : ''; };
   function notasPend() { return $$('#v2nfp .nota input[type=checkbox]').some(function (x) { return x.checked !== x.defaultChecked; }); }
   window.V2_SO_NOTAS = function () { return notasPend() && !mudou('rec'); };
@@ -13961,7 +13972,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       + k0.ind.map(function (x) { return '<li>' + e2(nomeLimpoPeca(x.it, true)) + ': <b>marcada indisponível</b></li>'; }).join('')
       + k0.comprar.map(function (x) { return '<li>' + e2(nomeLimpoPeca(x.it, true)) + ': <b>marcada para comprar pelo kit</b></li>'; }).join('')
       + '</ul><div class="dica">Sem uma peça, o preço do kit não vale para ' + (nC === 1 ? 'a outra' : 'as outras') + '. Marque ' + (nC === 1 ? 'as duas' : 'todas') + ' como indisponíveis e escreva o motivo (e a cotação nova de cada uma, se houver).</div>'
-      + '<div class="bts"><button type="button" class="principal" id="v2afKitPSim">Marcar ' + (nC === 1 ? 'as duas' : 'todas') + ' como indisponíveis</button><button type="button" class="secundario" id="v2afKitPNao">Cancelar</button></div>', 'v2afKitPSim');
+      + '<div class="bts"><button type="button" class="principal" id="v2afKitPSim">Marcar ' + (nC === 1 ? 'as duas' : 'todas') + ' como indisponíveis</button><button type="button" class="secundario" id="v2afKitPNao">Cancelar</button></div>', 'v2afKitPNao');
     g('v2afKitPSim').onclick = function () {
       V2_BALAO.fechar(b, false); FILA = [];
       k0.comprar.forEach(function (x) { var bx = x.it.querySelector('.indisp'), bi = $$('button', x.it).filter(function (q) { return /abrirIndisp/.test(q.getAttribute('onclick') || ''); })[0]; if (bx && bi && bx.classList.contains('oculto') && typeof window.abrirIndisp === 'function') window.abrirIndisp(bi); });
@@ -14496,7 +14507,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     '#v2afAbas .v2af-bts3{display:flex !important;flex-wrap:wrap !important;gap:8px}html.v2toque.v2af #v2afAbas .v2af-bts3 button{flex:1 1 100% !important}',
     '.v2af-ul{margin:4px 0 6px;padding-left:18px}.v2af-ul li{margin:2px 0}',
     // aviso rápido (Salvo ✓ / amarelo): nasce abaixo da barra do topo, para não cobrir a placa e a etapa
-    'html.v2af #v2toast{pointer-events:none}html.v2toque.v2af #v2toast{top:var(--v2af-tt,12px)}html.v2toque.v2af #v2toast:not(.on){transform:translateY(calc(-100% - var(--v2af-tt,12px) - 24px))}html.v2pc.v2af #v2toast{max-width:calc(100vw - 24px);box-sizing:border-box}@media (max-width:420px){html.v2pc.v2af #v2toast{right:12px}}',
+    'html.v2af #v2toast{pointer-events:none}html.v2toque.v2af #v2toast{top:var(--v2af-tt,12px)}html.v2toque.v2af #v2toast{transition:opacity .2s,transform .2s,visibility 0s}html.v2toque.v2af #v2toast:not(.on){transform:translateY(-8px);opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility 0s .2s}html.v2pc.v2af #v2toast{max-width:calc(100vw - 24px);box-sizing:border-box}@media (max-width:420px){html.v2pc.v2af #v2toast{right:12px}}',
     '.v2af-selo{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:12px;line-height:18px;font-weight:700;white-space:nowrap;margin-left:8px}.v2af-selo.r{background:#ffeceb;color:#ae2e24}.v2af-selo.a{background:#fff7d6;color:#7f5f01}',
     'html.v2af.v2pc #comprador.v2c #fornItens > .item.v2af-atr::before{background:#e2483d !important}html.v2af.v2pc #comprador.v2c #fornItens > .item.v2af-sem::before{background:#e2b203 !important}',
     'html.v2pc.v2af #cotItens .cot.v2af-semprz .q-dias{background:#fff7d6 !important;border-color:#e2b203 !important}html.v2pc.v2af #comprador .v2-nomearq:not(:empty){display:block;margin:6px 0 0;word-break:break-word}html.v2pc.v2af #v2cLado .v2c-links a{display:inline-flex;align-items:center;min-height:28px}html.v2pc.v2af #v2cAcoes button.principal{white-space:normal;line-height:18px}',
