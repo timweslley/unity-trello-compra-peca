@@ -163,10 +163,33 @@ describe('5) aviso rápido não cobre a barra do topo', () => {
   it('no celular nasce 8 px abaixo da barra; sem barra, no lugar de sempre', () => { expect(topo({ bottom: 63.6 }, 800)).toBe(72); expect(topo(null, 800)).toBe(12); expect(topo({ bottom: 0 }, 800)).toBe(12); });
   it('piso de 12 px e teto de 40% da altura da janela', () => { expect(topo({ bottom: 300 }, 500)).toBe(200); expect(topo({ bottom: 2 }, 500)).toBe(12); });
   it('só o celular muda de lugar; some por inteiro quando fechado; não segura o toque', () => {
-    expect(fonte).toContain('html.v2toque.v2af #v2toast{top:var(--v2af-tt,12px)}'); expect(fonte).toContain('html.v2toque.v2af #v2toast:not(.on){transform:translateY(calc(-100% - var(--v2af-tt,12px) - 24px))}');
+    expect(fonte).toContain('html.v2toque.v2af #v2toast{top:var(--v2af-tt,12px)}'); expect(fonte).toContain('html.v2toque.v2af #v2toast:not(.on){transform:translateY(-8px);opacity:0;visibility:hidden;'); expect(fonte).not.toContain('translateY(calc(-100% - var(--v2af-tt');   // entra sem atravessar a barra do topo
     expect(fonte).not.toContain('html.v2af #v2toast{top:'); expect(fonte).toContain('html.v2af #v2toast{pointer-events:none}'); expect(fonte).toContain('if (!CEL) return;   // no computador o aviso fica à direita');
     expect(pagina).toContain('--v2af-tt');
   });
   it('no computador não sai da tela estreita', () => expect(fonte).toContain('html.v2pc.v2af #v2toast{max-width:calc(100vw - 24px);box-sizing:border-box}'));
   it('continua sendo aviso para o leitor de tela', () => expect(fonte).toContain("if (!t.getAttribute('role')) { t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); }"));
+});
+
+describe('3ª rodada (navegador real): quadro do kit e balões', () => {
+  it('rádio do quadro "Kit ou avulsas?" (em #autItens, fora de .item) não dá erro; rádio da peça continua valendo', () => {
+    const a = fonte.indexOf("if (r && r.type === 'radio' && r.closest('#autItens')) { var itR"), ini = fonte.lastIndexOf('function (e) {', a), fim = fonte.indexOf('}, true);', a);
+    expect(a).toBeGreaterThan(0);
+    let n = 0; const trata = new Function('totalAut', 'return ' + fonte.slice(ini, fim) + '};')(() => { n++; }) as (e: any) => void;
+    const item = { dataset: { jaSem: '1' } as Record<string, string> };
+    const radio = (dentro: boolean) => ({ type: 'radio', closest: (q: string) => (q === '#autItens' ? {} : q === '.item' && dentro ? item : null) });
+    expect(() => trata({ target: radio(false) })).not.toThrow(); expect(n).toBe(0); expect(item.dataset.jaSem).toBe('1');
+    trata({ target: radio(true) }); expect(n).toBe(1); expect(item.dataset.jaSem).toBeUndefined();
+    expect(fonte).not.toContain("delete r.closest('.item').dataset.jaSem");
+  });
+  it('quadro do kit: corpo com rolagem e botões fora dele, nos dois aparelhos', () => {
+    for (const x of ['#v2ktBal{display:flex;flex-direction:column;overflow:hidden !important;box-sizing:border-box}', 'html.v2pc #v2ktBal{max-height:calc(100vh - 16px) !important}', 'html.v2toque #v2ktBal{max-height:90vh !important}', '#v2ktBal > .v2kt-corpo{flex:1 1 auto;min-height:0;overflow-y:auto', "corpo.className = 'v2kt-corpo'", 'if (n !== bts0) corpo.appendChild(n);']) { expect(fonte).toContain(x); expect(pagina).toContain(x); }
+    expect(fonte).not.toContain('#v2ktBal > .bts{position:sticky');
+  });
+  it('prazo do kit com ponto de milhar na linha pendente e no quadro da autorização, igual ao balão', () => {
+    const tx = new Function(trecho('function prazoTx(d)', '\n') + '; return prazoTx;')() as (d: unknown) => string;
+    expect([tx('1200'), tx(1200), tx('1'), tx('90'), tx('')]).toEqual(['1.200 dias úteis', '1.200 dias úteis', '1 dia útil', '90 dias úteis', 'sem prazo']);
+    expect(fonte).toContain("(k.dias !== '' ? ' · ' + e2(prazoTx(k.dias)) : ' · sem prazo')");
+  });
+  it('balão "o kit só se compra inteiro" abre com o foco no Cancelar', () => expect(fonte).toContain("id=\"v2afKitPNao\">Cancelar</button></div>', 'v2afKitPNao');"));
 });
