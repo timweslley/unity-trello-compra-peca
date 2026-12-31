@@ -5081,6 +5081,11 @@ function v2PrevData(txt, iso, hoje) {
   var h = hoje || new Date(), d = new Date(+m[1], +m[2] - 1, +m[3]);
   return +m[1] !== h.getFullYear() || Math.abs(d - h) > 335 * 864e5 ? m[3] + '/' + m[2] + '/' + m[1] : t;
 }
+/* linha "Comprado de … previsão dd/MM" (vem só o texto curto): o ano sai da previsão do card com essa mesma data, se todas concordam */
+function v2PrevCard(curta, recebiveis, hoje) {
+  var isos = []; (recebiveis || (window.CARD && window.CARD.recebiveis) || []).forEach(function (r) { if (r && r.dueIso && String(r.dueTxt || '').replace(/\s*·.*$/, '') === String(curta) && isos.indexOf(r.dueIso) < 0) isos.push(r.dueIso); });
+  return isos.length === 1 ? v2PrevData(curta, isos[0], hoje) : String(curta);
+}
 (function () {
   /* 17/10/2026 (Weslley: "o app do Trello abre ainda pelo antigo"): o link ✏️/💰 do card (aberto pelo app, sem o Power-Up) não traz
      v2=1 — sem pu=1, srv=1 nem v2=0, vale a 2.0 quando o principal está na virada (PU_CFG.QUADROS_V2) */
@@ -7485,7 +7490,7 @@ function v2PrevData(txt, iso, hoje) {
     if (m) {
       var partes = m[1].split(/\s+-\s+/), forn = partes.length >= 3 ? partes[partes.length - 2] : (partes[1] || ''), val = partes.length >= 3 ? partes[partes.length - 1] : '';
       d.classList.add('v2c-feito');
-      d.innerHTML = '<span class="v2i v2i-check" aria-hidden="true"></span><b>Comprado</b>' + (forn ? ' de ' + txt(forn) : '') + (val ? ' · ' + txt(val).replace(/R\$ (?=\d)/g, 'R$\u00a0') : '') + (m[2] ? ' · previsão ' + txt(m[2]) : '') + (m[3] ? ' · recebido' : '');
+      d.innerHTML = '<span class="v2i v2i-check" aria-hidden="true"></span><b>Comprado</b>' + (forn ? ' de ' + txt(forn) : '') + (val ? ' · ' + txt(val).replace(/R\$ (?=\d)/g, 'R$\u00a0') : '') + (m[2] ? ' · previsão ' + txt(v2PrevCard(m[2])) : '') + (m[3] ? ' · recebido' : '');
       return;
     }
     var a = t.match(/^(?:\S+\s+)?(já autorizado|autorizado):\s*(.+?)\s+—\s+(R\$\s*[\d.,]+)(.*)$/i);
@@ -14027,7 +14032,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if ($$('#compraItens > .item').some(function (it) { try { var c = complDoItem(it, nomeLimpoPeca(it)); return c && c.status; } catch (e) { return false; } })) return [];
     return ss;
   }
-  window.V2_PRE_PARCIAL = function (bt) { if (!window.V2_BALAO || !vis(COMP)) return false; var l = preMarcadas(); if (!l.length) return false; if ($$('#compraItens .k-sel[data-v2af-tirou]').length) { confirmarPre(bt, l); return true; } perguntaPre(bt, l); return true; };
+  window.V2_PRE_PARCIAL = function (bt) { if (!window.V2_BALAO || !vis(COMP)) return false; var kf0 = []; try { kf0 = kitFaltandoTela(bt, true); } catch (x) {} if (kf0.length) { perguntaKitFalta(bt, kf0); return true; }   /* kit pela metade vem antes de qualquer outra pergunta */ var l = preMarcadas(); if (!l.length) return false; if ($$('#compraItens .k-sel[data-v2af-tirou]').length) { confirmarPre(bt, l); return true; } perguntaPre(bt, l); return true; };
   /* deixou as outras em "ainda não comprar": a que ficou marcada é a comprada, e o balão da compra lista e confirma */
   function confirmarPre(bt, l) { l.forEach(function (it) { var s = it.querySelector('.k-sel'); s.dataset.v2tocado = '1'; s.dataset.v2afPre = '1'; }); setTimeout(function () { clicar(bt); }, 0); }
   document.addEventListener('change', function (e) { var s = e.target && e.target.closest && e.target.closest('#compraItens .k-sel'); if (!s || !e.isTrusted) return; if (s.value) delete s.dataset.v2afTirou; else s.dataset.v2afTirou = '1'; }, true);
@@ -14222,8 +14227,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     });
     return out;
   }
-  function kitFaltandoTela(bt) {
-    var parc = bt.id === 'btnCompraParcial';   // no parcial, a peça só pré-marcada pela autorização fica de fora do envio
+  function kitFaltandoTela(bt, comPre) {
+    var parc = bt.id === 'btnCompraParcial' && !comPre;   // comPre: antes da pergunta das pré-marcadas, elas ainda contam como "vai comprar"   // no parcial, a peça só pré-marcada pela autorização fica de fora do envio
     return kitFaltando($$('#compraItens > .item').map(function (it) {
       var s0 = it.querySelector('.k-sel'), cots = []; try { cots = JSON.parse(it.dataset.cots || '[]'); } catch (e) {}
       var vai = s0 && !s0.disabled && s0.value !== '' && (!parc || s0.dataset.v2tocado === '1');
@@ -14567,14 +14572,18 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
      desde a abertura (CSS); 2) a lateral nasce com uma folga e os botões ficam no pé dela (margin-top:auto), então o que aparece ou
      some em cima não mexe neles; a altura só cresce, nunca encolhe, até trocar de aba, de card ou de tamanho de janela. */
   var BTL = { ch: '', card: null, h: 0 }, FOLGA_LADO = 72;
-  function alturaLado(natural, maxima, guardada) { return Math.max(guardada || 0, Math.min(maxima, natural + (guardada ? 0 : FOLGA_LADO))); }
+  function alturaLado(natural, maxima, guardada) { return Math.min(maxima, Math.max(guardada || 0, natural + (guardada ? 0 : FOLGA_LADO))); }   // nunca passa do que cabe na janela
+  function cabeLado(maxCss, altJanela, topo) { return Math.max(120, Math.min(maxCss, altJanela - topo - 12)); }   // o pé da lateral fica 12 px acima do pé da janela, medido do topo real dela
   function segurarBotoes() {
     var ld = g('v2cLado'), ac = g('v2cAcoes'); if (!ld || !ac || !vis(ac)) return;
     var cs = getComputedStyle(ld), mh = parseFloat(cs.maxHeight);
     if (!(mh > 0) || cs.position !== 'sticky') { if (ld.style.minHeight) ld.style.minHeight = ''; BTL.h = 0; return; }   // tela estreita: a lateral vai para baixo do conteúdo
     var ch = abaAtual() + '|' + innerWidth + '|' + innerHeight, novo = BTL.ch !== ch || BTL.card !== window.CARD;
-    if (novo) { BTL = { ch: ch, card: window.CARD, h: 0 }; ld.style.minHeight = ''; }
-    var h = alturaLado(novo ? ld.offsetHeight : Math.max(ld.offsetHeight, ld.scrollHeight), mh, BTL.h); BTL.h = h;
+    if (novo) { BTL = { ch: ch, card: window.CARD, h: 0, topo: 0 }; ld.style.minHeight = ''; }
+    // topo real da lateral: com a página no alto ela começa mais embaixo que o "top" do sticky (a conta antiga usava só a altura máxima do CSS
+    // e a lateral passava 34 px do pé da janela); vale o topo mais baixo já visto, que é o da página sem rolar
+    BTL.topo = Math.max(BTL.topo || 0, Math.round(ld.getBoundingClientRect().top), parseFloat(cs.top) || 0);
+    var h = alturaLado(novo ? ld.offsetHeight : Math.max(ld.offsetHeight, ld.scrollHeight), cabeLado(mh, innerHeight, BTL.topo), BTL.h); BTL.h = h;
     if (ld.style.minHeight !== h + 'px') ld.style.minHeight = h + 'px';
   }
   /* prazo com 4 ou mais dígitos nas linhas que a tela clássica monta: ponto de milhar, como no balão (só texto na tela; campo e opção de lista ficam como estão) */
