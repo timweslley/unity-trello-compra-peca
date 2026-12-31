@@ -5074,6 +5074,13 @@ iniciar();
   html.v2toque #comprador .rodape > button.v2-curto { flex:0 1 auto; }
 </style>
 <script>
+/* 31/12/2026: previsão de chegada em outro ano (ou a mais de 11 meses) aparece com o ano — "04/02" no fim de dezembro parecia data passada.
+   txt = data curta que o robô manda (dd/MM · …); iso = aaaa-mm-dd; hoje só para teste. */
+function v2PrevData(txt, iso, hoje) {
+  var t = String(txt || '').replace(/\s*·.*$/, ''), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return t;
+  var h = hoje || new Date(), d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return +m[1] !== h.getFullYear() || Math.abs(d - h) > 335 * 864e5 ? m[3] + '/' + m[2] + '/' + m[1] : t;
+}
 (function () {
   /* 17/10/2026 (Weslley: "o app do Trello abre ainda pelo antigo"): o link ✏️/💰 do card (aberto pelo app, sem o Power-Up) não traz
      v2=1 — sem pu=1, srv=1 nem v2=0, vale a 2.0 quando o principal está na virada (PU_CFG.QUADROS_V2) */
@@ -7620,7 +7627,7 @@ iniciar();
       var tags = document.createElement('span'); tags.className = 'v2c-tags';
       if (m) tags.insertAdjacentHTML('beforeend', '<span class="v2c-fornt" title="Fornecedor">' + txt(m[2].trim()) + '</span>');
       var smP = semPrazoNome(r), atras = !smP && r.dueIso && r.dueIso < hojeIso();
-      tags.insertAdjacentHTML('beforeend', '<span class="v2c-prev' + (atras ? ' v2c-atras' : '') + '" title="Previsão de chegada">' + (r.dueTxt && !smP ? 'Previsão ' + txt(String(r.dueTxt).replace(/\s*·.*$/, '')) + (atras ? ' · atrasada' : '') : 'Sem previsão') + '</span>');
+      tags.insertAdjacentHTML('beforeend', '<span class="v2c-prev' + (atras ? ' v2c-atras' : '') + '" title="Previsão de chegada">' + (r.dueTxt && !smP ? 'Previsão ' + txt(v2PrevData(r.dueTxt, r.dueIso)) + (atras ? ' · atrasada' : '') : 'Sem previsão') + '</span>');
       st.insertAdjacentElement('afterend', tags);
       var titR = document.createElement('span'); titR.className = 'v2c-tit'; st.insertAdjacentElement('beforebegin', titR); titR.appendChild(st); titR.appendChild(tags);
       it.setAttribute('role', 'group'); it.setAttribute('aria-labelledby', st.id);
@@ -9570,7 +9577,7 @@ document.addEventListener('input', function (e) {
       });
       var smP = semPrazoNome(r), atras = !smP && r.dueIso && r.dueIso < hojeIso();
       var s = document.createElement('span'); s.className = 'vc-prev' + (atras ? ' vc-atras' : '');
-      s.textContent = r.dueTxt && !smP ? 'Previsão ' + String(r.dueTxt).replace(/\s*·.*$/, '') + (atras ? ' · atrasada' : '') : 'Sem previsão';
+      s.textContent = r.dueTxt && !smP ? 'Previsão ' + v2PrevData(r.dueTxt, r.dueIso) + (atras ? ' · atrasada' : '') : 'Sem previsão';
       tp.appendChild(s);
     });
     // "Chegou tudo": só marca as caixas (a pessoa ainda confere data/prateleira e registra)
@@ -14201,6 +14208,38 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
       return { it: it, aberta: !!it.querySelector('.indisp:not(.oculto)'), aut: aut, cots: cots, sel: s0 && !s0.disabled ? s0.value : '' };
     }));
   }
+  /* a outra metade: uma peça marcada para comprar pelo kit e outra do mesmo kit em "ainda não comprar" (o servidor recusa depois).
+     itens: [{ aberta, comprada, cots, sel }]; peça já comprada ou marcada indisponível não conta como faltando. */
+  function kitFaltando(itens) {
+    var out = [];
+    itens.forEach(function (x) {
+      var q = !x.aberta && !x.comprada && x.sel !== '' && x.sel != null ? (x.cots || [])[+x.sel] : null; if (!q || !q.kit) return;
+      var falta = itens.filter(function (y) { return y !== x && !y.aberta && !y.comprada && (y.sel === '' || y.sel == null) && (y.cots || []).some(function (c) { return c.kit && c.kit.id === q.kit.id; }); });
+      if (!falta.length) return;
+      var gr = out.filter(function (o) { return o.id === q.kit.id; })[0];
+      if (!gr) out.push(gr = { id: q.kit.id, forn: q.fornecedor, total: q.kit.total, n: q.kit.n, comprar: [], falta: [] });
+      gr.comprar.push(x); falta.forEach(function (y) { if (gr.falta.indexOf(y) < 0) gr.falta.push(y); });
+    });
+    return out;
+  }
+  function kitFaltandoTela(bt) {
+    var parc = bt.id === 'btnCompraParcial';   // no parcial, a peça só pré-marcada pela autorização fica de fora do envio
+    return kitFaltando($$('#compraItens > .item').map(function (it) {
+      var s0 = it.querySelector('.k-sel'), cots = []; try { cots = JSON.parse(it.dataset.cots || '[]'); } catch (e) {}
+      var vai = s0 && !s0.disabled && s0.value !== '' && (!parc || s0.dataset.v2tocado === '1');
+      return { it: it, aberta: !!it.querySelector('.indisp:not(.oculto)'), comprada: !s0 || s0.disabled || it.classList.contains('v2c-comprada') || !!it.querySelector('.v2c-feito, .k-agora'), cots: cots, sel: vai ? s0.value : '' };
+    }));
+  }
+  function textoKitFalta(n) { return n === 2 ? 'Compre as duas juntas ou deixe as duas para depois.' : 'Compre todas juntas ou deixe todas para depois.'; }
+  function perguntaKitFalta(bt, l) {
+    var k0 = l[0], rot = 'Kit ' + e2(k0.forn) + (k0.total ? ' ' + reais(+k0.total) : '') + (k0.n ? ' (' + pecas(+k0.n) + ')' : '');
+    var b = balao('v2afKitF', bt, '<p class="v2-bt">' + rot + ': o kit só se compra inteiro</p><ul class="v2af-ul">'
+      + k0.falta.map(function (x) { return '<li>' + e2(nomeLimpoPeca(x.it, true)) + ': <b>ainda não comprar</b></li>'; }).join('')
+      + k0.comprar.map(function (x) { return '<li>' + e2(nomeLimpoPeca(x.it, true)) + ': <b>marcada para comprar pelo kit</b></li>'; }).join('')
+      + '</ul><div class="dica">' + textoKitFalta(k0.falta.length + k0.comprar.length) + '</div>'
+      + '<div class="bts"><button type="button" class="principal" id="v2afKitFNao">Voltar</button></div>', 'v2afKitFNao');
+    g('v2afKitFNao').onclick = function () { FILA = []; V2_BALAO.fechar(b, false); var s1 = k0.falta[0].it.querySelector('.k-sel'); if (s1) irAo({ campo: s1 }); };
+  }
   function perguntaKitPartido(bt, l) {
     var k0 = l[0], nC = k0.comprar.length, rot = 'Kit ' + e2(k0.forn) + (k0.total ? ' ' + reais(+k0.total) : '') + (k0.n ? ' (' + pecas(+k0.n) + ')' : '');
     var b = balao('v2afKitP', bt, '<p class="v2-bt">' + rot + ': o kit só se compra inteiro</p><ul class="v2af-ul">'
@@ -14269,6 +14308,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (outras.length && LIB_ABA !== outras.map(assinatura).join('\u0002')) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaAbas(bt, k, outras); }
     if (k === 'rec' && coletaPend() && (mudou('rec') || notasPend()) && LIB_COL !== vl(g('v2kPeca')) + '|' + vl(g('v2kMotivo'))) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaColeta(bt); }
     if (k === 'compra') { var kp = []; try { kp = kitPartidoTela(); } catch (x) {} if (kp.length) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaKitPartido(bt, kp); } }
+    if (k === 'compra') { var kf = []; try { kf = kitFaltandoTela(bt); } catch (x) {} if (kf.length) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaKitFalta(bt, kf); } }
     if (bt.id === 'btnCompraParcial') { var li = indispPend(); if (li.length && LIB_IND !== chaveInd(li)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaIndisp(bt, li); } }
     if (k === 'cot' && !(bt.id === 'btnCotacao' && $$('#cotItens > .item').some(function (it) { return cotada(it) === 'pend'; }))) { var sp = semPrazo(); if (sp.length && LIB_PRZ !== chavePrz(sp)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaPrazo(bt, sp); }
       var pa = prazosAltos('cot', bt); if (pa.length && LIB_ALTO !== chaveAlto(pa)) { e.preventDefault(); e.stopImmediatePropagation(); return perguntaAlto(bt, pa); } }
@@ -14521,18 +14561,21 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var v = LADO.h + 'px'; if (et.style.minHeight !== v) { et.style.boxSizing = 'border-box'; et.style.minHeight = v; if (ld.scrollHeight > ld.clientHeight + 1) { LADO.h = LADO.res = 0; et.style.minHeight = ''; } }
   }
 
-  /* computador: o botão principal da lateral não sobe quando o trecho de cima encolhe (clique mirado nele caía no botão de baixo).
-     Guarda a posição mais baixa que o botão já teve nesta aba e completa com margem; se a lateral passar a rolar, solta. */
-  var BTL = { ch: '', card: null, top: 0 };
-  function margemBotoes(nat, max, extra) { return { top: Math.max(max, nat), margem: Math.max(0, Math.max(max, nat) - nat) }; }
+  /* computador: o botão principal da lateral fica sempre no mesmo lugar. Causa do pulo (31/12): ao marcar um rádio apareciam
+     "Alterações não salvas" (dentro do quadro dos botões) e mais uma linha no "o que falta"; a lateral deixava de caber, entrava no
+     modo apertado (.v2c-aperto esconde as linhas do resumo) e o botão subia 160 px. Agora: 1) a linha do estado tem o lugar reservado
+     desde a abertura (CSS); 2) a lateral nasce com uma folga e os botões ficam no pé dela (margin-top:auto), então o que aparece ou
+     some em cima não mexe neles; a altura só cresce, nunca encolhe, até trocar de aba, de card ou de tamanho de janela. */
+  var BTL = { ch: '', card: null, h: 0 }, FOLGA_LADO = 72;
+  function alturaLado(natural, maxima, guardada) { return Math.max(guardada || 0, Math.min(maxima, natural + (guardada ? 0 : FOLGA_LADO))); }
   function segurarBotoes() {
     var ld = g('v2cLado'), ac = g('v2cAcoes'); if (!ld || !ac || !vis(ac)) return;
-    if (!ld._v2afObs) { ld._v2afObs = new MutationObserver(function () { try { segurarBotoes(); } catch (e) {} }); ld._v2afObs.observe(ld, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class'] }); }   // antes de pintar: sem piscar
-    var ch = abaAtual() + '|' + innerWidth + '|' + innerHeight; if (BTL.ch !== ch || BTL.card !== window.CARD) BTL = { ch: ch, card: window.CARD, top: 0 };
-    var bt = $$('button.principal', ac).filter(vis)[0] || ac, extra = parseFloat(ac.style.marginTop) || 0;
-    var r = margemBotoes(Math.round(bt.getBoundingClientRect().top - ld.getBoundingClientRect().top + ld.scrollTop - extra), BTL.top, extra); BTL.top = r.top;
-    if (r.margem !== extra) ac.style.marginTop = r.margem ? r.margem + 'px' : '';
-    if (r.margem && ld.scrollHeight > ld.clientHeight + 1) { ac.style.marginTop = ''; BTL.top = 0; }
+    var cs = getComputedStyle(ld), mh = parseFloat(cs.maxHeight);
+    if (!(mh > 0) || cs.position !== 'sticky') { if (ld.style.minHeight) ld.style.minHeight = ''; BTL.h = 0; return; }   // tela estreita: a lateral vai para baixo do conteúdo
+    var ch = abaAtual() + '|' + innerWidth + '|' + innerHeight, novo = BTL.ch !== ch || BTL.card !== window.CARD;
+    if (novo) { BTL = { ch: ch, card: window.CARD, h: 0 }; ld.style.minHeight = ''; }
+    var h = alturaLado(novo ? ld.offsetHeight : Math.max(ld.offsetHeight, ld.scrollHeight), mh, BTL.h); BTL.h = h;
+    if (ld.style.minHeight !== h + 'px') ld.style.minHeight = h + 'px';
   }
   /* prazo com 4 ou mais dígitos nas linhas que a tela clássica monta: ponto de milhar, como no balão (só texto na tela; campo e opção de lista ficam como estão) */
   function milharTx(v) { return v.replace(/(^|[^\d.,])(\d{4,})(?= (?:dias? út|d\.u\.))/g, function (x, a, n) { return a + n.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }); }
@@ -14545,6 +14588,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var ab = COMP.querySelector(':scope > .abas'); if (!ab) return;
     if (!ab._v2afRola) { ab._v2afRola = 1; ab.addEventListener('scroll', function () { try { sinalAbasCel(); } catch (e) {} }, { passive: true }); }
     var mais = ab.scrollWidth - ab.clientWidth - ab.scrollLeft > (ab.classList.contains('v2af-mais') ? 30 : 6); if (ab.classList.contains('v2af-mais') !== mais) ab.classList.toggle('v2af-mais', mais);
+    var menos = ab.scrollLeft > 6; if (ab.classList.contains('v2af-menos') !== menos) ab.classList.toggle('v2af-menos', menos);
   }
 
   /* ---------- situação de cada peça: a mesma cor do computador ---------- */
@@ -14783,7 +14827,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     F + '#v2nav #v2afParc{flex:0 0 84px;font-size:14px;line-height:18px;padding:4px 6px;white-space:normal}' + F + '#v2nav #v2seguir{font-size:15px;line-height:19px;padding:4px 8px}' + F + '#v2nav #v2voltar{padding:4px 10px}',
     // celular: rodapé com 3 botões cabe (texto quebra em duas linhas); fileira de abas mais justa e com sombra quando tem aba escondida à direita
     T + '> div > .rodape button{white-space:normal !important;min-width:0;line-height:18px !important;overflow-wrap:break-word}' + T + '> div > .rodape:has(> button:not(.oculto):not([hidden]) ~ button:not(.oculto):not([hidden]) ~ button:not(.oculto):not([hidden])) button{flex:1 1 0 !important;font-size:14px !important;padding-left:4px !important;padding-right:4px !important}',
-    T + '> .abas{gap:4px !important}' + T + '> .abas .aba:not(.oculto){padding:0 10px !important;font-size:14px}' + T + '> .abas.v2af-mais::after{content:"";position:sticky;right:-12px;z-index:3;flex:0 0 24px;align-self:stretch;margin-left:-24px;pointer-events:none;background:linear-gradient(to right,rgba(9,30,66,0),rgba(9,30,66,.22))}',
+    T + '> .abas{gap:4px !important}' + T + '> .abas .aba:not(.oculto){padding:0 10px !important;font-size:14px}' + T + '> .abas.v2af-mais::after{content:"";position:sticky;right:-12px;z-index:3;flex:0 0 24px;align-self:stretch;margin-left:-24px;pointer-events:none;background:linear-gradient(to right,rgba(9,30,66,0),rgba(9,30,66,.22))}' + T + '> .abas.v2af-menos::before{content:"";position:sticky;left:-12px;z-index:3;flex:0 0 24px;align-self:stretch;margin-right:-28px;pointer-events:none;background:linear-gradient(to left,rgba(9,30,66,0),rgba(9,30,66,.22))}',
     'html.v2toque.v2af{scroll-padding:calc(var(--v2topoH,64px) + 8px) 0 104px}',
     'html.v2toque #erroComprador li{margin:4px 0}html.v2toque.v2af :is(#erroComprador,#v2erroPasso) .v2af-irerro{min-height:44px !important;display:flex;align-items:center;font-size:15px !important}',
     'html.v2.v2af label.v2-btnarq:has(+ input:focus-visible){outline:3px solid #0c66e4 !important;outline-offset:2px !important}html.v2 .escolha button{justify-content:flex-start !important;text-align:left !important}html.v2pc.v2af #v2cLado > :is(#v2cResumo,#v2cEtapas,#v2cTotais,#v2cAcoes){flex-shrink:0}',
@@ -14821,6 +14865,8 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     T + '#retItens > .item > .item-topo{flex-wrap:wrap}' + T + '#retItens > .item > .item-topo > strong{flex:1 1 60%;min-width:0;overflow-wrap:anywhere}' + T + '#fornItens > .item > .item-topo{display:flex;flex-wrap:wrap;gap:4px 8px}' + T + '#fornItens .v2af-selo{margin-left:0;font-size:13px}',
     'html.v2af.v2pc :is(#itens,#itensPart) > .item > .item-topo button.perigo:not(.v2-armado){background:#fff !important;color:#ae2e24 !important;border:1px solid #c9372c !important}html.v2af.v2pc :is(#itens,#itensPart) > .item > .item-topo button.perigo:not(.v2-armado)::after{color:#ae2e24 !important}html.v2af.v2pc :is(#itens,#itensPart) > .item > .item-topo button.perigo:not(.v2-armado):hover{background:#ffeceb !important}',
     'html.v2af.v2pc #comprador :is(.prev,.cancel) button{border-radius:6px !important}',
+    // lateral: botões no pé e a linha "Alterações não salvas" com o lugar guardado (não empurra nem muda a altura do quadro dos botões)
+    'html.v2pc.v2af #v2cLado{box-sizing:border-box}html.v2pc.v2af #v2cLado > #v2cAcoes{margin-top:auto}html.v2pc.v2af #v2cLado #v2cEstado{min-height:34px;box-sizing:border-box}html.v2pc.v2af #v2cLado #v2cEstado:empty{display:flex !important;visibility:hidden}',
     '.v2af-fora{display:inline-block;flex:0 0 auto;max-width:100%;padding:1px 8px;border-radius:4px;background:#fff7d6;border:1px solid #e2b203;color:#7f5f01;font-size:13px;line-height:20px;font-weight:600}',
     'html.v2toque #v2ktBal{background:#fff !important}html.v2toque #v2ktBal input[type=checkbox]{width:24px;height:24px;min-height:0;flex:0 0 24px;margin:0}html.v2toque #painelCot.leitura #v2ktBarra:not(:has(.v2kt-pend)){display:none}',
     '.v2af-salvo{margin:6px 0 0;padding:6px 10px;border-radius:4px;background:#dcfff1;color:#216e4e;font-size:14px;line-height:20px;font-weight:600}',
