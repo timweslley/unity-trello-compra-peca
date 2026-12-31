@@ -88,7 +88,8 @@ function vdf_alterarPrevisao(token, p) {
       L.push('REMOVIDA: ' + c.a.fornecedor + ' - ' + nomeP + ' - ' + vd_valorBR_(c.a.valor));
       L.push('**' + c.a.fornecedor + '**');
       L.push(nomeP + (tm ? ' - ' + tm : '') + ' - ' + vd_valorBR_(c.a.valor) + ' - ' + c.dias + (c.dias === '1' ? ' dia útil' : ' dias úteis'));
-      L.push('OBS ' + nomeP + ': (prazo alterado) ' + c.motivo);
+      var obsP = 'OBS ' + nomeP + ': (prazo alterado) ' + c.motivo;   // 31/12/2026: mesmo motivo outra vez não repete a observação
+      if (String(card.desc || '').split('\n').every(function (l) { return l.trim() !== obsP.trim(); })) L.push(obsP);
     });
     var div = vd_dividir_(card.desc);
     vd_backup_(card, 'prazo autorizado alterado por ' + me.username);

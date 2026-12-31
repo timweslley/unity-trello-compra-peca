@@ -296,7 +296,8 @@ function vd_dividir_(desc) {
 function vd_campo_(txt, rotulos) {
   var re = new RegExp('^\\s*(?:' + rotulos + ')\\s*[:\\-–]\\s*(.*)$', 'im');
   var m = vd_limpar_(txt).match(re);
-  return m ? m[1].trim() : '';
+  var v = m ? m[1].trim() : '';   // 31/12/2026: campo vazio pegava a linha de baixo (ANO vazio virava CHASSI: 9BW…)
+  return /^(MODELO|VE[IÍ]CULO|ANO[^:]{0,25}|MOTOR[^:]{0,12}|VERS[ÃA]O|CHASSIS?|PLACA|COR|SEGURADORA|SINISTRO|ORDEM|UNIDADE|TIPO|PE[ÇC]AS?)\s*:/i.test(v) ? '' : v;
 }
 
 var VD_ROT = {
@@ -3312,7 +3313,7 @@ function vd_textoLegado_(desc) {
   var linhas = resto.split('\n').slice(1);
   for (var i = 0; i < linhas.length; i++) {
     var l = vd_limpar_(linhas[i]).trim();
-    if (/^COTA[ÇC][ÃA]O\s+\d{1,2}\/|^AUTORIZA[ÇC][ÃA]O\s+\d|^DEVOLVIDA PARA COTA|^COMPRAD[OA]\s*:|^AUTORIZAD[OA]\s*:/i.test(l)) break;
+    if (/^COTA[ÇC][ÃA]O\s+\d{1,2}\/|^AUTORIZA[ÇC][ÃA]O\s+\d|^DEVOLVIDA PARA COTA|^COMPRAD[OA]\s*:|^(N[ÃA]O )?AUTORIZAD[OA]\s*:/i.test(l)) break;
     if (!l || /^\(texto que estava/i.test(l) || /^↳/.test(l)) continue;
     if (/^(MODELO|ANO|MOTOR\/VERS[ÃA]O|CHASSI|PLACA|COR|SEGURADORA|SINISTRO|TIPO)\s*[:\-]/i.test(l)) continue;
     out.push(linhas[i]);

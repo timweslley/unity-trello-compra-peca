@@ -12,7 +12,7 @@ var VD_SEGURADORAS = [
   ['TOKIO', /\bTOKIO\b/], ['MAPFRE', /\bMAPFRE\b/], ['SURA', /\bSURA\b/], ['ZURICH', /\bZURICH\b/],
   ['SUHAI', /\bSUHAI\b/], ['MITSUI', /\bMITSUI\b/], ['EZZE', /\bEZZE\b/], ['DARWIN', /\bDARWIN\b/],
   ['AMERICAS', /\bAMERICAS\b/], ['SOMPO', /\bSOMPO\b/], ['GENERALI', /\bGENERALI\b/], ['ALFA', /\bALFA SEGURADORA\b/],
-  ['JUSTOS', /\bJUSTOS\b/], ['PIER', /\bPIER SEGURADORA\b/], ['COONECTA', /\bCOONECTA\b/], ['PORTO', /\bPORTO\b/]
+  ['JUSTOS', /\bJUSTOS\b/], ['PIER', /\bPIER SEGURADORA\b/], ['COONECTA', /\bCOONECTA\b/], ['YOUSE', /\bYOUSE\b/], ['PORTO', /\bPORTO\b/]
 ];
 
 /** Nome de seguradora (texto livre do card ou do documento) -> chave da lista VD_SEGURADORAS ('' se não for seguradora conhecida). */
@@ -254,7 +254,10 @@ function vd_lerOrcamento_(texto) {
   }
   if (!r.seguradora && fortesSeg.length) { r.seguradora = fortesSeg[0]; if (fortesSeg.length === 1) r.seguradoraForte = true; }
   // 23/12/2026 (RWE9J76, BMW azul da Youse): "Seguradora / Cor / azul" no cabeçalho do Cilia virava seguradora AZUL — a cor do carro não conta
-  var USeg = U.replace(/\b(COR|IMPREGNACAO|FABRICACAO):? AZUL\b/g, '$1 ');
+  var USeg = U.replace(/\b(COR|IMPREGNACAO|FABRICACAO):? AZUL\b/g, '$1 ')
+    // 31/12/2026 (MME1B45, O.S. 3589, Youse): o endereço "Jardim Porto Alegre" virava seguradora PORTO — bairro, rua e cidade não contam
+    .replace(/\b(JARDIM|JD\.?|BAIRRO:?|VILA|PARQUE|RUA|R\.|AV\.?|AVENIDA|LOTEAMENTO|CIDADE:?|MUNICIPIO:?) PORTO\b(?! SEGURO)/g, '$1 ')
+    .replace(/\bPORTO (ALEGRE|VELHO|BELO|FERREIRA|NACIONAL|UNIAO|FELIZ|REAL|RICO|CALVO|MENDES|BARREIRO|AMAZONAS|VITORIA)\b/g, ' ');
   for (var s2 = 0; s2 < VD_SEGURADORAS.length && !r.seguradora; s2++) {
     if (VD_SEGURADORAS[s2][1].test(USeg)) r.seguradora = VD_SEGURADORAS[s2][0];
   }

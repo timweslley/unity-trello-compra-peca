@@ -682,7 +682,7 @@ function vdf_montarCard_(c, lista, me) {
     pecas: (function () {
       return an.pecas.map(function (p) { return { pneu: p.pneu, codigo: p.codigo, acessorio: !!p.acessorio, descricao: p.descricao, tipos: p.tipos, medida: p.medida, categoria: p.categoria, marca: p.marca, qtd: p.qtd, particular: vdf_pecaParticular_(p, c, an), partPor: p.partPor || '', complemento: !!p.complemento, compData: p.compData || '', compStatus: p.compStatus || '', compPor: p.compPor || '', valorOrc: vd_valorOrcTxt_(p.valorOrc), obs: p.obs || '', foto: !!p.foto, travada: vdf_travaPeca_(p, autorizadas, c), podeAut: vdf_podeAutorizarPeca_(me, c, an, p, criador), chave: vd_chavePeca_(p), nome: vd_nomePeca_(p) }; })
         // peças "não comprar": o formulário de edição mostra (chip marcado); cotação/autorização/compra não (sem chave)
-        .concat((an.naoComprar || []).map(function (p) { return { pneu: p.pneu, codigo: p.codigo, acessorio: !!p.acessorio, descricao: p.descricao, tipos: p.tipos, medida: p.medida, categoria: p.categoria, marca: p.marca, qtd: p.qtd, particular: false, partPor: '', complemento: !!p.complemento, compData: p.compData || '', naoComprar: true, naoMotivo: p.naoMotivo || '', valorOrc: vd_valorOrcTxt_(p.valorOrc), obs: p.obs || '', travada: '', podeAut: false, chave: '', nome: vd_nomePeca_(p) }; }));
+        .concat((an.naoComprar || []).map(function (p) { return { pneu: p.pneu, codigo: p.codigo, acessorio: !!p.acessorio, descricao: p.descricao, tipos: p.tipos, medida: p.medida, categoria: p.categoria, marca: p.marca, qtd: p.qtd, particular: false, partPor: '', complemento: !!p.complemento, compData: p.compData || '', naoComprar: true, naoMotivo: p.naoMotivo || '', valorOrc: vd_valorOrcTxt_(p.valorOrc), obs: p.obs || '', travada: '', podeAut: false, chave: '', chaveNao: vd_chavePeca_(p), podeVoltar: vdf_naoVoltaAqui_(lista) && vdf_podeAutorizarPeca_(me, c, an, p, criador), nome: vd_nomePeca_(p) }; }));
     })(),
     padrao: an.pecas.length > 0 || (an.naoComprar || []).length > 0,
     cotacoes: (function () { try { return vd_cotacoesDaDescricao_(c.desc, an.pecas); } catch (e) { return { cotacoes: [], nt: [] }; } })(),
@@ -693,6 +693,7 @@ function vdf_montarCard_(c, lista, me) {
     anexos: vdf_anexosDoCard_(c.attachments),
     todosAnexos: vdf_todosAnexos_(c.attachments, vd_prop_('VD_URL_FORM', VD.URL_FORM)),
     autorizadas: autorizadas,
+    autRecusadas: (function () { try { return vdf_autRecusadas_(c.id, vd_cotacoesDaDescricao_(c.desc, an.pecas).cotacoes, autorizadas); } catch (e) { return []; } })(),   // 31/12/2026: "não autorizar" guardado
     devolucao: (function () { try { return vd_ultimaDevolucao_(c.desc); } catch (e) { return null; } })(),
     obsAutorizacao: (function () { try { return vd_obsAutorizacoes_(c.desc); } catch (e) { return []; } })(),   // 11/11/2026: aviso de quem autorizou, em destaque para o comprador
     podeAutorizar: vdf_podeAutorizar_(me, c, an),
@@ -1539,7 +1540,7 @@ function vd_cotacoesDaDescricao_(desc, pecas) {
       forn = '';
       return;
     }
-    if (/^COMPRAD[OA]\s*:/i.test(l) || /^AUTORIZAD[OA]\s*:/i.test(l) || /^(RE)?COTA[ÇC][ÃA]O\s+\d{1,2}\/\d{1,2}/i.test(l) || /^AUTORIZA[ÇC][ÃA]O\s+\d{1,2}\/\d{1,2}/i.test(l) || /^DEVOLVIDA PARA COTA/i.test(l) || /^MANTIDA\s*\(comprada\)/i.test(l) || /^OBS GERAL\s*:/i.test(l) || /^\(texto que estava/i.test(l)) { if (/^(AUTORIZA|DEVOLVIDA)/i.test(l)) forn = ''; return; }
+    if (/^COMPRAD[OA]\s*:/i.test(l) || /^(N[ÃA]O )?AUTORIZAD[OA]\s*:/i.test(l) || /^(RE)?COTA[ÇC][ÃA]O\s+\d{1,2}\/\d{1,2}/i.test(l) || /^AUTORIZA[ÇC][ÃA]O\s+\d{1,2}\/\d{1,2}/i.test(l) || /^DEVOLVIDA PARA COTA/i.test(l) || /^MANTIDA\s*\(comprada\)/i.test(l) || /^OBS GERAL\s*:/i.test(l) || /^\(texto que estava/i.test(l)) { if (/^(AUTORIZA|DEVOLVIDA)/i.test(l)) forn = ''; return; }
     /* SEM COTAÇÃO <peça>: motivo — comprador justificou por que não cotou a peça */
     var ms = l.match(/^SEM COTA[ÇC][ÃA]O\s+(.+?)\s*:\s*(.+)$/i);
     if (ms) {
@@ -2134,8 +2135,21 @@ function vdf_descComCotacao_(card, an, me, cots, nt, obs, semCot, rem) {
   rem.forEach(function (r) { L.push('REMOVIDA: ' + r.fornecedor + ' - ' + (r.peca.pneu ? 'PNEU ' + String(r.peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(r.peca)) + ' - ' + vd_valorBR_(r.valor)); });
   ordem.forEach(function (f) { L.push('**' + f + '**'); L = L.concat(grupos[f]); });
   nt.forEach(function (f) { if (!grupos[f]) L.push('**' + f + ' - NT**'); });
-  obs.forEach(function (o) { L.push('OBS ' + vd_nomePeca_(o.peca) + ': ' + o.texto); });
-  semCot.forEach(function (s) { L.push('SEM COTAÇÃO ' + (s.peca.pneu ? 'PNEU ' + String(s.peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(s.peca)) + ': ' + s.texto); });
+  /* 31/12/2026: enviar de novo a mesma observação (ou o mesmo motivo de não cotar) repetia a linha na descrição e no formulário.
+   * O envio continua valendo; só a linha que o card já tem, igual, não entra outra vez. */
+  var jaTem = { obs: [], semCot: [] }, limpo = function (t) { return vd_limpar_(String(t || '')).replace(/\s+/g, ' ').trim(); };
+  try { jaTem = vd_cotacoesDaDescricao_(card.desc, an.pecas); } catch (e) {}
+  obs.forEach(function (o) {
+    var ch = vd_chavePeca_(o.peca);
+    if (jaTem.obs.some(function (x) { return x.chave === ch && limpo(x.texto) === limpo(o.texto); })) return;
+    L.push('OBS ' + vd_nomePeca_(o.peca) + ': ' + o.texto);
+  });
+  semCot.forEach(function (s) {
+    var ult = jaTem.semCot.filter(function (x) { return x.chave === vd_chavePeca_(s.peca); }).pop();
+    if (ult && limpo(ult.texto) === limpo(s.texto)) return;
+    L.push('SEM COTAÇÃO ' + (s.peca.pneu ? 'PNEU ' + String(s.peca.medida || '').replace(/\s+/g, '') : vd_nomePeca_(s.peca)) + ': ' + s.texto);
+  });
+  if (L.length === 1) return card.desc;   // só repetições: a descrição fica como está
 
   var div = vd_dividir_(card.desc);
   var resto = div.temMarcador ? div.resto.replace(/\s+$/, '') : VD.MARCADOR;
@@ -2230,6 +2244,8 @@ function vd_autorizacoesDaDescricao_(desc, pecas) {
     if (mk) { var kk = vd_semAcento_(mk[1]).replace(/\s+/g, ' ').trim(); if (antes[kk]) porChave[kk] = antes[kk]; return; }
     var rmA = vdf_lerRemocao_(l, chaves);
     if (rmA) { if (rmA.tipo === 'INDISPONIVEL' && rmA.chave && porChave[rmA.chave] && porChave[rmA.chave].fornecedor === rmA.forn) delete porChave[rmA.chave]; return; }
+    var na = l.match(/^N[ÃA]O AUTORIZADA\s*:\s*(.+)$/i);   // 31/12/2026: autorização retirada por quem autoriza (a linha antiga fica de registro)
+    if (na) { var pn = vdf_pecaDoTexto_(vd_semAcento_(na[1]).replace(/\s+/g, ' ').trim(), chaves); if (pn) delete porChave[pn.chave]; return; }
     var m = l.match(/^AUTORIZAD[OA]\s*:\s*(.+?)\s+-\s+(.+)\s+-\s+R?\$?\s*([\d.]+(?:,\d{1,2})?)\s*$/i);
     if (!m) return;
     var alvo = vd_semAcento_(m[2]).replace(/\s+/g, ' ').trim(), peca = null;
@@ -2248,7 +2264,35 @@ function vdf_autsEnviadas_(cardId, desc, pecas) {
   return vd_autorizacoesDaDescricao_(desc, pecas).filter(function (a) { var q = num(a.quando); return q > 0 && q <= ate; });
 }
 
+/* 31/12/2026: a peça deixada em "não autorizar" voltava com a 1ª cotação marcada ao reabrir o card, e um segundo envio autorizava sem
+ * querer. A recusa fica na memória do robô (VDF_AUT_NAO_<card> = {chave: cotações que havia}) e vale para qualquer aparelho. Cai
+ * sozinha quando a peça ganha ou perde cotação, é autorizada ou marcada 🚫, e na devolução para cotação. */
+function vdf_sigCots_(cots, chave) {
+  return (cots || []).filter(function (q) { return q.chave === chave; }).map(function (q) { return q.fornecedor + '=' + (Math.round((+q.valor || 0) * 100) / 100); }).sort().join('|').slice(0, 200);
+}
+function vdf_autRecusadas_(cardId, cots, auts) {
+  var m = {}; try { m = JSON.parse(PropertiesService.getScriptProperties().getProperty('VDF_AUT_NAO_' + cardId) || '{}') || {}; } catch (e) { m = {}; }
+  return Object.keys(m).filter(function (k) { return m[k] && m[k] === vdf_sigCots_(cots, k) && !(auts || []).some(function (a) { return a.chave === k; }); });
+}
+/** Regrava só as peças que esta pessoa decide (`minhas`); a recusa das outras fica como estava. */
+function vdf_guardarRecusas_(cardId, cots, auts, minhas, recusas) {
+  var ps = PropertiesService.getScriptProperties(), k = 'VDF_AUT_NAO_' + cardId, m = {};
+  vdf_autRecusadas_(cardId, cots, auts).filter(function (c) { return minhas.indexOf(c) < 0; }).concat(recusas).forEach(function (c) { var s = vdf_sigCots_(cots, c); if (s) m[c] = s; });
+  if (Object.keys(m).length) ps.setProperty(k, JSON.stringify(m)); else if (ps.getProperty(k)) ps.deleteProperty(k);
+}
+
 var VDF_LISTA_AUTORIZADO = 'AUTORIZADO COMPRA';
+
+/** 31/12/2026: desfazer 🚫 não comprar na aba Autorizar só antes da compra; depois disso, pelo pedido. */
+function vdf_naoVoltaAqui_(lista) {
+  return [VD.LISTA_COTACAO, VDF_LISTA_PENDENTE, VDF_LISTA_FINALIZADA, VDF_LISTA_AUTORIZADO].map(vd_nomeColuna_).indexOf(vd_nomeColuna_(lista)) >= 0;
+}
+/** Depois de retirar autorização com o card em AUTORIZADO COMPRA: sem nenhuma autorização, volta para quem decide; com outras, a regra de sempre. */
+function vdf_colunaSemAut_(card, ctx, an, auts, token, usuario) {
+  if (card.idList !== ctx.listas[VDF_LISTA_AUTORIZADO] || !an.pecas.length) return '';
+  if (auts.length) return rc_reavaliarColuna_(card.id, token, usuario);
+  return vdf_moverPara_(card, ctx, an.pecas.every(function (x) { return vdf_pecaParticular_(x, card, an); }) ? VDF_LISTA_FINALIZADA : VDF_LISTA_PENDENTE, token, usuario);
+}
 
 /** 21/10/2026 (Weslley: "só avisar se o prazo da tarefa expirar"): os comentários de fluxo do formulário (cotação, autorização,
  * devolução, indisponível, quem paga, não comprar) NÃO mencionam mais ninguém — quem tem de agir é avisado pelo lembrete de prazo
@@ -2369,6 +2413,27 @@ function vdf_autorizar(token, p) {
   // reenvio igual = uma linha "reenviada sem alteração", sem menção. A marca cai em "Devolver para cotação".
   var antesPorChave = {}; autsAntes.forEach(function (a) { antesPorChave[a.chave] = a; });
   var propsA = PropertiesService.getScriptProperties(), kEnv = 'VDF_AUT_ENV_' + card.id;
+  /* 31/12/2026: "Não autorizar" em peça já autorizada (parcial ou enviada) era ignorado e ela seguia para a compra. A tela manda
+   * p.retirar = [chave]; entra a linha NÃO AUTORIZADA na descrição. Peça já comprada não sai por aqui. p.voltar = [chave] desfaz o 🚫. */
+  var semRep = function (l) { return (Array.isArray(l) ? l : []).filter(function (k, i, a) { return a.indexOf(k) === i; }); };
+  var nomeAut = function (x) { return x.pneu ? 'PNEU ' + String(x.medida || '').replace(/\s+/g, '') : vd_nomePeca_(x); };
+  var retirar = semRep(p.retirar).filter(function (k) { return porChave[k] && antesPorChave[k] && !naoComprarAgora[k] && !(p.escolhas || []).some(function (e) { return e && e.chave === k; }) && vdf_podeAutorizarPeca_(me, card, an, porChave[k], criador); });
+  if (retirar.length) {
+    var pagasR;
+    try { pagasR = vdf_itensPagas_(vd_api_('/cards/' + card.id, { query: { fields: 'name', checklists: 'all', checkItem_fields: 'name' } })); }
+    catch (e) { return { ok: false, faltas: ['Não consegui conferir no Trello se a peça já está comprada. Nada foi alterado — envie de novo em alguns segundos.'] }; }
+    var jaR = retirar.filter(function (k) { return pagasR.some(function (nm) { return vd_casaPaga_(nm, k); }); });
+    if (jaR.length) return { ok: false, faltas: jaR.map(function (k) { return vd_nomePeca_(porChave[k]) + ': já está comprada — cancele a compra antes (aba Compra) e depois retire a autorização.'; }) };
+  }
+  var naoPorChave = {}; (an.naoComprar || []).forEach(function (x) { naoPorChave[vd_chavePeca_(x)] = x; });
+  var voltar = semRep(p.voltar).filter(function (k) { return naoPorChave[k] && !porChave[k] && vdf_podeAutorizarPeca_(me, card, an, naoPorChave[k], criador); });
+  if (semRep(p.voltar).length && !voltar.length) return { ok: false, faltas: ['Essa peça não está mais em "não comprar", ou quem decide sobre ela é outra pessoa. Abra o card de novo.'] };
+  if (voltar.length && !vdf_naoVoltaAqui_(vdf_nomeLista_(ctx, card.idList))) return { ok: false, faltas: ['Com o card em ' + vdf_nomeLista_(ctx, card.idList) + ', desfaça o "não comprar" editando o pedido.'] };
+  if (voltar.length) marcas = marcas.concat(voltar.map(function (k) { return { chave: k, voltar: true }; }));
+  var linhasRet = retirar.map(function (k) { return 'NÃO AUTORIZADA: ' + nomeAut(porChave[k]); });
+  // autorização antiga de peça 🚫 não volta a valer sozinha: a peça volta sem decisão
+  if (voltar.length) vd_autorizacoesDaDescricao_(card.desc, an.pecas.concat(an.naoComprar)).forEach(function (a) { if (voltar.indexOf(a.chave) >= 0) linhasRet.push('NÃO AUTORIZADA: ' + nomeAut(naoPorChave[a.chave])); });
+  var txtRet = retirar.length ? '\n➖ Retirou a autorização: ' + retirar.map(function (k) { return nomeAut(porChave[k]) + ' (' + antesPorChave[k].fornecedor + ' ' + vd_valorBR_(antesPorChave[k].valor) + ')'; }).join('; ') : '';
   var jaEnviada = !parcial && (!!propsA.getProperty(kEnv) || card.idList === ctx.listas[VDF_LISTA_AUTORIZADO]);   // card já em AUTORIZADO COMPRA também conta (cards de antes da marca)
   var novasA = [], trocadasA = [], iguaisA = [];
   (p.escolhas || []).forEach(function (e, i) {
@@ -2391,13 +2456,14 @@ function vdf_autorizar(token, p) {
     evAut.push(ea);
   });
   // 27/10/2026 (Weslley): kit se autoriza inteiro — todas as peças pelo kit, ou nenhuma pelo kit
-  try { faltas = faltas.concat(vdf_kitConferirAutorizacao_(p.escolhas || [], lidas, autsAntes, porChave, naoComprarAgora)); } catch (e) { console.log('kit/autorização: ' + e); }
+  try { faltas = faltas.concat(vdf_kitConferirAutorizacao_(p.escolhas || [], lidas, autsAntes, porChave, retirar.reduce(function (m, k) { m[k] = 1; return m; }, Object.assign({}, naoComprarAgora)))); } catch (e) { console.log('kit/autorização: ' + e); }
   // marcas na linha da peça (bloco do consultor): troca só a linha daquela peça, o resto do bloco fica igual
   var div = vd_dividir_(card.desc);
   var blocoNovo = div.bloco, marcadas = [];
   marcas.forEach(function (m) {
-    var peca = m && porChave[m.chave]; if (!peca) return;
-    if (m.naoComprar) { peca.naoComprar = true; peca.naoMotivo = String(m.motivo || '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/').trim().slice(0, 80); peca.complemento = false; peca.compData = ''; }
+    var peca = m && (m.voltar ? naoPorChave[m.chave] : porChave[m.chave]); if (!peca) return;
+    if (m.voltar) { peca.naoComprar = false; peca.naoMotivo = ''; }
+    else if (m.naoComprar) { peca.naoComprar = true; peca.naoMotivo = String(m.motivo || '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/').trim().slice(0, 80); peca.complemento = false; peca.compData = ''; }
     else if (m.complemento !== undefined) { if (!!peca.complemento === !!m.complemento) return; peca.complemento = !!m.complemento; peca.compData = m.complemento ? cp_hoje_() : ''; }
     else if (m.complStatus) { if (!peca.complemento) return; var stN = vdf_complNorm_(m.complStatus, m.complPor); if (!stN || (peca.compStatus === stN.status && (peca.compPor || '') === stN.por)) return; peca.compStatus = stN.status; peca.compPor = stN.por; }
     else return;
@@ -2411,8 +2477,13 @@ function vdf_autorizar(token, p) {
     if (feito) marcadas.push({ peca: peca, m: m });
   });
   if (soNcComp && !marcadas.length) return { ok: false, faltas: ['Não consegui marcar a peça como não comprar — abra o card de novo e tente outra vez (nada foi gravado).'] };
-  var fechar = !parcial && !linhas.length && !marcadas.length && autsAntes.length > 0;   // só fechar o que já foi salvo
-  if (!linhas.length && !marcadas.length && !faltas.length && !fechar) {
+  var fechar = !parcial && !linhas.length && !marcadas.length && autsAntes.length > retirar.length;   // só fechar o que já foi salvo
+  // 31/12/2026: "Enviar autorização" só com marcas (não comprar / complemento) deixava de enviar o que já estava salvo como parcial
+  if (!parcial && !linhas.length && marcadas.length && !soNcComp && !voltar.length && !jaEnviada) fechar = autsAntes.some(function (a) { return retirar.indexOf(a.chave) < 0 && !naoComprarAgora[a.chave] && porChave[a.chave] && vdf_podeAutorizarPeca_(me, card, an, porChave[a.chave], criador); });
+  // 31/12/2026: peças que esta pessoa deixou em "não autorizar" (tela antiga não manda: nada muda)
+  var minhasA = Array.isArray(p.recusas) ? an.pecas.filter(function (x) { return vdf_podeAutorizarPeca_(me, card, an, x, criador); }).map(vd_chavePeca_) : [];
+  var recusas = minhasA.filter(function (k) { return p.recusas.indexOf(k) >= 0 && !naoComprarAgora[k] && (!antesPorChave[k] || retirar.indexOf(k) >= 0) && !(p.escolhas || []).some(function (e) { return e.chave === k; }); });
+  if (!linhas.length && !marcadas.length && !faltas.length && !fechar && !(parcial && recusas.length) && !retirar.length) {
     // 10/10/2026: toda peça "sem cotação" = nada a autorizar — a saída é decidir por peça (🚫 não comprar) ou devolver
     var semNada = !lidas.length && an.pecas.length > 0;
     faltas.push(parcial ? 'Escolha a cotação de pelo menos uma peça para salvar.'
@@ -2420,10 +2491,11 @@ function vdf_autorizar(token, p) {
         : 'Escolha a cotação de pelo menos uma peça (ou marque complemento / não comprar).'));
   }
   if (faltas.length) return { ok: false, faltas: faltas };
+  if (minhasA.length) try { vdf_guardarRecusas_(card.id, lidas, autsAntes, minhasA, recusas); } catch (e) { console.log('não autorizar/guardar: ' + e); }
   var obsL = vdf_linhasObs_(p, porChave, 'autorização');
   if (redFrete && redFrete.avisos.length) obsL.texto += redFrete.avisos.map(function (t) { return '\n🚚 ' + t; }).join('');   // vai no comentário da autorização
-  var reenvio = jaEnviada && (iguaisA.length > 0 || trocadasA.length > 0);
-  if (reenvio && !linhas.length && !marcadas.length && !obsL.linhas.length) {
+  var reenvio = jaEnviada && (iguaisA.length > 0 || trocadasA.length > 0 || retirar.length > 0);
+  if (reenvio && !linhas.length && !marcadas.length && !obsL.linhas.length && !linhasRet.length) {
     // mesma autorização de novo: nada muda no card; uma linha de registro, sem menção
     var totR = autsAntes.reduce(function (sum, a) { var pc = porChave[a.chave] || {}; return sum + (+a.valor || 0) * (vd_totaisPorQtd_() ? vd_qtdNum_(pc.qtd) : 1); }, 0);
     // 21/10/2026 19h03 (Weslley): sem comentário quando nada mudou
@@ -2434,7 +2506,7 @@ function vdf_autorizar(token, p) {
   var agora = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm');
   var resto = div.temMarcador ? div.resto.replace(/\s+$/, '') : VD.MARCADOR;
   vd_backup_(card, 'compra autorizada pelo formulário por ' + me.username);
-  var cabAut = linhas.length || obsL.linhas.length ? '\n\n**AUTORIZAÇÃO ' + agora + ' - ' + me.fullName + '**\n' + linhas.concat(obsL.linhas).join('\n') : '';
+  var cabAut = linhas.length || obsL.linhas.length || linhasRet.length ? '\n\n**AUTORIZAÇÃO ' + agora + ' - ' + me.fullName + '**\n' + linhasRet.concat(linhas, obsL.linhas).join('\n') : '';
   var novaDesc = blocoNovo.replace(/\s+$/, '') + '\n\n' + resto + cabAut;
   if (cabAut || marcadas.length) vd_gravarDesc_(card.id, novaDesc, token);
   if (marcadas.length) {
@@ -2447,31 +2519,41 @@ function vdf_autorizar(token, p) {
     var txtM = (comps.length ? '\n➕ **Complemento** (vai no orçamento complementar; compra em PAGAS COMPLEMENTO): ' + comps.map(cp_nome_).join('; ') : '')
       + (descomp.length ? '\n➖ Deixou de ser complemento: ' + descomp.map(cp_nome_).join('; ') : '')
       + (naos.length ? '\n🚫 **Não comprar**: ' + naos.map(function (x) { return cp_nome_(x) + (x.naoMotivo ? ' (' + x.naoMotivo + ')' : ''); }).join('; ') : '')
+      + (voltar.length ? '\n↩️ Voltou para compra (era 🚫 não comprar): ' + marcadas.filter(function (x) { return x.m.voltar; }).map(function (x) { return cp_nome_(x.peca); }).join('; ') : '')
       + marcadas.filter(function (x) { return x.m.complStatus; }).map(function (x) { return '\n' + (x.peca.compStatus === 'AUTORIZADO' ? '✅ Complementar autorizado pela seguradora e importado no Databox: ' : '⚠️ **Comprado antes da autorização do complementar** — liberado por ' + x.peca.compPor + ': ') + cp_nome_(x.peca); }).join('');
-    if (!linhas.length) {
+    if (!linhas.length && !fechar) {
       // só marcas, sem autorização nova: comentário próprio; a coluna é reavaliada (card pode ter ficado sem peça da oficina)
       // comprador marcou 🚫: o consultor do card é avisado (Weslley, 01/12/2026) — equipe do card, senão quem abriu o pedido
       var avisarC = '';
       if (soNcComp) { try { var eqN = vdf_equipeDoCard_(card); avisarC = vdf_mencao_((eqN && eqN.length ? eqN : [criador]).filter(function (u, i, a) { return u && u !== String(me.username).toLowerCase() && a.indexOf(u) === i; })); } catch (e) { avisarC = ''; } }
-      try { vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: avisarC + '✏️ **Peças marcadas na autorização** — ' + me.fullName + txtM + obsL.texto } }, token); } catch (e) {}
+      try { vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: avisarC + '✏️ **Peças marcadas na autorização** — ' + me.fullName + txtM + txtRet + obsL.texto } }, token); } catch (e) {}
       // 27/11/2026 (Weslley): particular puro em que nada foi autorizado/comprado -> arquivado (antes ia para ENTREGUES pela regra de 06/11)
       try { if (naos.length && vdf_arquivarRecusado_(card, an, naos, me, token)) return { ok: true, arquivado: true, url: card.shortUrl, nome: card.name, n: 0, total: 0, semAut: 0, aguarda: [], marcas: marcadas.length, lista: 'ARQUIVADO — nenhuma peça autorizada' }; } catch (e) { console.log('arquivar recusado: ' + e); }
-      var mv = ''; try { mv = rc_reavaliarColuna_(card.id, token, me.username); } catch (e) {}
+      var mv = ''; try { mv = (retirar.length ? vdf_colunaSemAut_(card, ctx, an, vd_autorizacoesDaDescricao_(novaDesc, an.pecas), token, me.username) : '') || rc_reavaliarColuna_(card.id, token, me.username); } catch (e) {}
       try { vd_marcar_(card); } catch (e) {}
-      return { ok: true, url: card.shortUrl, nome: card.name, n: 0, total: 0, semAut: 0, aguarda: [], marcas: marcadas.length, lista: mv || vdf_nomeLista_(ctx, card.idList) };
+      return { ok: true, url: card.shortUrl, nome: card.name, n: 0, total: 0, semAut: 0, aguarda: [], marcas: marcadas.length, retiradas: retirar.length, voltaram: voltar.length, lista: mv || vdf_nomeLista_(ctx, card.idList) };
     }
   }
   // card com peças da seguradora E particulares: só vai para AUTORIZADO COMPRA quando as duas partes
   // tiverem autorização (diretoria + consultor). Enquanto isso fica onde está, avisando quem falta.
   var autsAgora = vd_autorizacoesDaDescricao_(novaDesc, an.pecas);
   var temAut = function (x) { return autsAgora.some(function (a) { return a.chave === vd_chavePeca_(x); }); };
+  var soRetirou = retirar.length > 0 && !linhas.length && !fechar;   // nada autorizado neste envio
+  if (retirar.length) try { ev_registrar_('AUTORIZAÇÃO RETIRADA', card, me.username, retirar.map(function (k) { var e = ev_peca_(porChave[k]); e.fornecedor = antesPorChave[k].fornecedor; e.valor = antesPorChave[k].valor; return e; }), {}); } catch (e) {}
+  if (retirar.length && (soRetirou || parcial)) {
+    // o comprador já via essa autorização: fica o registro no card
+    if (!parcial || propsA.getProperty(kEnv) || card.idList === ctx.listas[VDF_LISTA_AUTORIZADO]) try { vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: '✏️ **AUTORIZAÇÃO ALTERADA** — ' + me.fullName + ' · ' + autsAgora.length + ' peça(s) autorizada(s) no card' + txtRet + (parcial ? '' : obsL.texto) } }, token); } catch (e) {}
+    if (!autsAgora.length) try { propsA.deleteProperty(kEnv); } catch (e) {}
+    var mvR = ''; try { mvR = vdf_colunaSemAut_(card, ctx, an, autsAgora, token, me.username); } catch (e) { console.log('retirar autorização/coluna: ' + e); }
+    if (!parcial) { try { vd_marcar_(card); } catch (e) {} return { ok: true, url: card.shortUrl, nome: card.name, n: 0, total: 0, semAut: an.pecas.length - autsAgora.length, aguarda: [], marcas: 0, retiradas: retirar.length, lista: mvR || vdf_nomeLista_(ctx, card.idList) }; }
+  }
   if (parcial) {
     // guarda e para por aqui: card fica onde está, sem menção ao comprador
     try { ev_registrar_('AUTORIZAÇÃO', card, me.username, evAut, { detalhe: 'parcial' }); } catch (e) {}
     var jaAut = an.pecas.filter(temAut).length;
     // 21/10/2026 (Weslley): salvar parcial não comenta — só o "Enviar autorização"
     try { vd_marcar_(card); } catch (e) {}
-    return { ok: true, parcial: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, jaAut: jaAut, pecas: an.pecas.length, marcas: marcadas.length, lista: vdf_nomeLista_(ctx, card.idList) };
+    return { ok: true, parcial: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, jaAut: jaAut, pecas: an.pecas.length, recusadas: recusas.length, retiradas: retirar.length, marcas: marcadas.length, lista: vdf_nomeLista_(ctx, card.idList) };
   }
   if (fechar) {
     // nada novo: fecha o que foi salvo parcialmente — totais passam a ser os de todas as autorizações do card
@@ -2503,32 +2585,36 @@ function vdf_autorizar(token, p) {
     }
   } catch (e) { semCotAgora = []; }
   if (semCotAgora.length) {
-    if (fechar) return { ok: false, faltas: ['Ainda há peça aguardando cotação do comprador: ' + semCotAgora.join('; ') + '. O card fica em ' + vdf_nomeLista_(ctx, card.idList) + ' até a cotação chegar — depois autorize essa peça. (As peças já autorizadas/compradas continuam valendo.)'] };
+    if (fechar && !retirar.length && !marcadas.length) return { ok: false, faltas: ['Ainda há peça aguardando cotação do comprador: ' + semCotAgora.join('; ') + '. O card fica em ' + vdf_nomeLista_(ctx, card.idList) + ' até a cotação chegar — depois autorize essa peça. (As peças já autorizadas/compradas continuam valendo.)'] };
     aguarda.push('cotação do comprador: ' + semCotAgora.join('; '));
   }
   var movido = '';
   try { ev_registrar_('AUTORIZAÇÃO', card, me.username, evAut, { detalhe: (fechar ? 'enviada (fecha as parciais)' : '') + (aguarda.length ? ' aguardando: ' + aguarda.join('; ') : '') }); } catch (e) {}
   if (!aguarda.length) { try { movido = vdf_moverPara_(card, ctx, VDF_LISTA_AUTORIZADO, token, me.username); } catch (e) {} }
+  if (retirar.length && !movido) { try { movido = vdf_colunaSemAut_(card, ctx, an, autsAgora, token, me.username); } catch (e) {} }
+  var totalCard = autsAgora.reduce(function (sum, a) { var pc = porChave[a.chave] || {}; return sum + (+a.valor || 0) * (vd_totaisPorQtd_() ? vd_qtdNum_(pc.qtd) : 1); }, 0);   // tudo o que está autorizado no card
   // "sem autorização" só conta as peças que ESTA pessoa podia autorizar
   // 27/10/2026 (ATP5105): peça não autorizada e não marcada 🚫 fica "sem decisão" (o card não encerra com ela assim) — antes o comentário dizia "não comprar"
   var semAut = an.pecas.filter(function (x) { return vdf_podeAutorizarPeca_(me, card, an, x, criador) && !temAut(x) && !x.naoComprar; }).length;   // autorizada antes (ex.: complemento) não conta
+  // 31/12/2026: "não autorizar" é uma decisão; só o que ninguém decidiu sai como "sem decisão"
+  var semDec = Math.max(0, semAut - recusas.length), naoAut = recusas.filter(function (k) { return retirar.indexOf(k) < 0; }).length;
   try {
     var compr = String(vd_prop_('VD_COMPRADORES', VDF_COMPRADORES_PADRAO)).split(/[,;\s]+/).filter(function (u) { return u && u.toLowerCase() !== String(me.username).toLowerCase(); })[0];
     if (reenvio) {
       // só o que mudou, com o total do card depois da mudança
       var totC = autsAgora.reduce(function (sum, a) { var pc = porChave[a.chave] || {}; return sum + (+a.valor || 0) * (vd_totaisPorQtd_() ? vd_qtdNum_(pc.qtd) : 1); }, 0);
       vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: vdf_mencao_([compr]) + '✏️ **AUTORIZAÇÃO ALTERADA** — ' + me.fullName + ' · ' + autsAgora.length + ' peça(s) · ' + vd_valorBR_(totC) + (movido ? ' → **' + movido + '**' : '') +
-        (trocadasA.length ? '\n🔁 Trocou: ' + trocadasA.join('; ') : '') + (novasA.length ? '\n➕ Autorizou agora: ' + novasA.join('; ') : '') +
+        (trocadasA.length ? '\n🔁 Trocou: ' + trocadasA.join('; ') : '') + (novasA.length ? '\n➕ Autorizou agora: ' + novasA.join('; ') : '') + txtRet +
         (typeof txtM === 'string' ? txtM : '') + obsL.texto + (aguarda.length ? '\n⏳ Aguarda: ' + aguarda.join('; ') : '') } }, token);
       total = totC; linhas = autsAgora.map(function (a) { return a.chave; });
     } else {
-      vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: vdf_mencao_([compr]) + '✅ **AUTORIZADO** — ' + me.fullName + ' · ' + linhas.length + ' peça(s) · ' + vd_valorBR_(total) + (movido ? ' → **' + movido + '**' : '') +
-        (semAut ? '\n⏳ Sem decisão: ' + semAut + ' peça(s) — autorizar depois ou marcar 🚫 não comprar (o card não encerra com peça sem decisão)' : '') + (typeof txtM === 'string' ? txtM : '') + obsL.texto + (aguarda.length ? '\n⏳ Aguarda: ' + aguarda.join('; ') : '') } }, token);
+      vd_api_('/cards/' + card.id + '/actions/comments', { method: 'post', payload: { text: vdf_mencao_([compr]) + '✅ **AUTORIZADO** — ' + me.fullName + ' · ' + linhas.length + ' peça(s) · ' + vd_valorBR_(total) + (autsAgora.length > linhas.length ? ' (no card: ' + autsAgora.length + ' peças · ' + vd_valorBR_(totalCard) + ')' : '') + (movido ? ' → **' + movido + '**' : '') +
+        (naoAut ? '\n✖️ Não autorizada(s) agora: ' + naoAut + ' peça(s)' : '') + (semDec ? '\n⏳ Sem decisão: ' + semDec + ' peça(s) — autorizar depois ou marcar 🚫 não comprar (o card não encerra com peça sem decisão)' : '') + txtRet + (typeof txtM === 'string' ? txtM : '') + obsL.texto + (aguarda.length ? '\n⏳ Aguarda: ' + aguarda.join('; ') : '') } }, token);
     }
   } catch (e) {}
   try { propsA.setProperty(kEnv, agora); } catch (e) {}   // daqui em diante, reenvio compara com esta autorização
   try { vd_marcar_(card); } catch (e) {}
-  return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, semAut: semAut, aguarda: aguarda, marcas: marcadas.length, lista: movido || vdf_nomeLista_(ctx, card.idList), alterada: reenvio, fretePedido: redFrete ? redFrete.avisos : [] };
+  return { ok: true, url: card.shortUrl, nome: card.name, n: linhas.length, total: total, nCard: autsAgora.length, totalCard: totalCard, semAut: semAut, aguarda: aguarda, marcas: marcadas.length, retiradas: retirar.length, lista: movido || vdf_nomeLista_(ctx, card.idList), alterada: reenvio, fretePedido: redFrete ? redFrete.avisos : [] };
 }
 
 /** Linha de cotação a partir de uma cotação LIDA do card (mesmo formato de vdf_descComCotacao_), com valor e custo novos. */
@@ -2559,6 +2645,7 @@ function vdf_freteRedividir_(card, an, p, me, criador) {
   var final = {};
   vd_autorizacoesDaDescricao_(card.desc, an.pecas).forEach(function (a) { final[a.chave] = { fornecedor: a.fornecedor, valor: +a.valor || 0 }; });
   out.escolhas.forEach(function (e) { if (e && porChave[e.chave]) final[e.chave] = { fornecedor: String(e.fornecedor || '').trim().toUpperCase(), valor: vd_valorNum_(e.valor) }; });
+  (Array.isArray(p.retirar) ? p.retirar : []).forEach(function (k) { if (!out.escolhas.some(function (e) { return e && e.chave === k; })) delete final[k]; });   // 31/12/2026
   var nao = {}; (p.marcas || []).forEach(function (m) { if (m && m.naoComprar) nao[m.chave] = 1; });
   // peças mexidas NESTE envio: o aviso de "não foi redividido" só sai quando o envio toca o pedido (senão repetia em toda autorização do card)
   var tocadas = {}; out.escolhas.forEach(function (e) { if (e) tocadas[e.chave] = 1; }); Object.keys(nao).forEach(function (c) { tocadas[c] = 1; });
@@ -2658,6 +2745,7 @@ function vdf_devolverCotacao(token, p) {
     mantidas.map(function (k) { return 'MANTIDA (comprada): ' + k + '\n'; }).join('') + obsL.linhas.join('\n'), token);
   try { ev_registrar_('DEVOLUÇÃO', card, me.username, null, { detalhe: [String(p.geral || '').trim()].concat((p.obs || []).map(function (o) { return o.texto; })).filter(String).join(' | ').slice(0, 500) }); } catch (e) {}
   try { PropertiesService.getScriptProperties().deleteProperty('VDF_AUT_ENV_' + card.id); } catch (e) {}   // a próxima autorização é nova, não "alterada"
+  try { PropertiesService.getScriptProperties().deleteProperty('VDF_AUT_NAO_' + card.id); } catch (e) {}
   var movido = '';
   try { movido = vdf_moverPara_(card, ctx, VD.LISTA_COTACAO, token, me.username); } catch (e) {}
   try {
@@ -2893,7 +2981,7 @@ function vdf_salvarCompra(token, p) {
     if (autChA.length && autChA.indexOf(k) < 0) return;
     if (!nomesA.some(function (nm) { return vd_casaPaga_(nm, k); })) pendentesDepois.push(vd_nomePeca_(x));
   });
-  if (!parcial && pendentesDepois.length) return { ok: false, faltas: ['Ainda falta comprar ' + pendentesDepois.length + ' peça(s): ' + pendentesDepois.join('; ') + '. Para guardar o que já tem, use **💾 Salvar parcial**.'] };
+  if (!parcial && pendentesDepois.length) return { ok: false, faltas: ['Ainda falta comprar ' + pendentesDepois.length + ' peça(s): ' + pendentesDepois.join('; ') + '. Para guardar o que já tem, use Salvar parcial.'] };
   if (!compras.length && !parcial) {
     // nada novo e nada pendente: só fecha (move) o que foi salvo parcialmente
     var axF = vdf_anexarCompra_(card, arqs, token);
@@ -3464,7 +3552,7 @@ function vdf_salvar(token, p) {
       if (x.pneu || x.naoComprar || x.codigo || x.foto) return;
       if (!(particular || semSeguradora || x.particular)) return;
       if (pecasAntes && pecasAntes[vd_chavePeca_(x)]) return;
-      faltas.push(vd_nomePeca_(x) + ': peça ' + (tipo === 'RETORNO' ? 'de retorno' : 'particular') + ' sem código — escreva o código ou anexe uma foto da peça (📷 Foto da peça)');
+      faltas.push(vd_nomePeca_(x) + ': peça ' + (tipo === 'RETORNO' ? 'de retorno' : 'particular') + ' sem código: escreva o código ou anexe uma foto da peça');
     });
   }
   // 23/10/2026 (Weslley: "salvar parcial não deve exigir nada — é só para salvar e terminar depois"): só a placa (card novo precisa de título)
@@ -3774,7 +3862,7 @@ function vdf_salvar(token, p) {
       // 01/12/2026 (teste no card eEuGxWuH do TESTE): aviso ⚠️ segurado pela regra da rajada tem de ser olhado de novo pelo ciclo —
       // sem isso o card ficava marcado como "já conferido" e o aviso do estado final nunca saía
       var avisoSegurado = false;
-      try { var rcS = vd_conferirCard_(c2, ctx); acao = rcS.acao; if (rcS.pular && /aviso segurado/.test(String(rcS.acao || ''))) avisoSegurado = true; } finally { VD_PULAR_ANEXOS = []; }
+      try { var rcS = vd_conferirCard_(c2, ctx); acao = rcS.acao; var faltasCard = rcS.faltas || []; if (rcS.pular && /aviso segurado/.test(String(rcS.acao || ''))) avisoSegurado = true; } finally { VD_PULAR_ANEXOS = []; }
     } else if (soMO) {
       // só mão de obra: base de peças registrada já (a regra de peça nova das colunas depois da cotação parte daqui)
       vd_pkSet_(card.id, vd_linhasConsultor_(an.div.bloco).map(vd_sigItem_));
@@ -3845,7 +3933,7 @@ function vdf_salvar(token, p) {
     }
   } catch (e) { console.log('refaturamento/comentário: ' + e); }
   var retorno = plano ? rt_concluir_(p, plano, me, token, card, ctx) : null;   // 23/12/2026: tira da origem e leva as cotações
-  return { ok: true, retorno: retorno, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn, falhasFo: falhasFo, falhasAnexo: falhasAnexo,
+  return { ok: true, retorno: retorno, url: card.shortUrl, shortLink: card.shortLink, nome: card.name, acao: acao, faltasCard: /FALTA DADOS/.test(acao || '') && faltasCard ? faltasCard : [], novo: !p.shortLink, refat: refatAgora.sim, fo: nFo, foComp: nFoComp, comp: compOf.length, pagas: nPagas, anexos: anexados, capa: capaOk, repetidos: repetidos, forn: forn, falhasFo: falhasFo, falhasAnexo: falhasAnexo,
     basePecas: vdf_basePecas_({ pecas: pecas.concat(compOf) }),
     basePedido: (function () { try { var cF = vd_completa_(card.id), aF = cF && vd_analisar_(cF, card.name); return aF ? vdf_basePedido_(aF, vd_campo_(aF.div.bloco, 'OBS|OBSERVA[ÇC][ÃA]O')) : null; } catch (e) { return null; } })() };
 }
