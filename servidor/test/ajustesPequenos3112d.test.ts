@@ -246,3 +246,25 @@ describe('5ª rodada: botão da lateral parado, kit pela metade, abas e previsã
     expect(fonte.split('v2PrevData(r.dueTxt, r.dueIso)').length).toBe(3);
   });
 });
+
+describe('6ª rodada: lateral dentro da janela, kit antes de tudo, ano na linha "Comprado de"', () => {
+  const fn = new Function('var FOLGA_LADO = 72; ' + trecho('function alturaLado(natural, maxima, guardada)', '\n') + trecho('function cabeLado(maxCss, altJanela, topo)', '\n') + '; return { alt: alturaLado, cabe: cabeLado };')() as { alt: (n: number, m: number, g: number) => number; cabe: (m: number, j: number, t: number) => number };
+  it.each([[756, 103, 687, 641], [617, 103, 548, 502], [756, 57, 687, 687], [1080, 103, 1011, 965]])('janela de %i px, lateral em y=%i: o pé fica 12 px acima do pé da janela', (jan, topo, maxCss, cabe) => {
+    expect(fn.cabe(maxCss, jan, topo)).toBe(cabe); expect(topo + fn.alt(600, fn.cabe(maxCss, jan, topo), 0)).toBeLessThanOrEqual(jan - 12);
+    expect(topo + fn.alt(900, fn.cabe(maxCss, jan, topo), 9999)).toBeLessThanOrEqual(jan - 12);   // nem a altura guardada passa da janela
+  });
+  it('usa o topo real da lateral, não uma constante', () => expect(fonte).toContain("BTL.topo = Math.max(BTL.topo || 0, Math.round(ld.getBoundingClientRect().top), parseFloat(cs.top) || 0);"));
+  it('Salvar parcial: o kit pela metade é perguntado antes da pergunta das pré-marcadas', () => {
+    const a = fonte.indexOf('window.V2_PRE_PARCIAL = function (bt) {'), lin = fonte.slice(a, fonte.indexOf('\n', a));
+    expect(lin.indexOf('perguntaKitFalta(bt, kf0); return true;')).toBeGreaterThan(0); expect(lin.indexOf('perguntaKitFalta(bt, kf0)')).toBeLessThan(lin.indexOf('preMarcadas()'));
+    expect(fonte).toContain("var parc = bt.id === 'btnCompraParcial' && !comPre;");
+  });
+  it('"Comprado de … previsão" ganha o ano quando a previsão do card com essa data é de outro ano', () => {
+    const pc = new Function(trecho('function v2PrevData(txt, iso, hoje)', '\n}\n') + trecho('function v2PrevCard(curta, recebiveis, hoje)', '\n}\n') + '; return v2PrevCard;')() as (c: string, r: any[], h: Date) => string;
+    const hoje = new Date(2026, 11, 31);
+    expect(pc('04/02', [{ dueTxt: '04/02', dueIso: '2027-02-04' }, { dueTxt: '20/12 · atrasada', dueIso: '2026-12-20' }], hoje)).toBe('04/02/2027');
+    expect(pc('20/12', [{ dueTxt: '20/12 · atrasada', dueIso: '2026-12-20' }], hoje)).toBe('20/12');
+    expect(pc('04/02', [{ dueTxt: '04/02', dueIso: '2027-02-04' }, { dueTxt: '04/02', dueIso: '2026-02-04' }], hoje)).toBe('04/02');   // duas datas diferentes: não adivinha
+    expect(pc('04/02', [], hoje)).toBe('04/02'); expect(fonte).toContain("txt(v2PrevCard(m[2]))");
+  });
+});
