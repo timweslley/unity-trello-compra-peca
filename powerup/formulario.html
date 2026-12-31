@@ -11765,7 +11765,7 @@ html.v2toque #v2nfp .acoes button { min-height:48px; font-size:16px; } html.v2to
   var box = document.createElement('div'); box.id = 'v2nfp';   // 23/12/2026: sem aria-live no quadro inteiro (lia tudo de novo); o aviso recebe o foco
  
   sec.insertBefore(box, sec.querySelector('.dica') || arq);
-  var ESTOQUE = /-\s*(WEV\s+ESTOQUE|ESTOQUE\s+WEV|ESTOQUE)\s*(-|$)/i;
+  var ESTOQUE = /-\s*(WEV(\s+ESTOQUE)?|ESTOQUE\s+WEV|ESTOQUE)\s*(-|$)/i;   // 31/12/2026: igual ao robô (RC_NF_ESTOQUE): "WEV" sozinho também dispensa
   function pagas() { return ((window.CARD && window.CARD.recebiveis) || []).filter(function (i) { return /^PAGAS/.test(i.lista || '') && !ESTOQUE.test(String(i.base || i.nome || '')); }); }
   function nomeP(i) { return String(i.base || i.nome || '').split(' - ')[0]; }
   /* 31/12/2026: quantas compras deste card ainda não têm nota indicada (lateral e tela final). A nota enviada agora no recebimento já conta. */
