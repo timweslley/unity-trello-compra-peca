@@ -202,10 +202,47 @@ describe('4ª rodada (acabamentos depois da 2ª conferência no ar)', () => {
     for (const igual of ['900 dias úteis', '1.200 dias úteis', 'R$ 1200,00 em 3 dias úteis', 'código 12345 dias', '10,1200 dias úteis']) expect(tx(igual)).toBe(igual);
     expect(fonte).toContain('OPTION|SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.tagName)) continue; var t = milharTx(v)');
   });
-  it('lateral do computador: o botão principal nunca sobe; desce quando o de cima cresce', () => {
-    const m = new Function(trecho('function margemBotoes(nat, max, extra)', '\n') + '; return margemBotoes;')() as (n: number, x: number, e: number) => { top: number; margem: number };
-    expect(m(300, 0, 0)).toEqual({ top: 300, margem: 0 }); expect(m(262, 300, 0)).toEqual({ top: 300, margem: 38 }); expect(m(262, 300, 38)).toEqual({ top: 300, margem: 38 }); expect(m(340, 300, 38)).toEqual({ top: 340, margem: 0 });
-    expect(fonte).toContain('segurarLado(); segurarBotoes();');
-  });
   it.each(['> div > .rodape button{white-space:normal !important', '> .abas.v2af-mais::after{content:"";position:sticky', "ab.classList.toggle('v2af-mais', mais)"])('celular: tem %s', (x) => { expect(fonte).toContain(x); expect(pagina).toContain(x); });
+});
+
+describe('5ª rodada: botão da lateral parado, kit pela metade, abas e previsão', () => {
+  it('lateral do computador: nasce com folga, só cresce, nunca passa da altura máxima', () => {
+    const alt = new Function('var FOLGA_LADO = 72; ' + trecho('function alturaLado(natural, maxima, guardada)', '\n') + '; return alturaLado;')() as (n: number, m: number, g: number) => number;
+    expect(alt(500, 641, 0)).toBe(572);    // abertura: altura natural + folga
+    expect(alt(600, 641, 0)).toBe(641);    // janela baixa: fica na altura máxima desde a abertura (o botão já nasce no pé)
+    expect(alt(430, 641, 572)).toBe(572);  // o resumo encolheu (modo apertado): a lateral não encolhe, o botão não sobe
+    expect(alt(560, 641, 572)).toBe(572);  // apareceu aviso em cima: cabe na folga
+    expect(alt(700, 641, 572)).toBe(641);  // passou da folga: cresce até o máximo e para
+  });
+  it('a linha "Alterações não salvas" tem o lugar guardado e os botões ficam no pé; o remendo da margem saiu', () => {
+    for (const x of ['html.v2pc.v2af #v2cLado > #v2cAcoes{margin-top:auto}', 'html.v2pc.v2af #v2cLado #v2cEstado:empty{display:flex !important;visibility:hidden}', 'html.v2pc.v2af #v2cLado #v2cEstado{min-height:34px']) { expect(fonte).toContain(x); expect(pagina).toContain(x); }
+    expect(fonte).not.toContain('margemBotoes'); expect(fonte).not.toContain('ac.style.marginTop');
+  });
+  const kitF = new Function(trecho('function kitFaltando(itens)', '\n  }\n') + '; return kitFaltando;')() as (i: any[]) => any[];
+  const K = (v: number) => ({ fornecedor: 'IMPERIAL', valor: v, kit: { id: 'K1', total: 1000, n: 2 } }), AV = { fornecedor: 'LOVAT', valor: 500 };
+  const peca = (o: object) => ({ aberta: false, comprada: false, cots: [K(300), AV], sel: '', ...o });
+  it('kit: uma peça marcada pelo kit e a outra em "ainda não comprar" avisa antes', () => {
+    const a = peca({ sel: '0' }), b = peca({}), r = kitF([a, b]);
+    expect(r).toHaveLength(1); expect(r[0].comprar).toEqual([a]); expect(r[0].falta).toEqual([b]); expect(r[0].forn).toBe('IMPERIAL');
+  });
+  it('kit: não avisa com as duas juntas, com as duas para depois, com a outra já comprada, indisponível ou comprando avulsa', () => {
+    expect(kitF([peca({ sel: '0' }), peca({ sel: '0' })])).toEqual([]); expect(kitF([peca({}), peca({})])).toEqual([]);
+    expect(kitF([peca({ sel: '0' }), peca({ comprada: true })])).toEqual([]); expect(kitF([peca({ sel: '0' }), peca({ aberta: true })])).toEqual([]);
+    expect(kitF([peca({ sel: '1' }), peca({})])).toEqual([]); expect(kitF([peca({ sel: '0' }), peca({ cots: [AV] })])).toEqual([]);
+  });
+  it('kit: texto do balão, só "Voltar" (com o foco) e nada de enviar; vale no Enviar e no Salvar parcial', () => {
+    const tx = new Function(trecho('function textoKitFalta(n)', '\n') + '; return textoKitFalta;')() as (n: number) => string;
+    expect(tx(2)).toBe('Compre as duas juntas ou deixe as duas para depois.'); expect(tx(3)).toBe('Compre todas juntas ou deixe todas para depois.');
+    const p = trecho('function perguntaKitFalta(bt, l)', '\n  }\n');
+    expect(p).toContain(': <b>ainda não comprar</b></li>'); expect(p).toContain(': <b>marcada para comprar pelo kit</b></li>'); expect(p).toContain('id="v2afKitFNao">Voltar</button></div>\', \'v2afKitFNao\');'); expect(p).not.toContain('clicar(bt)');
+    expect(fonte).toContain("(!parc || s0.dataset.v2tocado === '1')"); expect(fonte).toContain('return perguntaKitFalta(bt, kf); }');
+  });
+  it('celular: sombra também na borda esquerda quando há aba escondida desse lado', () => { for (const x of ['> .abas.v2af-menos::before{content:"";position:sticky;left:-12px', "ab.classList.toggle('v2af-menos', menos)"]) { expect(fonte).toContain(x); expect(pagina).toContain(x); } });
+  it('previsão em outro ano (ou a mais de 11 meses) sai com o ano', () => {
+    const pv = new Function(trecho('function v2PrevData(txt, iso, hoje)', '\n}\n') + '; return v2PrevData;')() as (t: string, i: string, h: Date) => string;
+    const hoje = new Date(2026, 11, 31);
+    expect(pv('04/02', '2027-02-04', hoje)).toBe('04/02/2027'); expect(pv('15/12 · atrasada', '2026-12-15', hoje)).toBe('15/12');
+    expect(pv('20/01', '2026-01-20', hoje)).toBe('20/01/2026'); expect(pv('04/02', '', hoje)).toBe('04/02'); expect(pv('10/03', '2026-03-10', new Date(2026, 1, 1))).toBe('10/03');
+    expect(fonte.split('v2PrevData(r.dueTxt, r.dueIso)').length).toBe(3);
+  });
 });
