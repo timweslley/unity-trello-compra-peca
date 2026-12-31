@@ -40,3 +40,17 @@ describe('pneu de seguradora precisa da marca (02/12/2026, Weslley — AXJ3164)'
     expect(fns.vd_pneusSemMarca_({ id: 'x', name: 'ZZT9A01 GOL PRETO PARTICULAR', desc: cabPart + '1. PNEU | 185/65R15 | IMPORTADO\n', labels: [] }).length).toBe(0);
   });
 });
+
+// 31/12/2026 (revisão, ZZT9A16): a compra pelo formulário não escreve "COMPRADO:" — vira item do checklist PAGAS. O pneu com item
+// no PAGAS (mesma medida) é "já comprado"; item em devolução (↩) ou de outra medida não conta.
+describe('pneu comprado pelo formulário (item no PAGAS) fica como está (31/12/2026)', () => {
+  const desc = cab + '1. PNEU | 185/65R15 | IMPORTADO | QTD 2\n';
+  const card = (itens: string[]) => ({ id: 'x', name: 'ZZT9A01 PALIO PRETO HDI', desc, labels: [], checklists: [{ name: 'PAGAS', checkItems: itens.map((name) => ({ name, state: 'incomplete' })) }] });
+  it('vd_analisar_ com opts.pagas e vd_pneusSemMarca_ com os checklists do card', () => {
+    expect(marca(fns.vd_analisar_(desc, 'ZZT9A01 PALIO PRETO HDI', { pagas: ['PNEU 185/65R15 IMPORTADO - PNEUS ZETA - R$ 300,00'] })).length).toBe(0);
+    expect(fns.vd_pneusSemMarca_(card(['PNEU 185/65R15 IMPORTADO - PNEUS ZETA - R$ 300,00'])).length).toBe(0);
+    expect(fns.vd_pneusSemMarca_(card(['PNEU 195/55R16 IMPORTADO - PNEUS ZETA - R$ 300,00'])).length).toBe(1);
+    expect(fns.vd_pneusSemMarca_(card(['PNEU 185/65R15 IMPORTADO - PNEUS ZETA - R$ 300,00 · ↩️ A DEVOLVER'])).length).toBe(1);
+    expect(fns.vd_pneusSemMarca_(card([])).length).toBe(1);
+  });
+});
