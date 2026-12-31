@@ -6733,8 +6733,8 @@ iniciar();
     var d = it.querySelector('.v2c-desc'), st = it.querySelector('.item-topo strong');
     return String((d || st || {}).textContent || 'Peça').replace(/^[✔✋]\s*/, '').replace(/^\d+\.\s+/, '').replace(/\s*(➕\s*)?\+?\s*COMPLEMENTO.*$/i, '').replace(/\s*👤.*$/, '').trim() || 'Peça';
   }
-  function prazoTxt(q) { return q && q.dias !== '' && q.dias != null ? q.dias + (+q.dias === 1 ? ' dia útil' : ' dias úteis') : (q && q.data ? String(q.data) : '—'); }
-  function prazoCurto(q) { return q && q.dias !== '' && q.dias != null ? q.dias + ' d.u.' : (q && q.data ? String(q.data) : 'sem prazo'); }
+  function prazoTxt(q) { return q && q.dias !== '' && q.dias != null ? String(q.dias).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (+q.dias === 1 ? ' dia útil' : ' dias úteis') : (q && q.data ? String(q.data) : '—'); }
+  function prazoCurto(q) { return q && q.dias !== '' && q.dias != null ? String(q.dias).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' d.u.' : (q && q.data ? String(q.data) : 'sem prazo'); }
   var V2C_SEQ = 0;
   function idDe(el, pre) { if (!el.id) el.id = (pre || 'v2c') + (++V2C_SEQ); return el.id; }
   var CAB_COT = '<div class="v2c-lin v2c-th" aria-hidden="true"><span>Fornecedor</span><span>Tipo · marca</span><span class="c-valor">Valor</span><span>Prazo</span><span></span><span></span></div>';
@@ -14286,6 +14286,32 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     var v = LADO.h + 'px'; if (et.style.minHeight !== v) { et.style.boxSizing = 'border-box'; et.style.minHeight = v; if (ld.scrollHeight > ld.clientHeight + 1) { LADO.h = LADO.res = 0; et.style.minHeight = ''; } }
   }
 
+  /* computador: o botão principal da lateral não sobe quando o trecho de cima encolhe (clique mirado nele caía no botão de baixo).
+     Guarda a posição mais baixa que o botão já teve nesta aba e completa com margem; se a lateral passar a rolar, solta. */
+  var BTL = { ch: '', card: null, top: 0 };
+  function margemBotoes(nat, max, extra) { return { top: Math.max(max, nat), margem: Math.max(0, Math.max(max, nat) - nat) }; }
+  function segurarBotoes() {
+    var ld = g('v2cLado'), ac = g('v2cAcoes'); if (!ld || !ac || !vis(ac)) return;
+    if (!ld._v2afObs) { ld._v2afObs = new MutationObserver(function () { try { segurarBotoes(); } catch (e) {} }); ld._v2afObs.observe(ld, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class'] }); }   // antes de pintar: sem piscar
+    var ch = abaAtual() + '|' + innerWidth + '|' + innerHeight; if (BTL.ch !== ch || BTL.card !== window.CARD) BTL = { ch: ch, card: window.CARD, top: 0 };
+    var bt = $$('button.principal', ac).filter(vis)[0] || ac, extra = parseFloat(ac.style.marginTop) || 0;
+    var r = margemBotoes(Math.round(bt.getBoundingClientRect().top - ld.getBoundingClientRect().top + ld.scrollTop - extra), BTL.top, extra); BTL.top = r.top;
+    if (r.margem !== extra) ac.style.marginTop = r.margem ? r.margem + 'px' : '';
+    if (r.margem && ld.scrollHeight > ld.clientHeight + 1) { ac.style.marginTop = ''; BTL.top = 0; }
+  }
+  /* prazo com 4 ou mais dígitos nas linhas que a tela clássica monta: ponto de milhar, como no balão (só texto na tela; campo e opção de lista ficam como estão) */
+  function milharTx(v) { return v.replace(/(^|[^\d.,])(\d{4,})(?= (?:dias? út|d\.u\.))/g, function (x, a, n) { return a + n.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }); }
+  function milharPrazos(raiz) {
+    if (!raiz) return; var w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) { var v = n.nodeValue; if (v.length < 9 || !/\d{4} (?:dias? út|d\.u\.)/.test(v) || /^(OPTION|SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.tagName)) continue; var t = milharTx(v); if (t !== v) n.nodeValue = t; }
+  }
+  /* celular: a fileira de abas rola para o lado; a sombra na borda direita avisa que tem mais aba */
+  function sinalAbasCel() {
+    var ab = COMP.querySelector(':scope > .abas'); if (!ab) return;
+    if (!ab._v2afRola) { ab._v2afRola = 1; ab.addEventListener('scroll', function () { try { sinalAbasCel(); } catch (e) {} }, { passive: true }); }
+    var mais = ab.scrollWidth - ab.clientWidth - ab.scrollLeft > (ab.classList.contains('v2af-mais') ? 30 : 6); if (ab.classList.contains('v2af-mais') !== mais) ab.classList.toggle('v2af-mais', mais);
+  }
+
   /* ---------- situação de cada peça: a mesma cor do computador ---------- */
   function cotada(it) {
     if (it.classList.contains('v2c-comprada')) return 'ok';
@@ -14520,7 +14546,9 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     '.v2conf-seg{margin-top:12px;padding:12px;border:1px solid #e2b203;border-radius:8px;background:#fff7d6;color:#172b4d}.v2conf-seg ul{margin:4px 0 8px;padding-left:18px}.v2conf-seg button{display:block;margin-top:8px}html.v2toque .v2conf-seg button{width:100%;min-height:44px}',
     T + '.v2c-compradaver{display:inline-flex !important;align-items:center;min-height:44px;min-width:44px}',
     F + '#v2nav #v2afParc{flex:0 0 84px;font-size:14px;line-height:18px;padding:4px 6px;white-space:normal}' + F + '#v2nav #v2seguir{font-size:15px;line-height:19px;padding:4px 8px}' + F + '#v2nav #v2voltar{padding:4px 10px}',
-    // celular
+    // celular: rodapé com 3 botões cabe (texto quebra em duas linhas); fileira de abas mais justa e com sombra quando tem aba escondida à direita
+    T + '> div > .rodape button{white-space:normal !important;min-width:0;line-height:18px !important;overflow-wrap:break-word}' + T + '> div > .rodape:has(> button:not(.oculto):not([hidden]) ~ button:not(.oculto):not([hidden]) ~ button:not(.oculto):not([hidden])) button{flex:1 1 0 !important;font-size:14px !important;padding-left:4px !important;padding-right:4px !important}',
+    T + '> .abas{gap:4px !important}' + T + '> .abas .aba:not(.oculto){padding:0 10px !important;font-size:14px}' + T + '> .abas.v2af-mais::after{content:"";position:sticky;right:-12px;z-index:3;flex:0 0 24px;align-self:stretch;margin-left:-24px;pointer-events:none;background:linear-gradient(to right,rgba(9,30,66,0),rgba(9,30,66,.22))}',
     'html.v2toque.v2af{scroll-padding:calc(var(--v2topoH,64px) + 8px) 0 104px}',
     'html.v2toque #erroComprador li{margin:4px 0}html.v2toque.v2af :is(#erroComprador,#v2erroPasso) .v2af-irerro{min-height:44px !important;display:flex;align-items:center;font-size:15px !important}',
     'html.v2.v2af label.v2-btnarq:has(+ input:focus-visible){outline:3px solid #0c66e4 !important;outline-offset:2px !important}html.v2 .escolha button{justify-content:flex-start !important;text-align:left !important}html.v2pc.v2af #v2cLado > :is(#v2cResumo,#v2cEtapas,#v2cTotais,#v2cAcoes){flex-shrink:0}',
@@ -14606,10 +14634,11 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     $$('.item .v2a-btn:not([aria-label])', COMP).forEach(function (b) { var t = b.textContent.replace(/[^\wÀ-ú ]/g, '').trim(), it = b.closest('.item'); if (t && it) b.setAttribute('aria-label', t + ': ' + nomeLimpoPeca(it, true)); });
     $$('.v2-balao').forEach(function (b) { if (!vis(b) && getComputedStyle(b).position !== 'fixed') return; var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), n; while ((n = w.nextNode())) if (/R\$ \d/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/R\$ (?=\d)/g, 'R$\u00a0'); });
     if (window.V2_ICONES_COMP) $$('.v2-balao').forEach(function (b) { if (vis(b)) V2_ICONES_COMP(b); });
-    if (!CEL) { try { if (vis(COMP)) segurarLado(); } catch (e) {} return; }
+    try { if (vis(COMP)) milharPrazos(COMP); } catch (e) {}
+    if (!CEL) { try { if (vis(COMP)) { segurarLado(); segurarBotoes(); } } catch (e) {} return; }
     if (vis(g('form'))) try { pedidoCel(); } catch (e) { console.log('v2af', e && e.message); }
     if (!vis(COMP)) return;
-    try { rodapes(); oferecer(); cotacaoCel(); cores(); estado(); compraCel(); if (window.V2_ICONES_COMP) V2_ICONES_COMP(COMP); textosCel(); } catch (e) { console.log('v2af', e && e.message); }
+    try { rodapes(); sinalAbasCel(); oferecer(); cotacaoCel(); cores(); estado(); compraCel(); if (window.V2_ICONES_COMP) V2_ICONES_COMP(COMP); textosCel(); } catch (e) { console.log('v2af', e && e.message); }
   }
   function agendar() { if (raf) return; raf = 1; var foi = false, f = function () { if (foi) return; foi = true; tick(); }; requestAnimationFrame(f); setTimeout(f, 200); }   // janela coberta não recebe quadro: o tempo garante
   if (CEL && g('form')) new MutationObserver(agendar).observe(g('form'), { childList: true, subtree: true });

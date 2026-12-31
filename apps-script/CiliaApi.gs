@@ -46,6 +46,9 @@ var CL = {
   LISTAS_SILENCIO: /ENTREGUES|ENCERRADO|PEND[ÊE]NCIA/i,   // card já entregue/encerrado: anexa sem comentário (o PDF serve ao faturamento)
   INTERVALO_MS: 15 * 60 * 1000,     // confere se o arquivo mudou no máximo a cada 15 min (fila vazia)
   MAX_POR_RODADA: 6,                // versões tratadas por ciclo (cada uma: PDF do Drive + anexo no Trello + complemento)
+  OS_MAX: 15,                       // no máximo 15 orçamentos presos esperando card; passou, sai o mais antigo
+  OS_DIAS: 30,                      // orçamento recusado por "card de outro serviço": espera o card do sinistro por até 30 dias
+  OS_INTERVALO_MS: 60 * 60 * 1000,  // … olhando 1 vez por hora depois das primeiras 24 h
   PEND_DIAS: 3,                     // versão sem card aberto: tenta de novo por até 3 dias (o card pode nascer depois)
   VELHO_DIAS: 20,                   // versão autorizada há mais de 20 dias e sem card aberto: não fica pendente
   MAX_FEITOS: 600,
@@ -209,15 +212,61 @@ function cl_cards_(board) {
   return lista;
 }
 function cl_ehRetorno_(c) { return /\bRETORNO\b/i.test(c.name || '') || /\bRETORNO\b/.test(vd_semAcento_(String(c.desc || '').slice(0, 600))); }
-/** Card aberto da placa: {card} | {nenhum:true} | {varios:[nomes]}. Entre vários decide o sinistro na descrição e, depois,
- *  a seguradora no fim do título — só quando um único card bate. */
-function cl_acharCard_(board, o) {
+/** 31/12/2026: conferir o serviço do card além da placa. 'LIGADA' = a regra vale (TESTE sempre; principal com
+ *  VD_CARD_POR_SINISTRO=SIM); 'NADA' = VD_CARD_POR_SINISTRO=NAO (como o publicado, sem registro); sem a chave no principal =
+ *  'SOMBRA': o robô faz como o publicado e só REGISTRA na aba o que a regra teria recusado, para medir antes de ligar. */
+function cl_porServicoModo_(board) {
+  try { if (board === CL.QUADRO_TESTE) return 'LIGADA'; var v = vd_prop_('VD_CARD_POR_SINISTRO', ''); return v === 'SIM' ? 'LIGADA' : v === 'NAO' ? 'NADA' : 'SOMBRA'; } catch (e) { return 'NADA'; }
+}
+/** O card já tem anexo DESTE orçamento? Cilia: mesmo nº sem a versão; HDI: já tem laudo do portal; SOMA: o nº do orçamento. */
+function cl_temAnexoDoOrc_(c, o, B) {
+  B = B || CL_BASES[0];
+  try {
+    var nv = String(o.versao_baixada || ''), nO = (nv.match(/^(\d{5,9})\./) || [])[1] || '';
+    var reC = nO ? new RegExp('(^|[^0-9.])' + nO + '\\.\\d') : null;
+    return (vd_api_('/cards/' + c.id + '/attachments', { query: { fields: 'name' } }) || []).some(function (a) {
+      var n = String(a.name || '');
+      if (B.id === 'HDI') return /laudo\s*_?\d+\.\d/i.test(n);
+      if (B.id === 'SOMA') return !!nv && cl_ehEstaVersao_(B, nv, n);
+      return !!reC && reC.test(n);
+    });
+  } catch (e) { return false; }
+}
+/** Card aberto da placa: {card[, aviso][, sombra]} | {nenhum:true} | {varios:[nomes]} | {outroServico:[cards], motivo}. Entre vários
+ *  decide o sinistro na descrição e, depois, a seguradora no fim do título — só quando um único card bate.
+ *  31/12/2026 (Weslley: "pode fazer por sinistro também" — MME1B45, O.S. 3589, 24/12: o único card da placa era antigo e PARTICULAR
+ *  e recebeu o orçamento da seguradora). Regra estreita (revisão do mesmo dia): quando o orçamento tem sinistro, o card
+ *  claramente PARTICULAR (vdf_servicoDoCard_) que não traz esse sinistro nem anexo deste orçamento não é aceito nem entra no
+ *  desempate. Card de seguradora com OUTRO sinistro não é recusado: recebe como sempre e sai um aviso na aba (pode ser erro de
+ *  digitação). Nº da O.S. não entra aqui (a base não traz). Na dúvida fica como sempre. */
+function cl_acharCard_(board, o, B) {
   var cands = cl_cards_(board).filter(function (c) {
     if (vdf_cardProtegido_(c.name) || cl_ehRetorno_(c)) return false;
     var p = ax_placa_(c);
     return p && vd_mesmaPlaca_(p, o.placa);
   });
   if (!cands.length) return { nenhum: true };
+  var modo = cl_porServicoModo_(board), fora = [], dif = {};
+  // qualquer erro na conferência nova: segue exatamente como o publicado (sem recusa, sem aviso, sem sombra)
+  try {
+    if (modo !== 'NADA' && vdf_sinCands_(o.sinistro).length) {
+      cands.forEach(function (c) {
+        var sv = vdf_servicoDoCard_({ name: c.name, desc: c.desc }), k = vdf_classeServico_(sv, { sinistro: o.sinistro });
+        if (k === 'PARTICULAR') { if (!cl_temAnexoDoOrc_(c, o, B)) fora.push(c); }
+        else if (k === 'DIFERENTE') dif[c.id] = sv.sinistro;
+      });
+    }
+  } catch (e) { console.log('card por sinistro: ' + e); modo = 'NADA'; fora = []; dif = {}; }
+  if (modo === 'LIGADA' && fora.length) {
+    cands = cands.filter(function (c) { return fora.indexOf(c) < 0; });
+    if (!cands.length) return { outroServico: fora, motivo: 'particular' };
+  }
+  var r = cl_desempate_(cands, o);
+  if (modo === 'LIGADA' && r.card && dif[r.card.id]) r.aviso = { doCard: dif[r.card.id], doOrc: String(o.sinistro || '') };
+  if (modo === 'SOMBRA' && r.card && fora.indexOf(r.card) >= 0) r.sombra = { motivo: 'particular' };
+  return r;
+}
+function cl_desempate_(cands, o) {
   if (cands.length === 1) return { card: cands[0] };
   // 18/11/2026 (ARX9B84): dois cards da placa com o mesmo sinistro (CASCO e CARROCERIA) — decide o nº do orçamento do Cilia
   // no nome dos anexos ("Cilia 1973851.2"): só quando um único card já tem versão desse orçamento.
@@ -381,7 +430,7 @@ function cl_executarBase_(B, board, opt, prazo) {
     feitosAgora++;
     var lin = function (card, acao, det) { log.push([agora, qRot, x.casa, o.placa, vRot(o), (o.conclusao || '') + (o.conclusao_detalhe && o.conclusao_detalhe.data ? ' ' + cl_dataBr_(o.conclusao_detalhe.data) : ''), card ? card.shortUrl || card.name : '', acao, det || '']); };
     try {
-      var achou = cl_acharCard_(board, o);
+      var achou = cl_acharCard_(board, o, B);
       var velho = (Date.now() - cl_quandoVersao_(o)) / 864e5 > CL.VELHO_DIAS;
       var tentando = (Date.now() - new Date(x.desde).getTime()) / 864e5 <= CL.PEND_DIAS;
       if (achou.varios) {
@@ -393,15 +442,49 @@ function cl_executarBase_(B, board, opt, prazo) {
         } else { feitos[x.k] = 'vários cards — desisti'; lin(null, 'não anexei: mais de um card aberto da placa', achou.varios.join(' | ')); }
         continue;
       }
+      if (achou.outroServico) {
+        /* 31/12/2026: a placa tem card, mas PARTICULAR — não anexa nem importa. Uma linha por orçamento na aba, e o orçamento NÃO
+         * é dado por encerrado: fica na fila (a cada 15 min nas primeiras 24 h, depois 1 vez por hora, por até CL.OS_DIAS dias) e
+         * entra sozinho quando nascer o card do sinistro. A rotina diária lê os que estão esperando por vdf_orcamentosSemCard. */
+        var kOs = 'os:' + x.casa + '|' + x.id;
+        if (!x.os) {
+          x.os = { desde: new Date().toISOString(), motivo: achou.motivo, sinistro: String(o.sinistro || '') };
+          if (!feitos[kOs]) {
+            feitos[kOs] = 'avisado';
+            lin(achou.outroServico[0], 'não anexei: a placa tem card, mas de outro serviço (' + achou.motivo + '): abrir card deste sinistro',
+              'sinistro ' + String(o.sinistro || '') + ' · orçamento ' + vRot(o) + ' · card que existe: ' + achou.outroServico.map(function (c) { return c.shortLink || c.name; }).join(', '));
+          }
+        }
+        x.os.ativo = true; x.os.cards = achou.outroServico.map(function (c) { return c.shortLink || c.name; });
+        var idadeOs = Date.now() - new Date(x.os.desde).getTime();
+        if (!opt.teste && idadeOs <= CL.OS_DIAS * 864e5) { x.prox = Date.now() + (idadeOs < 864e5 ? CL.INTERVALO_MS : CL.OS_INTERVALO_MS); resto.push(x); }
+        else { feitos[x.k] = 'outro serviço — desisti'; if (!opt.teste) lin(achou.outroServico[0], 'não anexei: a placa continua só com card de outro serviço (' + achou.motivo + ')', 'desisti depois de ' + CL.OS_DIAS + ' dias · sinistro ' + String(o.sinistro || '') + ' · orçamento ' + vRot(o)); }
+        continue;
+      }
+      if (x.os) {   // já foi recusado por "outro serviço": o prazo de espera é o dele (o card particular pode ter sido arquivado antes de o certo nascer)
+        x.os.ativo = false;
+        var idO = Date.now() - new Date(x.os.desde).getTime();
+        velho = false; tentando = idO <= CL.OS_DIAS * 864e5;
+      }
       if (achou.nenhum) {
-        if (!velho && tentando && !opt.teste) { x.n++; x.prox = Date.now() + CL.INTERVALO_MS; resto.push(x); if (x.n === 1) lin(null, 'sem card aberto da placa: tento de novo nos próximos dias', ''); }
+        if (!velho && tentando && !opt.teste) { x.n++; x.prox = Date.now() + (x.os && Date.now() - new Date(x.os.desde).getTime() >= 864e5 ? CL.OS_INTERVALO_MS : CL.INTERVALO_MS); resto.push(x); if (x.n === 1) lin(null, 'sem card aberto da placa: tento de novo nos próximos dias', ''); }
         else { feitos[x.k] = cl_semData_(o) ? 'sem card — desisti' : 'sem card'; lin(null, 'sem card aberto da placa', velho ? 'versão antiga' : 'desisti depois de ' + CL.PEND_DIAS + ' dias'); }
         continue;
+      }
+      // modo sombra (principal, chave ainda não ligada): faz como o publicado e registra o que a regra nova teria recusado
+      if (achou.sombra && !feitos['sb:' + x.casa + '|' + x.id]) {
+        feitos['sb:' + x.casa + '|' + x.id] = 'sombra';
+        lin(achou.card, 'sombra: com a regra ligada eu NÃO anexaria aqui (card ' + achou.sombra.motivo + ' × orçamento com sinistro ' + String(o.sinistro || '') + ')', 'orçamento ' + vRot(o) + ' · nada mudou: o robô seguiu como sempre');
       }
       var r = cl_tratarVersao_(board, achou.card, x, o, opt, B);
       feitos[x.k] = r.acao.slice(0, 40);
       if (r.anexou) n++;
       lin(r.card || achou.card, r.acao, r.det);
+      // card de seguradora com OUTRO sinistro: anexou como sempre, e avisa uma vez por orçamento (pode ser erro de digitação no card)
+      if (achou.aviso && r.anexou && !feitos['sd:' + x.casa + '|' + x.id]) {
+        feitos['sd:' + x.casa + '|' + x.id] = 'avisado';
+        lin(r.card || achou.card, 'anexei, mas o sinistro do card (' + achou.aviso.doCard + ') é diferente do orçamento (' + achou.aviso.doOrc + '): conferir', '');
+      }
     } catch (e) {
       if (e && e.semCompleta) { x.ft = (x.ft || 0) + 1; x.prox = Date.now() + CL.INTERVALO_MS; resto.push(x); if (x.ft === 1) lin(null, 'não li a descrição completa do card: tento de novo', ''); continue; }
       x.n++;
@@ -413,10 +496,17 @@ function cl_executarBase_(B, board, opt, prazo) {
   // registros: guarda os mais recentes
   var ks = Object.keys(feitos);
   if (ks.length > CL.MAX_FEITOS) { var novo = {}; ks.slice(-CL.MAX_FEITOS).forEach(function (k) { novo[k] = feitos[k]; }); feitos = novo; }
-  props.setProperty(kFeito, JSON.stringify(feitos));
-  props.setProperty(kFila, JSON.stringify(resto));
-  cl_limparPecas_();
+  // 31/12/2026: teto dos orçamentos presos por "card de outro serviço" (CL.OS_MAX): passou, desiste do mais antigo, com linha na aba
+  var presos = resto.filter(function (y) { return y.os && y.os.ativo; }).sort(function (a, b) { return String(a.os.desde).localeCompare(String(b.os.desde)); });
+  while (presos.length > CL.OS_MAX) {
+    var sai = presos.shift(); resto.splice(resto.indexOf(sai), 1); feitos[sai.k] = 'outro serviço — fila cheia';
+    log.push([agora, qRot, sai.casa, sai.placa || '', sai.nv || '', '', '', 'não anexei: a placa tem card, mas de outro serviço (' + (sai.os.motivo || 'particular') + ') — desisti: fila cheia', 'mais de ' + CL.OS_MAX + ' orçamentos esperando card · sinistro ' + (sai.os.sinistro || '')]);
+  }
+  // o registro da aba vai antes das propriedades: se a gravação da fila falhar, o que o ciclo fez não fica sem registro
   cl_log_(log);
+  try { props.setProperty(kFeito, JSON.stringify(feitos)); props.setProperty(kFila, JSON.stringify(resto)); }
+  catch (eF) { console.log(B.id + ' fila: ' + eF); cl_log_([[new Date(), qRot, '', '', '', '', '', 'erro ao gravar a fila do robô (' + B.rot + ')', String((eF && eF.message) || eF).slice(0, 200)]]); }
+  cl_limparPecas_();
   return n;
 }
 

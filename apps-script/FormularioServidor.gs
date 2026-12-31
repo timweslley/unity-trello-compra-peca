@@ -23,7 +23,7 @@ function doGet(e) {
 /* ---------- API JSON para o formulário hospedado no GitHub Pages (powerup/formulario.html) ----------
  * POST com corpo text/plain {fn, args}; responde {ok:true, r} ou {ok:false, erro}.
  * Só as funções vdf_ públicas passam. Sem OPTIONS/preflight: por isso text/plain. */
-var VDF_API = ['vdf_servidorProps', 'vdf_limparCardRotina', 'vdf_rotinaPecasBase', 'vdf_abrir', 'vdf_iniciar', 'vdf_buscarPlaca', 'vdf_carregarCard', 'vdf_lerDocumento',
+var VDF_API = ['vdf_servidorProps', 'vdf_limparCardRotina', 'vdf_rotinaPecasBase', 'vdf_orcamentosSemCard', 'vdf_abrir', 'vdf_iniciar', 'vdf_buscarPlaca', 'vdf_carregarCard', 'vdf_lerDocumento',
   'vdf_salvarCotacao', 'vdf_salvarCompra', 'vdf_salvar', 'vdf_subirArquivo', 'vdf_lerAnexoCard', 'vdf_autorizar', 'vdf_devolverCotacao', 'vdf_salvarRecebimento', 'vdf_indicarNota', 'vdf_compraSemNota', 'vdf_cotacaoIndisponivel', 'vdf_compararComplemento', 'vdf_alterarPrevisao', 'vdf_atualizarFornecimento', 'vdf_lerFornecimento', 'vdf_lerFornecimentoAnexo', 'vdf_avisarSolicitante', 'vdf_marcarOrdemAutorizada', 'vdf_padronizarAnexos', 'vdf_padronizarQuadro', 'vdf_padronizarQuadroStatus', 'vdf_textoAnexo', 'vdf_removerRepetidos', 'vdf_consumo', 'vdf_valoresOrcamento', 'vdf_treinoLeitor', 'vdf_treinoResumo', 'vdf_treinoAmostrar', 'vdf_treinoAvaliar', 'vdf_treinoAssinatura', 'vdf_cancelarCompra', 'vdf_salvarRetirada', 'vdf_testeMarcar', 'vdf_propsServidor', 'vdf_anexosAntigosCard', 'vdf_previaFornecimento', 'vdf_foRevertidas', 'vdf_foRevertidaDevolvida', 'vdf_incluirColetaFo', 'vdf_corrigirPeca', 'vdf_fotosCard', 'vdf_fotoCard', 'vdf_definirCapa', 'vdf_ocrServidor', 'vdf_renomearPagas', 'vdf_encerrarSemPecas', 'vdf_salvarDevolucao', 'vdf_cancelarDevolucao', 'vdf_dispensarNfDevolucao', 'vdf_enviarDiretoria', 'vdf_incluirDevolucao', 'vdf_reavaliarColuna', 'vdf_varrerTrocasCodigo'];
 
 /* ---------- repasse ao servidor (23/12/2026, Weslley: "corrigir a causa") ----------
@@ -485,7 +485,98 @@ function vd_titulo_(placa, carro, cor, seguradora) {
 
 /* ---------- busca e carga de card ---------- */
 
-/** Cards ABERTOS do quadro com a mesma placa (antiga ou Mercosul) ou, se informado, o mesmo chassi na descrição. */
+/* 31/12/2026 (Weslley: "pode fazer por sinistro também" — MME1B45, O.S. 3589, 24/12): a placa tinha UM card aberto, antigo e
+ * PARTICULAR; o orçamento da seguradora (com sinistro) foi anexado nele e o card do sinistro só nasceu 7 dias depois. A placa
+ * sozinha não diz qual é o serviço: o robô e a API passam a olhar também o SINISTRO (e, na API, o Nº da O.S.).
+ * Depois da revisão independente (mesmo dia) a leitura ficou estreita, para não recusar orçamento certo:
+ *  - sinistro do card: só do campo de cabeçalho (linha que começa por SINISTRO / Nº SINISTRO, ou a linha da vitrine); "DATA DO
+ *    SINISTRO", "entrada do sinistro" e o que parece data ou tem menos de 5 dígitos não contam;
+ *  - particular: só quando o título não traz NENHUMA seguradora conhecida (nem "HDI PARTICULAR", "HDI/PARTICULAR"), o card não
+ *    é de vidro (AUTOGLASS/CARGLASS/MAXPAR/PILKINGTON) e a marca vem do título (palavra PARTICULAR), do TIPO do cabeçalho padrão
+ *    ou do rótulo da vitrine — linha solta "Tipo: particular a franquia" não conta.
+ * Nenhuma chamada ao Trello aqui. */
+/** Números que um texto de sinistro pode valer: todos os dígitos e o número principal sem o sufixo de item ("5123456789-1",
+ *  "531.26.02497/2026"); sem zeros à esquerda; só com 5+ dígitos; data não é sinistro. */
+function vdf_sinCands_(txt) {
+  var t = String(txt || '').trim(), out = [];
+  if (/^\D*\d{1,2}\/\d{1,2}\/\d{2,4}\D*$/.test(t) || /^\D*\d{1,2}\/\d{4}\D*$/.test(t)) return out;
+  var poe = function (d) { d = String(d || '').replace(/\D/g, '').replace(/^0+/, ''); if (d.length >= 5 && out.indexOf(d) < 0) out.push(d); };
+  poe(t);
+  t.split(/\s+|[;,]/).forEach(function (tk) {
+    poe(tk);
+    var m = tk.match(/^(.*\d)[\-\/](\d{1,4})$/) || tk.match(/^(.*\d)\.(\d{1,2})$/);
+    if (m) poe(m[1]);
+  });
+  return out;
+}
+function vdf_servicoDoCard_(c) {
+  var nome = String((c && c.name) || ''), topo = String((c && c.desc) || '').split('=====')[0].slice(0, 6000);
+  var U = function (t) { return vd_semAcento_(String(t || '')).toUpperCase(); };
+  var linhas = topo.split('\n'), sinTxt = '';
+  linhas.some(function (l, i) {
+    var u = U(l).replace(/\*/g, '').trim();
+    var m = u.match(/^(?:N[O°º.]*\s*(?:DO\s+)?)?SINISTRO\s*(?:N[O°º.]*)?\s*:?\s*(.*)$/) || (i < 3 ? u.match(/·\s*SINISTRO\s+(.+)$/) : null);
+    if (!m) return false;
+    var v = m[1].split('·')[0].trim();
+    if (!vdf_sinCands_(v).length) return false;
+    sinTxt = v; return true;
+  });
+  var cands = vdf_sinCands_(sinTxt);
+  var titulo = U(nome).replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  var l1 = U(linhas[0] || ''), rotV = /^\*\*.*·/.test(l1) ? l1.replace(/\*/g, '').split('·').pop().trim() : '';   // vitrine: "**CARRO · COR · SEGURADORA**"
+  var segD = U((topo.match(/(^|\n)\*\*SEGURADORA:\*\*[ \t]*([^\n]*)/i) || [])[2] || '').trim();
+  var segConhecida = ''; try { segConhecida = cl_seguradora_(titulo) || cl_seguradora_(segD) || cl_seguradora_(rotV); } catch (e) {}
+  var vidro = vd_pagadorParticular_(titulo) || vd_pagadorParticular_(segD) || vd_pagadorParticular_(rotV);
+  var padrao = /(^|\n)\*\*PLACA:\*\*/i.test(topo) || /(^|\n)\s*\**\s*PE[ÇC]AS\s*\**\s*:/i.test(topo);
+  var tipoCab = padrao && /(^|\n)\*\*TIPO:\*\*[ \t]*PARTICULAR[ \t]*(\n|$)/i.test(topo);
+  var particular = !segConhecida && !vidro && (/(^| )PARTICULAR( |$)/.test(titulo) || tipoCab || rotV === 'PARTICULAR');
+  var segT = ''; try { segT = vdf_partesTitulo_(nome, {}).seguradora || ''; } catch (e) {}
+  var seg = segT && segT !== 'PARTICULAR' && segT !== 'RETORNO' ? segT : (segD && segD !== 'PARTICULAR' ? segD : (rotV && rotV !== 'PARTICULAR' && rotV !== 'RETORNO' ? rotV : ''));
+  var ordem = ''; try { ordem = String(vdf_ordemDoCard_(c) || '').replace(/\D/g, ''); } catch (e) {}
+  return { sinistro: cands[0] || '', sinCands: cands, ordem: ordem, seguradora: particular ? '' : seg, particular: particular, digitos: topo.replace(/[.\-\/\s]/g, '') };
+}
+/** Card × ref = {sinistro, ordem}: 'IGUAL' (bate o sinistro), 'ORDEM' (bate o nº da O.S.), 'PARTICULAR' / 'DIFERENTE' (outro
+ *  sinistro) / 'ORDEM_DIF' — estes três só quando ref traz sinistro —, ou '' (não dá para dizer). */
+function vdf_classeServico_(s, ref) {
+  s = s || {};
+  var rc = vdf_sinCands_(ref && ref.sinistro), cc = s.sinCands || vdf_sinCands_(s.sinistro);
+  var or = String((ref && ref.ordem) || '').replace(/\D/g, '').replace(/^0+/, ''), oc = String(s.ordem || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (rc.some(function (a) { return cc.some(function (b) { return a.indexOf(b) >= 0 || b.indexOf(a) >= 0; }); })) return 'IGUAL';
+  if (s.digitos && rc.some(function (a) { return String(s.digitos).indexOf(a) >= 0; })) return 'IGUAL';   // sinistro escrito solto na descrição
+  if (or && oc && or === oc) return 'ORDEM';
+  if (!rc.length) return '';
+  if (s.particular) return 'PARTICULAR';
+  if (cc.length) return 'DIFERENTE';
+  if (or && oc) return 'ORDEM_DIF';
+  return '';
+}
+/** Para a API: true = mesmo serviço; false = comprovadamente outro; null = dúvida. Não decide por nome de seguradora. */
+function vdf_mesmoServico_(s, ref) {
+  var k = vdf_classeServico_(s, ref);
+  return k === 'IGUAL' || k === 'ORDEM' ? true : (k ? false : null);
+}
+/** Em palavras, por que o card é de outro serviço: "particular", "sinistro 123", "O.S. 456". */
+function vdf_outroServicoTxt_(s) {
+  var l = []; if (s.particular) l.push('particular'); if (String(s.sinistro || '').length >= 5) l.push('sinistro ' + s.sinistro); if (!l.length && s.ordem) l.push('O.S. ' + s.ordem);
+  return l.join(', ') || 'outro serviço';
+}
+/** 31/12/2026: orçamentos que o robô NÃO anexou porque o card da placa é de outro serviço (particular) e que continuam esperando
+ *  o card do sinistro — para a rotina diária consultar. Só leitura (a fila do robô), sem chamada ao Trello. */
+function vdf_orcamentosSemCard(token) {
+  vdf_usuario_(token);
+  var props = PropertiesService.getScriptProperties(), board = vd_board_(), itens = [];
+  CL_BASES.forEach(function (B) {
+    var fila = []; try { fila = JSON.parse(props.getProperty(B.pref + 'FILA_' + board) || '[]'); } catch (e) { fila = []; }
+    fila.forEach(function (x) {
+      if (!x || !x.os || !x.os.ativo) return;
+      itens.push({ placa: x.placa || '', base: B.rot, casa: x.casa || '', orcamento: String(x.nv || ''), sinistro: x.os.sinistro || '', desde: x.os.desde || '', motivo: x.os.motivo || '', cards: x.os.cards || [] });
+    });
+  });
+  return { ok: true, itens: itens };
+}
+
+/** Cards ABERTOS do quadro com a mesma placa (antiga ou Mercosul) ou, se informado, o mesmo chassi na descrição.
+ *  31/12/2026: cada card aberto traz também sinistro, ordem, seguradora e particular (opcionais). */
 function vdf_buscarPlaca(token, placa, chassi) {
   vdf_usuario_(token);
   chassi = vd_normChassi_(chassi || '');
@@ -494,7 +585,7 @@ function vdf_buscarPlaca(token, placa, chassi) {
   var listas = vd_api_('/boards/' + vd_board_() + '/lists', { query: { fields: 'name' } });
   var nomeLista = {};
   listas.forEach(function (l) { nomeLista[l.id] = l.name; });
-  var cards = vd_api_('/boards/' + vd_board_() + '/cards', { query: { fields: 'name,idList,shortLink,desc' } });
+  var cards = vd_api_('/boards/' + vd_board_() + '/cards', { query: { fields: 'name,idList,shortLink,desc' } }), nOrd = 0;
   return cards.filter(function (c) {
     if (vdf_cardProtegido_(c.name)) return false;
     var an = null;
@@ -507,7 +598,13 @@ function vdf_buscarPlaca(token, placa, chassi) {
     return !!ch && vd_normChassi_(ch) === chassi;
   }).map(function (c) {
     var pc = vd_placaDoTexto_(c.name) || '';
-    return { shortLink: c.shortLink, nome: c.name, lista: nomeLista[c.idList] || '', porChassi: !(vd_placaValida_(placa) && vd_mesmaPlaca_(pc || vd_analisar_(c.desc, c.name).dados.placa, placa)) };
+    // o Nº Ordem é lido só dos cards achados (uma chamada por card, no máximo 5), não do quadro inteiro
+    var sv = {}; try {
+      if (!c.customFieldItems && (nOrd++) < 5 && cf_defs_()[VDF_CAMPO_ORDEM]) { try { c.customFieldItems = vd_api_('/cards/' + c.id + '/customFieldItems') || []; } catch (eO) { console.log('buscar placa/ordem: ' + eO); } }
+      sv = vdf_servicoDoCard_(c);
+    } catch (e) { sv = {}; }
+    return { shortLink: c.shortLink, nome: c.name, lista: nomeLista[c.idList] || '', porChassi: !(vd_placaValida_(placa) && vd_mesmaPlaca_(pc || vd_analisar_(c.desc, c.name).dados.placa, placa)),
+      sinistro: sv.sinistro || '', ordem: sv.ordem || '', seguradora: sv.seguradora || '', particular: !!sv.particular };
   }).concat(vdf_arquivadosDaPlaca_(placa));
 }
 
@@ -3803,7 +3900,18 @@ function vdf_salvar(token, p) {
     var jaTem = [];
     try { jaTem = vdf_buscarPlaca(token, d.placa, d.chassi).filter(function (c) { return !c.arquivado; }); }
     catch (e) { console.log('card novo/conferir placa: ' + e); return { ok: false, faltas: ['Não consegui conferir no Trello se esta placa já tem card aberto. Nada foi criado — envie de novo em alguns segundos.'] }; }   // 23/12/2026: falha virava card repetido
-    if (jaTem.length) return { ok: false, duplicado: jaTem, placa: d.placa, faltas: ['Já existe card aberto com esta placa/chassi: ' + jaTem.map(function (c) { return c.nome + ' (' + c.lista + (c.porChassi ? ', mesmo chassi' : '') + ')'; }).join('; ') + '. Atualize esse card ou confirme que quer criar outro.'] };
+    if (jaTem.length) {
+      // 31/12/2026: a recusa diz se o card que já existe é deste mesmo serviço (sinistro / nº da O.S.) ou de outro; QUANDO recusa não muda
+      var refS = { sinistro: extra.sinistro, ordem: p.dados && p.dados.ordem };
+      jaTem.forEach(function (c) { try { c.mesmoServico = vdf_mesmoServico_(c, refS); } catch (e) { c.mesmoServico = null; } });
+      var rotD = function (c) { return c.nome + ' (' + c.lista + (c.porChassi ? ', mesmo chassi' : '') + ')'; };
+      var mesmos = jaTem.filter(function (c) { return c.mesmoServico === true; }), outros = jaTem.filter(function (c) { return c.mesmoServico === false; }), duv = jaTem.filter(function (c) { return c.mesmoServico === null; });
+      var fD = [];
+      if (mesmos.length) fD.push('Já existe card deste mesmo ' + (String(extra.sinistro || '').replace(/\D/g, '').length >= 5 ? 'sinistro' : 'serviço (mesmo nº da O.S.)') + ': ' + mesmos.map(rotD).join('; ') + '. Atualize aquele card.');
+      if (outros.length && !mesmos.length) fD.push('Já existe card desta placa, mas é de outro serviço (' + outros.map(function (c) { return vdf_outroServicoTxt_(c); }).filter(function (t, i, a) { return a.indexOf(t) === i; }).join('; ') + '): ' + outros.map(rotD).join('; ') + '. Para abrir o card deste sinistro, confirme criar outro card.');
+      if (duv.length && !mesmos.length) fD.push('Já existe card aberto com esta placa/chassi: ' + duv.map(rotD).join('; ') + '. Atualize esse card ou confirme que quer criar outro.');
+      return { ok: false, duplicado: jaTem, placa: d.placa, faltas: fD };
+    }
   }
 
   // 07/12/2026 (Weslley, APZ6563): chassi digitado diferente do que o orçamento/documento anexado traz — antes o robô devolvia o
