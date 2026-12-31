@@ -431,8 +431,8 @@ function vd_lerOrcamento_(texto) {
   // 23/12/2026 (RWE9J76, BMW azul da Youse): "Seguradora / Cor / azul" no cabeçalho do Cilia virava seguradora AZUL — a cor do carro não conta
   var USeg = U.replace(/\b(COR|IMPREGNACAO|FABRICACAO):? AZUL\b/g, '$1 ')
     // 31/12/2026 (MME1B45, O.S. 3589, Youse): o endereço "Jardim Porto Alegre" virava seguradora PORTO — bairro, rua e cidade não contam
-    .replace(/\b(JARDIM|JD\.?|BAIRRO:?|VILA|PARQUE|RUA|R\.|AV\.?|AVENIDA|LOTEAMENTO|CIDADE:?|MUNICIPIO:?) PORTO\b(?! SEGURO)/g, '$1 ')
-    .replace(/\bPORTO (ALEGRE|VELHO|BELO|FERREIRA|NACIONAL|UNIAO|FELIZ|REAL|RICO|CALVO|MENDES|BARREIRO|AMAZONAS|VITORIA)\b/g, ' ');
+    .replace(/\b(JARDIM|JD\.?|BAIRRO:?|VILA|PARQUE|RUA|R\.|AV\.?|AVENIDA|LOTEAMENTO|CIDADE:?|MUNICIPIO:?|TRAVESSA|TV\.?|ESTRADA|RODOVIA|ROD\.?|PRACA|RESIDENCIAL|CONDOMINIO|CENTRO) PORTO\b(?! (?:SEGURO|CIA\b|COMPANHIA|S\/?A\b|S\.A))/g, '$1 ')
+    .replace(/\bPORTO (ALEGRE|VELHO|BELO|FERREIRA|NACIONAL|UNIAO|FELIZ|REAL|RICO|CALVO|MENDES|BARREIRO|AMAZONAS|VITORIA|XAVIER|MURTINHO|MAUA|FRANCO|FIRME|GRANDE|LUCENA|ESTRELA|ESPERIDIAO|WALTER|ACRE|BRITANIA|SANTANA|CAMARGO|VERA CRUZ|DA FOLHA|DE PEDRAS|DE MOZ|DO MANGUE|DOS GAUCHOS)\b/g, ' ');
   for (var s2 = 0; s2 < VD_SEGURADORAS.length && !r.seguradora; s2++) {
     if (VD_SEGURADORAS[s2][1].test(USeg)) r.seguradora = VD_SEGURADORAS[s2][0];
   }
@@ -1225,52 +1225,52 @@ function vd_semAcento_(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 }
 
-// Validacao.gs:313
+// Validacao.gs:314
 function vd_normPlaca_(p) {
   return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-// Validacao.gs:317
+// Validacao.gs:318
 function vd_placaMercosul_(p) {
   p = vd_normPlaca_(p);
   if (/^[A-Z]{3}\d{4}$/.test(p)) return p.slice(0, 4) + 'ABCDEFGHIJ'.charAt(+p.charAt(4)) + p.slice(5);
   return p;
 }
 
-// Validacao.gs:322
+// Validacao.gs:323
 function vd_mesmaPlaca_(a, b) {
   return !!a && !!b && vd_placaMercosul_(a) === vd_placaMercosul_(b);
 }
 
-// Validacao.gs:336
+// Validacao.gs:337
 function vd_placaDoTexto_(s) {
   var m = String(s || '').toUpperCase().match(/\b([A-Z]{3})[\s\-]?(\d[A-Z0-9]\d{2})\b/);
   return m ? m[1] + m[2] : '';
 }
 
-// Validacao.gs:341
+// Validacao.gs:342
 function vd_normChassi_(c) {
   return String(c || '').toUpperCase().replace(/[\s.\-]/g, '');
 }
 
-// Validacao.gs:347
+// Validacao.gs:348
 function vd_anoAntigo_(ano) { var m = String(ano || '').match(/\b(19[5-7]\d|1980)\b/); return !!m && !/\b(198[1-9]|199\d|20[0-4]\d)\b/.test(String(ano || '')); }
 
-// Validacao.gs:348
+// Validacao.gs:349
 function vd_chassiValido_(c, ano) {
   c = vd_normChassi_(c);
   if (ano && vd_anoAntigo_(ano)) return /^[A-Z0-9]{5,17}$/.test(c) && /\d/.test(c);
   return /^[A-HJ-NPR-Z0-9]{17}$/.test(c) && /[A-Z]/.test(c) && /\d{4}$/.test(c);
 }
 
-// Validacao.gs:780
+// Validacao.gs:781
 function vd_valorOrcTxt_(v) {
   if (v == null || v === '') return '';
   var n = typeof v === 'number' ? v : vd_valorNum_(v);
   return isNaN(n) || n <= 0 ? '' : vd_valorBR_(n);
 }
 
-// Validacao.gs:891
+// Validacao.gs:892
 function vd_motorDoModelo_(m) {
   var s = String(m || '');
   var d = s.match(/\b\d\.\d\b/);
@@ -1280,7 +1280,7 @@ function vd_motorDoModelo_(m) {
   return [d[0]].concat(tk.filter(function (t, i) { return tk.indexOf(t) === i; })).join(' ');
 }
 
-// Validacao.gs:899
+// Validacao.gs:900
 function vd_extrair_(texto) {
   var T = String(texto || '').replace(/\r/g, '');
   var U = vd_semAcento_(T).replace(/[\s\u00a0]+/g, ' ');
@@ -1342,7 +1342,7 @@ function vd_extrair_(texto) {
   return r;
 }
 
-// Validacao.gs:1244
+// Validacao.gs:1245
 function vd_dicaNorm_(t) {
   var s = vd_semAcento_(t);
   if (/^GENU/.test(s)) return 'GENUÍNO';
@@ -1353,14 +1353,14 @@ function vd_dicaNorm_(t) {
   return '';
 }
 
-// Validacao.gs:1280
+// Validacao.gs:1281
 function vd_orcCompacto_(lista) {
   return (lista || []).map(function (p) {
     return p.pneu ? ['P', p.medida || '', p.marca || '', p.qtd || '1'].concat(p.marca && p.descricaoOrc ? [String(p.descricaoOrc).slice(0, 80)] : []) : [p.codigo || '', String(p.descricao || '').slice(0, 60), p.qtd || '1', vd_dicaNorm_(p.dica), vd_valorOrcTxt_(p.valorOrc), p.codigoAntigo || '', p.naoComprar ? (p.naoMotivo || 'cliente fornece (orçamento)') : ''];   // [6] = 🚫 (05/11/2026)   // [4] = valor líquido no orçamento (06/10/2026) · [5] = código antigo riscado (27/10/2026)
   });
 }
 
-// Validacao.gs:1308
+// Validacao.gs:1309
 function vd_orcExpandir_(lista) {
   return (lista || []).map(function (x) {
     // 29/12/2026 (TBR8I78): 5º campo do pneu = descrição do orçamento (tem o modelo); só existe com a marca lida
