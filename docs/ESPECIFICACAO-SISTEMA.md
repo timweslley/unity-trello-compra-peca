@@ -305,6 +305,12 @@ segue a regra de antes (por fornecedor) — nada volta de ENTREGUES em massa.
 **Card com compra anterior à virada (28/12/2026, BBV4D31):** a compra que tem nota indicada, com o anexo ainda no card, conta com nota em
 qualquer data; só a que não tem indicação segue a regra por fornecedor. A indicação só entra quando a regra por fornecedor reprova, então
 o que ela já aceitava continua aceito; nota indicada para uma compra não sobra para cobrir outro fornecedor.
+**Um Salvar para todas as notas (31/12/2026, Weslley, RZS1J24):** cada nota tinha o seu Salvar; salvar uma recarregava o card e apagava as marcas
+das outras, e a peça recém-salva aparecia desmarcada por instantes. Agora o quadro "Notas deste card" tem um botão **Salvar notas**, que grava uma nota
+por vez (`vdf_indicarNota`) com a tela travada até o card recarregar. Marca não salva sobrevive à recarga; marcar a peça numa nota tira da outra;
+deixar compra sem nota pede confirmação; se uma nota falhar, as já gravadas ficam e as outras marcas continuam na tela.
+Registrar recebimento com marcação pendente grava as notas antes. Se outra pessoa mudou a nota da peça, vale a dela e a tela avisa; `vdf_indicarNota`
+aceita `vistas` (o que a tela sabia estar na nota) e só solta peça dessa lista; sem o campo, `ids` continua sendo a lista completa.
 
 **Compra sem nota (23/12/2026, Weslley):** compra do **EDSON** / **EDSON HONDA** nunca tem nota e não entra na régua (`rc_fornSemNota_`,
 inclusive item antigo escrito junto, "… usado edson/500,00"). Outro fornecedor: só peça por peça, autorizada pela **diretoria** no quadro
