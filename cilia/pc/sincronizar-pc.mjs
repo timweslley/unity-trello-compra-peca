@@ -5,8 +5,7 @@
  *  - estado em <SAIDA>/estado.json (assinatura de cada orçamento + última versão baixada, peças e PDF);
  *  - PDF oficial em <SAIDA>/PDF/<casa>/<PLACA> - <SEGURADORA> - Cilia <nº.versão>.pdf (uma vez por versão);
  *  - <SAIDA>/CILIA-HOJE.json (retrato completo para a rotina) e <SAIDA>/Diario/CILIA-AAAA-MM-DD.json (o que mudou).
- * SAIDA = pasta do Google Drive sincronizada (G:\Meu Drive\Arquivos de IA\Claude\Rotina Unity\Orçamentos\Cilia — 15/10/2026,
- * a antiga "Rotina Unity\Cilia" renomeada para Orçamentos, com as subpastas Cilia, HDI e SOMA).
+ * SAIDA = pasta do Google Drive sincronizada (G:\Meu Drive\Arquivos de IA\Claude\Rotina Unity\Cilia).
  * Tokens: variáveis CILIA_TOKEN_<CASA>, preenchidas pelo rodar.ps1 a partir do cofre criptografado do Windows (DPAPI).
  */
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
@@ -32,6 +31,24 @@ function textoErro(e) {
   return e instanceof ErroCilia
     ? (e.status === 401 || e.status === 403 ? `token recusado pelo Cilia (${e.status})` : e.status === 429 ? 'Cilia pediu para diminuir o ritmo (429) — parado nesta casa' : e.message)
     : String(e.message || e);
+}
+
+/** Junta o resumo de uma rodada nova ao diário do mesmo dia: listas somadas sem repetir; situação (erro, pendentes,
+ *  nº de orçamentos) da rodada mais nova; contadores somados; `rodadas` guarda o horário de cada uma. */
+export function juntarDiario(ant, novo) {
+  const uniao = (a, b) => [...new Set([...(a || []), ...(b || [])])];
+  const casas = { ...ant.casas };
+  for (const [k, c] of Object.entries(novo.casas || {})) {
+    const a = ant.casas?.[k];
+    casas[k] = a ? { ...c, novos: uniao(a.novos, c.novos), mudaram: uniao(a.mudaram, c.mudaram), pdfs: uniao(a.pdfs, c.pdfs) } : c;
+  }
+  return {
+    ...novo, casas,
+    rodadas: [...(ant.rodadas || [ant.gerado_em]), novo.gerado_em],
+    chamadas: (ant.chamadas || 0) + (novo.chamadas || 0),
+    detalhes: (ant.detalhes || 0) + (novo.detalhes || 0),
+    pdfs: (ant.pdfs || 0) + (novo.pdfs || 0),
+  };
 }
 
 export async function rodarPC({ env = process.env, fabricaCliente = criarCliente, fs = { writeFile, mkdir } } = {}) {
@@ -81,6 +98,12 @@ export async function rodarPC({ env = process.env, fabricaCliente = criarCliente
         if (ant?.assinatura_detalhe && ant.assinatura_detalhe !== sigD) {
           const [v, , c] = String(ant.assinatura_detalhe).split('|');
           if (ant.assinatura_detalhe.split('|').length === 3 && [v, c].join('|') === sigD) estado[casa][r.budget_id].assinatura_detalhe = sigD;
+          // 30/10/2026: assinatura antiga 'versão|conclusão' (2 partes) — vale sem baixar de novo só se o detalhe foi
+          // baixado DEPOIS de a versão ficar Analisado (detalhe_em >= status_data); senão baixa a versão analisada.
+          const p = String(ant.assinatura_detalhe).split('|');
+          if (p.length === 2 && sigD === p.join('|') + '|A' && String(ant.detalhe_em || '') >= String(r.status_data || '9999')) {
+            estado[casa][r.budget_id].assinatura_detalhe = sigD;
+          }
         }
         if (estado[casa][r.budget_id].assinatura_detalhe === sigD) continue;
         const mudou = !!(ant && ant.assinatura_detalhe);   // já tinha detalhe e mudou desde então (versão ou conclusão)
@@ -136,7 +159,11 @@ export async function rodarPC({ env = process.env, fabricaCliente = criarCliente
       .map(({ assinatura: _a, assinatura_detalhe: _b, ...resto }) => resto);
   }
   await gravarJson(path.join(SAIDA, 'CILIA-HOJE.json'), { ...resumo, orcamentos: retrato });
-  await gravarJson(path.join(SAIDA, 'Diario', `CILIA-${hoje}.json`), resumo);
+  // 31/12/2026: segunda rodada no mesmo dia (teste, cadastro de token, rodada manual) JUNTA com o diário que já existe.
+  // Antes ela gravava por cima e o "o que mudou" da rodada das 00h15 se perdia (a 2ª rodada vê tudo igual).
+  const arqDia = path.join(SAIDA, 'Diario', `CILIA-${hoje}.json`);
+  const antDia = await lerJson(arqDia, null);
+  await gravarJson(arqDia, antDia?.casas ? juntarDiario(antDia, resumo) : resumo);
   return resumo;
 }
 

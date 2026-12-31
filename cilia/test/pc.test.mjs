@@ -59,10 +59,27 @@ test('PC: só baixa autorizado/supervisão; mudança só de status não baixa de
   assert.equal(r2.casas.TOLEDO.mudaram.length, 1);   // mas aparece no resumo
 });
 
-test('PC: detalhe baixado com a assinatura antiga não é baixado de novo', async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'cilia-'));
+// 30/10/2026: a assinatura do detalhe ganhou a 3ª parte 'A' (versão analisada). A antiga, de 2 partes, vale sem baixar de
+// novo só quando o detalhe foi baixado DEPOIS de a versão ficar Analisado; senão baixa a versão analisada.
+test('PC: assinatura antiga (versão|conclusão) vale se o detalhe é posterior à análise; senão baixa de novo', async () => {
   const { writeFile } = await import('node:fs/promises');
-  await writeFile(path.join(dir, 'estado.json'), JSON.stringify({ TOLEDO: { 1: { budget_id: 1, assinatura: '1.1|analyzed|authorized', assinatura_detalhe: '1.1|analyzed|authorized' } } }));
-  const r = await rodarPC({ env: { CILIA_SAIDA: dir, CASAS: 'TOLEDO', CILIA_TOKEN_TOLEDO: 't' }, fabricaCliente: fab(() => [item(1, 'AAA1B11', 1)]) });
-  assert.equal(r.detalhes, 0);
+  const rodada = async (detalheEm) => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'cilia-'));
+    await writeFile(path.join(dir, 'estado.json'), JSON.stringify({ TOLEDO: { 1: { budget_id: 1, assinatura: '1.1|analyzed|authorized', assinatura_detalhe: '1.1|authorized', detalhe_em: detalheEm } } }));
+    return rodarPC({ env: { CILIA_SAIDA: dir, CASAS: 'TOLEDO', CILIA_TOKEN_TOLEDO: 't' }, fabricaCliente: fab(() => [item(1, 'AAA1B11', 1)]) });
+  };
+  assert.equal((await rodada('2026-10-20T03:00:00.000Z')).detalhes, 0);
+  assert.equal((await rodada('2026-10-01T03:00:00.000Z')).detalhes, 1);
+});
+
+test('PC: segunda rodada no mesmo dia junta o diário em vez de apagar a primeira (31/12/2026)', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'cilia-'));
+  const env = { CILIA_SAIDA: dir, CASAS: 'TOLEDO', CILIA_TOKEN_TOLEDO: 't' };
+  await rodarPC({ env, fabricaCliente: fab(() => [item(1, 'AAA1B11', 1)]) });
+  await rodarPC({ env, fabricaCliente: fab(() => [item(1, 'AAA1B11', 1)]) });
+  const [arq] = await readdir(path.join(dir, 'Diario'));
+  const dia = JSON.parse(await readFile(path.join(dir, 'Diario', arq), 'utf8'));
+  assert.equal(dia.rodadas.length, 2);
+  assert.equal(dia.pdfs, 1);
+  assert.equal(dia.casas.TOLEDO.novos.length, 1);
 });

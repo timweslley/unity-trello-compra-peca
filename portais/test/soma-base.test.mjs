@@ -10,7 +10,7 @@ import { lerOrcamentoSoma, gravarSoma, ehCodigo, limparCodigo, limparDescricao, 
 
 const NB = ' ';
 const CAB = ['Código', 'Descrição', 'Qde', 'Vlr', 'Desc. (%)', 'Vlr', 'M.O.', 'Pintura', 'Tipo Peça'];
-function relatorio({ versao = '3', status = 'LIBERADO', liberado = true, oficina = null, fo = null, cnpjOficina = '48.777.901/0001-10', seguradora = 'PORTO SEGURO CIA DE SEGUROS GERAIS', placa = 'TST1A23', chat = '' } = {}) {
+function relatorio({ versao = '3', status = 'LIBERADO', liberado = true, oficina = null, fo = null, cnpjOficina = '48.777.901/0001-10', seguradora = 'PORTO SEGURO CIA DE SEGUROS GERAIS', placa = 'TST1A23', chat = '', empresa = 'PORTO SEGURO' } = {}) {
   const of = oficina || [
     ['SOMA006', 'JOGOS DE BUCHAS E PRESILHAS *', '1', '70,00', '0,00', '70,00', '0,00', '0,00', 'Original'],
     [`JB3Z/ ${NB} ${NB}8311/D / ${NB}`, '(DEFLETOR LE DO RADIADOR) - Val. 2020/', '1', '446,24', '12,00', '392,69', '0,00', '0,00', 'Genuíno'],
@@ -32,7 +32,7 @@ function relatorio({ versao = '3', status = 'LIBERADO', liberado = true, oficina
     '2021', '2022', '10000',
     'Oficina:', 'Endereço:', 'Telefone:', 'WhatsApp:', 'e-mail:', 'CNPJ:', 'Contato:', 'Autor:', 'Número Orçamento:', 'Versão:',
     'UNITY CAR SERVICE', 'RUA INVENTADA, 1 - CENTRO', '(00)90000-0001', 'TESTE@EXEMPLO.COM', cnpjOficina, '00000 - Regulador Inventado (00) 90000-0002',
-    '90000001', versao, 'Motivo:', 'Segurado:', 'Empresa:', 'REGULADORA TESTE', 'Data:', '15/10/2026 19:13:01', 'PRESTADOR', 'Canal de Regulação:',
+    '90000001', versao, 'Motivo:', 'Segurado:', 'Empresa:', ...(empresa ? [empresa] : []), 'REGULADORA TESTE', 'Data:', '15/10/2026 19:13:01', 'PRESTADOR', 'Canal de Regulação:',
     'ORÇAMENTO 1 - EMPRESA DA OFICINA LTDA (00.000.000/0001-00)', status,
     'PEÇAS - TROCA (COMPRA PELA OFICINA)', ...CAB, ...linhasPecas(of), String(of.length), '1.000,00', '900,00', '0,00', '0,00',
     'LISTA DAS PEÇAS FORNECIDAS PELA SEGURADORA', ...CAB.map((c) => (c === 'Qde' ? 'Qtd' : c)), ...linhasPecas(f), '7', '6.173,04', '4.486,84', '1,25', '4,00',
@@ -97,7 +97,7 @@ test('lê cabeçalho, casa, nº/versão, status, liberação, seguradora e peça
 });
 
 test('não liberado não dispara; seguradora Azul; Toledo pelo CNPJ', () => {
-  const r = lerOrcamentoSoma(relatorio({ status: 'EM ANÁLISE', liberado: false, seguradora: 'AZUL COMPANHIA DE SEGUROS GERAIS', cnpjOficina: '43.473.287/0001-80' }), 'Websoma_TST1A23.txt');
+  const r = lerOrcamentoSoma(relatorio({ status: 'EM ANÁLISE', liberado: false, seguradora: 'AZUL COMPANHIA DE SEGUROS GERAIS', empresa: '', cnpjOficina: '43.473.287/0001-80' }), 'Websoma_TST1A23.txt');
   assert.equal(r.status, 'EM ANALISE');
   assert.equal(r.dispara_compra, false);
   assert.equal(r.conclusao_detalhe, null);
@@ -105,15 +105,70 @@ test('não liberado não dispara; seguradora Azul; Toledo pelo CNPJ', () => {
   assert.equal(r.casa, 'TOLEDO');
 });
 
-test('marca pelo texto: Azul fatura pelo CNPJ da Porto ("Fale com: ChatAzul")', async () => {
-  const r = lerOrcamentoSoma(relatorio({ chat: 'ChatAzul' }), 'Websoma_TST1A23.txt');
+// 31/12/2026: a marca é a linha depois de "Empresa:". O rodapé "Fale com: ChatAzul" sai em todo relatório e não vale.
+test('marca pela linha "Empresa:": Azul fatura pelo CNPJ da Porto; ChatAzul não vale; Empresa vazia = marca incerta', async () => {
+  const r = lerOrcamentoSoma(relatorio({ empresa: 'AZUL CONVENIO PORTO', chat: 'ChatAzul' }), 'Websoma_TST1A23.txt');
   assert.equal(r.seguradora, 'Azul Seguros');
+  assert.equal(r.marca_incerta, false);
   assert.equal(r.seguradora_faturamento, 'PORTO SEGURO CIA DE SEGUROS GERAIS');
-  assert.equal(lerOrcamentoSoma(relatorio(), 'Websoma_TST1A23.txt').seguradora, 'Porto Seguro', 'sem pista: o nome do faturamento');
+  assert.equal(lerOrcamentoSoma(relatorio({ chat: 'ChatAzul' }), 'Websoma_TST1A23.txt').seguradora, 'Porto Seguro', 'ChatAzul não é pista');
+  assert.equal(lerOrcamentoSoma(relatorio({ empresa: 'MITSUI SUMITOMO SEGUROS' }), 'Websoma_TST1A23.txt').seguradora, 'Mitsui Sumitomo Seguros');
+  assert.equal(lerOrcamentoSoma(relatorio({ empresa: 'ITAU CONVENIO PORTO' }), 'Websoma_TST1A23.txt').seguradora, 'Itaú Seguros');
+  const v = lerOrcamentoSoma(relatorio({ empresa: '' }), 'Websoma_TST1A23.txt');
+  assert.equal(v.seguradora, 'Porto Seguro', 'sem a marca: o nome do faturamento');
+  assert.equal(v.marca_incerta, true);
+  assert.ok(v.avisos.some((x) => /^marca: /.test(x)));
   const dir = await mkdtemp(path.join(tmpdir(), 'soma-'));
   const pdf = path.join(dir, 'relatorio90000001.pdf'); await writeFile(pdf, '%PDF-1.4 teste');
-  const g = await gravarSoma({ txt: relatorio({ chat: 'ChatAzul' }), nomeTxt: 'Websoma_TST1A23.txt', pdf, saida: path.join(dir, 'SOMA') });
+  const g = await gravarSoma({ txt: relatorio({ empresa: 'AZUL CONVENIO PORTO' }), nomeTxt: 'Websoma_TST1A23.txt', pdf, saida: path.join(dir, 'SOMA') });
   assert.equal(g.registro.pdf, 'PDF/Rondon/TST1A23 - Azul - SOMA 90000001.3.pdf');
+});
+
+test('marca incerta: grava mesmo assim; --seguradora corrige; texto sem marca depois não desfaz', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'soma-'));
+  const saida = path.join(dir, 'SOMA');
+  const a = await gravarSoma({ txt: relatorio({ empresa: '' }), nomeTxt: 'Websoma_TST1A23.txt', saida });
+  assert.equal(a.ok, true);
+  assert.equal(a.registro.marca_incerta, true);
+  const b = await gravarSoma({ txt: relatorio({ empresa: '', versao: '4' }), nomeTxt: 'Websoma_TST1A23.txt', saida, seguradora: 'Mitsui' });
+  assert.equal(b.registro.seguradora, 'Mitsui Sumitomo Seguros');
+  assert.equal(b.registro.marca_incerta, false);
+  const c = await gravarSoma({ txt: relatorio({ empresa: '', versao: '5' }), nomeTxt: 'Websoma_TST1A23.txt', saida });
+  assert.equal(c.registro.seguradora, 'Mitsui Sumitomo Seguros', 'a base já sabia a marca');
+  const d = await gravarSoma({ txt: relatorio({ versao: '6' }), nomeTxt: 'Websoma_TST1A23.txt', saida, seguradora: 'Mitsui' });
+  assert.equal(d.registro.seguradora, 'Porto Seguro', '--seguradora não passa por cima da marca lida no texto');
+});
+
+test('--casa força a casa da O.S. e guarda a da oficina; casa desconhecida recusa', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'soma-'));
+  const g = await gravarSoma({ txt: relatorio(), nomeTxt: 'Websoma_TST1A23.txt', saida: path.join(dir, 'SOMA'), casa: 'TOLEDO' });
+  assert.equal(g.registro.casa, 'TOLEDO');
+  assert.equal(g.registro.casa_oficina, 'RONDON');
+  const e = await gravarSoma({ txt: relatorio(), nomeTxt: 'Websoma_TST1A23.txt', saida: path.join(dir, 'SOMA'), casa: 'CURITIBA' });
+  assert.equal(e.ok, false);
+});
+
+// 31/12/2026: o XML do botão "Gerar XML" fica ao lado do PDF (XML inventado, só com as marcas que o tradutor confere)
+test('--xml: guarda em XML/<Casa>/ com o nome do PDF; entra depois em versão já gravada; XML de outro carro é recusado', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'soma-'));
+  const saida = path.join(dir, 'SOMA');
+  const xmlDe = (placa, sin = '0999888777666') => `<?xml version="1.0" encoding="UTF-8"?><IFX><dadosOrcamento><licencaDoVeiculo>${placa}</licencaDoVeiculo><numSinistro>${sin}</numSinistro></dadosOrcamento></IFX>`;
+  const certo = path.join(dir, 'Websoma_TST1A23_90000001.3.xml'); await writeFile(certo, xmlDe('TST1A23'));
+  const outro = path.join(dir, 'Websoma_OUT1A11_90000001.3.xml'); await writeFile(outro, xmlDe('OUT1A11'));
+  const outraVersao = path.join(dir, 'Websoma_TST1A23_90000001.2.xml'); await writeFile(outraVersao, xmlDe('TST1A23'));
+  const a = await gravarSoma({ txt: relatorio(), nomeTxt: 'Websoma_TST1A23.txt', saida });
+  assert.equal(a.situacao, 'novo');
+  assert.equal(a.registro.xml, undefined);
+  const b = await gravarSoma({ txt: relatorio(), nomeTxt: 'Websoma_TST1A23.txt', saida, xml: certo });
+  assert.equal(b.situacao, 'igual');
+  assert.equal(b.xmlNovo, true);
+  assert.equal(b.registro.xml, 'XML/Rondon/TST1A23 - Porto - SOMA 90000001.3.xml');
+  assert.equal(b.registro.detalhe_em, a.registro.detalhe_em, 'guardar o XML não faz o robô tratar de novo');
+  assert.deepEqual(await readdir(path.join(saida, 'XML', 'Rondon')), ['TST1A23 - Porto - SOMA 90000001.3.xml']);
+  const base = JSON.parse(await readFile(path.join(saida, 'SOMA-HOJE.json'), 'utf8'));
+  assert.equal(base.orcamentos.RONDON[0].xml, 'XML/Rondon/TST1A23 - Porto - SOMA 90000001.3.xml');
+  assert.match((await gravarSoma({ txt: relatorio(), nomeTxt: 'Websoma_TST1A23.txt', saida, xml: outro })).motivo, /XML recusado: placa/);
+  assert.match((await gravarSoma({ txt: relatorio(), nomeTxt: 'Websoma_TST1A23.txt', saida, xml: outraVersao })).motivo, /XML recusado: XML é do orçamento/);
 });
 
 test('avisos: placa diferente do arquivo, nº diferente do PDF, texto que não é o relatório', () => {

@@ -17,6 +17,8 @@ foreach ($c in 'TOLEDO','CASCAVEL','RONDON','MOURAO') {
 $env:CILIA_SAIDA = 'G:\Meu Drive\Arquivos de IA\Claude\Rotina Unity\Or' + [char]0x00E7 + 'amentos\Cilia'
 if ($Casas) { $env:CASAS = $Casas }
 $inicio = Get-Date
+# 31/12/2026: o node escreve em UTF-8; sem isto o log saia com os acentos trocados
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $saida = & node (Join-Path $base 'pc\sincronizar-pc.mjs') 2>&1 | Out-String
 $codigo = $LASTEXITCODE
 foreach ($c in 'TOLEDO','CASCAVEL','RONDON','MOURAO') { Remove-Item "Env:CILIA_TOKEN_$c" -ErrorAction SilentlyContinue }

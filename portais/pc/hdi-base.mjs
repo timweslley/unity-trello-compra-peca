@@ -266,7 +266,7 @@ function args(argv) {
   return o;
 }
 
-if (import.meta.url === `file:///${String(process.argv[1] || '').replace(/\\/g, '/')}` || import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1]).href) {   // 16/10/2026: caminho com espaço ("Meu Drive") não casava
   const o = args(process.argv.slice(2));
   if (!o.html) { console.error('uso: node hdi-base.mjs --html <orçamento.html> [--pdf <orçamento.pdf>] [--saida <pasta>] [--casa <CASA>] [--mostrar]'); process.exit(2); }
   const html = await readFile(o.html, 'utf8');

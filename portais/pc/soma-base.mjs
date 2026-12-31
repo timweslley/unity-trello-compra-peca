@@ -11,7 +11,10 @@
  *   <SAIDA>/PDF/<Casa>/<PLACA> - <SEGURADORA> - SOMA <nº.v>.pdf — cópia do PDF da versão (uma vez por versão)
  *
  * Uso (PC do Weslley):
- *   node soma-base.mjs --txt <Websoma_PLACA.txt> [--pdf <relatorio<nº>.pdf>] [--saida <pasta da base>]
+ *   node soma-base.mjs --txt <Websoma_PLACA.txt> [--pdf <relatorio<nº>.pdf>] [--xml <Websoma_PLACA_nº.v.xml>] [--saida <pasta da base>] [--casa TOLEDO|CASCAVEL|RONDON|MOURAO]
+ *   (--xml: o arquivo do botão "Gerar XML" da aba Orçamento; fica em XML/<Casa>/ com o mesmo nome do PDF)
+ *   (--casa só quando a O.S. é de outra casa que não a oficina do orçamento; --seguradora "Azul|Itaú|Mitsui|Porto" quando o
+ *    script avisar "marca: Empresa vazio" — sem a linha da marca o texto só traz o faturamento, que é sempre Porto Seguro)
  *   node soma-base.mjs --txt <Websoma_PLACA.txt> --mostrar      (só mostra o registro, sem gravar)
  * SAIDA padrão: G:\Meu Drive\Arquivos de IA\Claude\Rotina Unity\Orçamentos\SOMA
  * Precisa do hdi-base.mjs na mesma pasta (CNPJ das casas, junção na base, números).
@@ -149,9 +152,19 @@ export function seguradoraCurta(nome) {
 /** Marca do sinistro pelo texto: Azul e Itaú faturam pelo CNPJ da Porto Seguro (REY5B95, 16/10/2026: faturamento "PORTO
  *  SEGURO CIA DE SEGUROS GERAIS", "Fale com: ChatAzul" e o card "… AZUL"). Sem pista, vale o nome do faturamento. */
 export function marcaDoTexto(ls) {
+  // 31/12/2026: a marca é a linha depois de "Empresa:" no cabeçalho — "PORTO SEGURO", "AZUL CONVENIO PORTO", "ITAU CONVENIO
+  // PORTO", "MITSUI SUMITOMO SEGUROS". O rodapé "Fale com: ChatAzul" sai em TODO relatório (Porto e Mitsui também) e por
+  // isso todos os 28 registros da base estavam como "Azul Seguros" (havia Porto e Mitsui entre eles): não vale mais.
+  const iEmp = ls.findIndex((l) => /^EMPRESA:$/.test(U(l)));
+  const emp = iEmp >= 0 ? U(ls[iEmp + 1] || '') : '';
+  if (/^AZUL\b/.test(emp)) return 'Azul Seguros';
+  if (/^ITAU\b/.test(emp)) return 'Itaú Seguros';
+  if (/^MITSUI\b/.test(emp)) return 'Mitsui Sumitomo Seguros';
+  if (/^PORTO SEGURO\b/.test(emp)) return 'Porto Seguro';
   const t = U(ls.join(' '));
-  if (/CHAT ?AZUL|\bAZUL (SEGUROS|CIA|COMPANHIA)\b/.test(t)) return 'Azul Seguros';
-  if (/CHAT ?ITAU|\bITAU (SEGUROS|AUTO)\b/.test(t)) return 'Itaú Seguros';
+  if (/COSSEGURO ENTRE PORTO E MITSUI/.test(t)) return 'Mitsui Sumitomo Seguros';
+  if (/\bAZUL (SEGUROS|CIA|COMPANHIA|CONVENIO)\b/.test(t)) return 'Azul Seguros';
+  if (/\bITAU (SEGUROS|AUTO|CONVENIO)\b/.test(t)) return 'Itaú Seguros';
   return '';
 }
 
@@ -222,11 +235,15 @@ export function lerOrcamentoSoma(txt, nomeArquivo = '', nomePdf = '') {
   if (secOf === null && secFo === null) avisos.push('não achei as tabelas de peças (relatório do orçamento?)');
   if (!casa) avisos.push('casa da oficina não reconhecida' + (cnpj ? ' (' + cnpj + ')' : ''));
 
+  const marca = marcaDoTexto(ls);
+  // sem a linha da marca (o campo "Empresa:" às vezes vem vazio no texto), o nome do faturamento é sempre Porto Seguro,
+  // mesmo em sinistro Azul/Itaú/Mitsui: avisa (não impede gravar) para a rotina conferir no card
+  if (!marca) avisos.push('marca: "Empresa:" vazio no texto — seguradora pelo faturamento (' + (seguradoraCurta(segNome) || 'sem nome') + '); conferir se é Azul, Itaú ou Mitsui');
   const nv = orcamento && versao ? orcamento + '.' + versao : '';
   const liberado = /LIBERADO/.test(status) && !/NAO LIBERADO|NEGADO|RECUSADO/.test(status);
   const assinatura = createHash('sha1').update(JSON.stringify([status, pecas.map((p) => [p.codigo, p.nome, p.fornece, p.qtd, p.valor_unit])])).digest('hex').slice(0, 8);
   return {
-    budget_id: orcamento, origem: 'SOMA', seguradora: marcaDoTexto(ls) || seguradoraCurta(segNome), seguradora_faturamento: segNome, sinistro, placa, casa,
+    budget_id: orcamento, origem: 'SOMA', seguradora: marca || seguradoraCurta(segNome), marca_incerta: !marca, seguradora_faturamento: segNome, sinistro, placa, casa,
     orcamento, versao, numero_versao: nv, versao_baixada: nv, chave_versao: nv + '#' + assinatura,
     data_orcamento: dataOrc,
     status, conclusao: status ? status.charAt(0) + status.slice(1).toLowerCase() : '',
@@ -248,15 +265,37 @@ async function gravarJson(arq, obj) {
   await rename(tmp, arq);
 }
 /** Avisos que impedem gravar (os de valor/sobra só aparecem na resposta). */
-const grave = (a) => !/^(oficina|seguradora): (valor de|texto sem preço)/.test(a);
+const grave = (a) => !/^(oficina|seguradora): (valor de|texto sem preço)|^marca: /.test(a);
 
-export async function gravarSoma({ txt, nomeTxt, pdf, saida = SAIDA_PADRAO, agora = new Date() }) {
+export async function gravarSoma({ txt, nomeTxt, pdf, saida = SAIDA_PADRAO, agora = new Date(), casa = '', seguradora = '', xml = '' }) {
   const reg = lerOrcamentoSoma(txt, nomeTxt, pdf ? path.basename(pdf) : '');
+  // 31/12/2026: --casa força a casa da O.S. quando a oficina do orçamento é outra (orçamento na oficina de
+  // Rondon, O.S. de Toledo). casa_oficina guarda a que veio do CNPJ do relatório.
+  // --seguradora informa a marca lida na gaveta do SOMA quando o texto veio com "Empresa:" vazio (33 de 45 textos guardados)
+  if (seguradora && reg.marca_incerta) {
+    reg.seguradora = seguradoraCurta(seguradora); reg.marca_incerta = false;
+    reg.avisos = reg.avisos.filter((a) => !/^marca: /.test(a));
+  }
+  const forcada = String(casa || '').toUpperCase();
+  if (forcada && NOME_CASA[forcada]) {
+    if (reg.casa && reg.casa !== forcada) reg.casa_oficina = reg.casa;
+    reg.casa = forcada; reg.avisos = reg.avisos.filter((a) => !/^casa da oficina/.test(a));
+  } else if (forcada) return { ok: false, motivo: 'casa desconhecida: ' + casa + ' (use TOLEDO, CASCAVEL, RONDON ou MOURAO)', registro: reg };
   const graves = reg.avisos.filter(grave);
   if (graves.length) return { ok: false, motivo: graves.join('; '), registro: reg };
+  if (xml) {
+    const motivo = conferirXmlSoma(await readFile(xml, 'utf8'), reg, path.basename(xml));
+    if (motivo) return { ok: false, motivo: 'XML recusado: ' + motivo, registro: reg };
+  }
   const arqBase = path.join(saida, ARQUIVO);
   const base = await lerJson(arqBase, { origem: 'Websoma (rotina da madrugada)', orcamentos: {} });
   const agoraIso = agora.toISOString();
+  // texto sem a marca não desfaz a marca que a base já sabe (lida num texto anterior ou informada por --seguradora)
+  const jaNaBase = (base.orcamentos?.[reg.casa] || []).find((x) => x.budget_id === reg.budget_id);
+  if (reg.marca_incerta && jaNaBase && jaNaBase.marca_incerta === false && jaNaBase.seguradora) {
+    reg.seguradora = jaNaBase.seguradora; reg.marca_incerta = false;
+    reg.avisos = reg.avisos.filter((a) => !/^marca: /.test(a));
+  }
   const { situacao, registro } = juntarNaBase(base, reg, agoraIso);
   if (situacao === 'antiga') return { ok: true, situacao, registro };
   if (situacao !== 'igual' && pdf) {
@@ -267,12 +306,41 @@ export async function gravarSoma({ txt, nomeTxt, pdf, saida = SAIDA_PADRAO, agor
     await copyFile(pdf, path.join(pasta, nome));
     registro.pdf = `PDF/${NOME_CASA[reg.casa]}/${nome}`;
   }
-  if (situacao !== 'igual') {
-    base.gerado_em = agoraIso;
-    base.data = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(agora);
+  // 31/12/2026 (Weslley: "dos SOMA também preciso do XML dos orçamentos"): o XML do botão "Gerar XML" da aba Orçamento fica
+  // ao lado do PDF, em XML/<Casa>/<PLACA> - <SEGURADORA> - SOMA <nº.v>.xml, e o caminho vai no registro (campo xml).
+  // Entra em versão nova e também em versão já gravada que ainda não tinha XML (sem mexer em detalhe_em: o robô não trata de novo).
+  let xmlNovo = false;
+  if (xml && (situacao !== 'igual' || !registro.xml)) {
+    const pasta = path.join(saida, 'XML', NOME_CASA[reg.casa]);
+    await mkdir(pasta, { recursive: true });
+    const seg = reg.seguradora.split(' ')[0] || 'SOMA';
+    const nome = nomeArquivoSeguro(`${reg.placa} - ${seg} - SOMA ${reg.versao_baixada}.xml`);
+    await copyFile(xml, path.join(pasta, nome));
+    registro.xml = `XML/${NOME_CASA[reg.casa]}/${nome}`;
+    xmlNovo = true;
+  }
+  if (situacao !== 'igual' || xmlNovo) {
+    if (situacao !== 'igual') {
+      base.gerado_em = agoraIso;
+      base.data = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(agora);
+    }
     await gravarJson(arqBase, base);
   }
-  return { ok: true, situacao, registro };
+  return { ok: true, situacao, registro, xmlNovo };
+}
+
+/** Confere se o XML do Websoma é do mesmo carro e sinistro do texto. Devolve '' se confere, ou o motivo. O XML não traz o
+ *  nº do orçamento nem a versão (versaoOrcamento vem vazio): por isso o nome do arquivo baixado leva os dois. */
+export function conferirXmlSoma(xmlTxt, reg, nomeXml = '') {
+  const tag = (t) => ((String(xmlTxt).match(new RegExp('<' + t + '>([^<]*)</' + t + '>')) || [])[1] || '').trim();
+  if (!/<IFX[\s>]/.test(xmlTxt) || !/<dadosOrcamento>/.test(xmlTxt)) return 'não é o XML do orçamento do Websoma';
+  const placa = tag('licencaDoVeiculo').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (placa !== reg.placa) return `placa do XML (${placa || 'vazia'}) diferente do texto (${reg.placa})`;
+  const sin = tag('numSinistro').replace(/\D/g, '');
+  if (sin && reg.sinistro && sin !== reg.sinistro) return `sinistro do XML (${sin}) diferente do texto (${reg.sinistro})`;
+  const doNome = String(nomeXml).match(/_(\d{6,10})\.(\d{1,3})\.xml$/i);
+  if (doNome && `${doNome[1]}.${doNome[2]}` !== reg.numero_versao) return `XML é do orçamento ${doNome[1]}.${doNome[2]} e o texto é ${reg.numero_versao}`;
+  return '';
 }
 
 function args(argv) {
@@ -285,7 +353,7 @@ function args(argv) {
   return o;
 }
 
-if (import.meta.url === `file:///${String(process.argv[1] || '').replace(/\\/g, '/')}` || import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1]).href) {   // 17/10/2026: caminho com espaço ("Meu Drive") não casava (mesma correção do hdi-base)
   const o = args(process.argv.slice(2));
   if (!o.txt) { console.error('uso: node soma-base.mjs --txt <Websoma_PLACA.txt> [--pdf <relatorio<nº>.pdf>] [--saida <pasta>] [--mostrar]'); process.exit(2); }
   const txt = await readFile(o.txt, 'utf8');
@@ -294,8 +362,8 @@ if (import.meta.url === `file:///${String(process.argv[1] || '').replace(/\\/g, 
     console.log(JSON.stringify(r, null, 1));
     process.exit(r.avisos.filter(grave).length ? 1 : 0);
   }
-  const r = await gravarSoma({ txt, nomeTxt: path.basename(o.txt), pdf: o.pdf, saida: o.saida || SAIDA_PADRAO });
+  const r = await gravarSoma({ txt, nomeTxt: path.basename(o.txt), pdf: o.pdf, saida: o.saida || SAIDA_PADRAO, casa: o.casa || '', seguradora: o.seguradora || '', xml: o.xml || '' });
   if (!r.ok) { console.log(`NÃO GRAVEI ${path.basename(o.txt)}: ${r.motivo}`); process.exit(1); }
   const g = r.registro;
-  console.log(`${g.casa} ${g.placa} orç ${g.versao_baixada} ${g.status} (${g.seguradora}): ${r.situacao} · ${g.totais.itens} peças (seguradora R$ ${g.totais.pecas_seguradora} · oficina R$ ${g.totais.pecas_oficina})${g.pdf ? ' · PDF ' + g.pdf : ''}${g.avisos.length ? ' · avisos: ' + g.avisos.join('; ') : ''}`);
+  console.log(`${g.casa} ${g.placa} orç ${g.versao_baixada} ${g.status} (${g.seguradora}): ${r.situacao} · ${g.totais.itens} peças (seguradora R$ ${g.totais.pecas_seguradora} · oficina R$ ${g.totais.pecas_oficina})${g.pdf ? ' · PDF ' + g.pdf : ''}${r.xmlNovo ? ' · XML ' + g.xml : ''}${g.avisos.length ? ' · avisos: ' + g.avisos.join('; ') : ''}`);
 }

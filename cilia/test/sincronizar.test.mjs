@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rodar } from '../src/sincronizar.mjs';
-import { criarCliente, query } from '../src/cilia.mjs';
+import { criarCliente, query, disparaCompra, ErroCilia } from '../src/cilia.mjs';
 
 function bancoFalso() {
   const orc = new Map(), ver = [], exec = [];
@@ -93,4 +93,40 @@ test('cliente: header auth_token, colchetes do date_range e paginação por curs
   assert.match(urls[0], /page=1/);
   assert.match(urls[1], /cursor=c2/);
   assert.equal(query({ a: 1, b: '', c: null }), 'a=1');
+});
+
+// 31/12/2026: o cliente tenta de novo em queda de rede e em 502/503/504, com limite de tempo por chamada
+const resp = (status, corpo) => ({ ok: status >= 200 && status < 300, status, text: async () => (typeof corpo === 'string' ? corpo : JSON.stringify(corpo)) });
+test('cliente: tenta de novo em queda de rede e em 503; não insiste em 429/500/401/404', async () => {
+  let n = 0;
+  let c = criarCliente('t', { pausaMs: 0, fetchFn: async () => { n++; if (n === 1) throw new TypeError('fetch failed'); if (n === 2) return resp(503, 'x'); return resp(200, { budgets: [{ budget_id: 1 }] }); } });
+  assert.equal((await c.listar({ inicio: 'a', fim: 'b' })).length, 1);
+  assert.equal(c.chamadas, 3);
+  for (const st of [429, 500, 401, 404]) {
+    n = 0; c = criarCliente('t', { pausaMs: 0, fetchFn: async () => { n++; return resp(st, 'erro'); } });
+    await assert.rejects(c.detalhe({ sinistro: '1', orcamento: 1, versao: 1 }), (e) => e instanceof ErroCilia && e.status === st);
+    assert.equal(n, 1, 'status ' + st + ' não repete');
+  }
+  n = 0; c = criarCliente('t', { pausaMs: 0, fetchFn: async () => { n++; throw new TypeError('fetch failed'); } });
+  await assert.rejects(c.detalhe({ sinistro: '1', orcamento: 1, versao: 1 }), /sem resposta do Cilia.*3 tentativas/);
+  assert.equal(n, 3);
+});
+
+test('cliente: chamada presa é cortada pelo limite de tempo', async () => {
+  const c = criarCliente('t', { pausaMs: 0, timeoutMs: 50, tentativas: 2, fetchFn: (u, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(o.signal.reason))) });
+  await assert.rejects(c.detalhe({ sinistro: '1', orcamento: 1, versao: 1 }), /tempo esgotado/);
+});
+
+test('disparaCompra: só versão analisada; supervisão com conclusão negativa não dispara (31/12/2026)', () => {
+  const r = (o) => ({ status: 'analyzed', ...o });
+  assert.equal(disparaCompra(r({ conclusao_chave: 'authorized', conclusao: 'VIDE PORTAL DA CIA' })), true);
+  assert.equal(disparaCompra(r({ conclusao_chave: 'supervision' })), true);
+  assert.equal(disparaCompra(r({ conclusao: 'Autorizado Acordo' })), true);
+  assert.equal(disparaCompra(r({ tipo_versao: 'Supervisão', conclusao: 'Vistoria de Entrega' })), true);
+  assert.equal(disparaCompra({ status: 'with_expert', conclusao_chave: 'authorized' }), false);
+  assert.equal(disparaCompra(r({ conclusao_chave: 'not_authorized' })), false);
+  assert.equal(disparaCompra(r({})), false);
+  assert.equal(disparaCompra(r({ tipo_versao: 'Supervisão', conclusao_chave: 'full_indenization', conclusao: 'Indenização Integral' })), false);
+  assert.equal(disparaCompra(r({ tipo_versao: 'Supervisão', conclusao_chave: 'not_authorized' })), false);
+  assert.equal(disparaCompra(r({ tipo_versao: 'Supervisão', conclusao: 'TROCA DE OFICINA' })), false);
 });
