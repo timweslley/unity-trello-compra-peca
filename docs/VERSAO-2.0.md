@@ -153,3 +153,4 @@ Em aberto:
   As duas telas: kit ou cotação nova da indisponível sem prazo pergunta antes, e quem autoriza lê "sem prazo" (era "0 dias úteis"); peça que voltou da compra diz "Voltou da compra"; a devolução avisa que as notas marcadas já foram salvas; Fornecimento não mostra data velha em peça sem prazo.
   Computador: Tab passa pelo prazo da cotação; Salvar parcial não pinta de vermelho a peça ainda não cotada; o erro da placa sai ao corrigir; "Alterar prazo autorizado" já põe o cursor no campo.
   Celular: Conferir lista o que falta e leva ao primeiro item; selos "Fora do pedido" e "Sem prazo"; aviso rápido amarelo quando algo ficou de fora.
+- **Teste no real, 31/12**: a aba Recebimento pedia nota para compra da "WEV"; agora a tela e o robô seguem a mesma regra (WEV, WEV ESTOQUE e ESTOQUE dispensam).
