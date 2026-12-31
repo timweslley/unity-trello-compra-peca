@@ -23,7 +23,7 @@ module.exports=function(o){
    if(!s){if(m==='PUT'){Object.assign(c,b);return resp(200,c)}return resp(200,JSON.parse(JSON.stringify(c)))}
    if(s==='actions/comments'){W.comentarios.push(b.text);return resp(200,{id:nid()})}
    if(s==='actions')return resp(200,[]);if(x=null,s.match(/^attachments\/\w+$/)&&m==='GET')return resp(200,c.attachments.find(a=>a.id===s.split('/')[1]));
-   if(s==='checklists')return resp(200,c.checklists);
+   if(s==='checklists'){if(m==='POST'){const k={id:nid(),name:b.name,checkItems:[]};c.checklists.push(k);return resp(200,k)}return resp(200,c.checklists)}
    if(s==='attachments'){if(m==='POST'){const a={id:nid(),name:b.name,isUpload:true};c.attachments.push(a);return resp(200,a)}return resp(200,c.attachments)}
    if(s==='labels')return resp(200,c.labels);if(s==='customFieldItems')return resp(200,c.customFieldItems);
    let y;if(y=s.match(/^checkItem\/(.*)/)){for(const k of c.checklists){const i=k.checkItems.findIndex(z=>z.id===y[1]);if(i>=0){if(m==='DELETE')k.checkItems.splice(i,1);else Object.assign(k.checkItems[i],b);return resp(200,{})}}return resp(404,'The requested resource was not found.')}
