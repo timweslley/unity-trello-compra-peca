@@ -49,3 +49,12 @@ describe('5ª passada: prazo que falta, devolução e cores', () => {
   it('o aviso invisível do kit não conta como peça na autorização', () => expect(fonte).toContain("lv.dataset.fora = '1'"));
   it('o erro da placa, que fica fora do formulário, também sai', () => expect(fonte).toContain("e.target.id === 'placa'"));
 });
+
+describe('estoque próprio não pede nota na tela, igual ao robô', () => {
+  const re = (txt: string, ini: string) => { const a = txt.indexOf(ini) + ini.length; return new Function('return ' + txt.slice(a, txt.indexOf(';', a)))() as RegExp; };
+  const tela = re(fonte, 'var ESTOQUE = '), robo = re(ler('apps-script/Recebimento.gs'), 'var RC_NF_ESTOQUE = ');
+  it.each([['WEV', true], ['WEV ESTOQUE', true], ['ESTOQUE WEV', true], ['ESTOQUE', true], ['WEVER PECAS', false], ['LOVAT', false]])('%s dispensa: %s', (forn, dispensa) => {
+    expect(tela.test('TST001 FAROL DIREITO - ' + forn + ' - R$ 110,00')).toBe(dispensa);
+    expect(robo.test(forn)).toBe(dispensa);
+  });
+});
