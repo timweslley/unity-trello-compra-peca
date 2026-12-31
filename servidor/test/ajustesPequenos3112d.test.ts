@@ -193,3 +193,19 @@ describe('3ª rodada (navegador real): quadro do kit e balões', () => {
   });
   it('balão "o kit só se compra inteiro" abre com o foco no Cancelar', () => expect(fonte).toContain("id=\"v2afKitPNao\">Cancelar</button></div>', 'v2afKitPNao');"));
 });
+
+describe('4ª rodada (acabamentos depois da 2ª conferência no ar)', () => {
+  it('prazo com 4 dígitos ou mais ganha ponto de milhar no texto da tela; o resto fica igual', () => {
+    const tx = new Function(trecho('function milharTx(v)', '\n') + '; return milharTx;')() as (v: string) => string;
+    expect(tx('LOVAT - R$ 1.250,00 - 1200 dias úteis')).toBe('LOVAT - R$ 1.250,00 - 1.200 dias úteis');
+    expect(tx('1200 dias úteis · 15000 d.u. · 1000 dia útil')).toBe('1.200 dias úteis · 15.000 d.u. · 1.000 dia útil');
+    for (const igual of ['900 dias úteis', '1.200 dias úteis', 'R$ 1200,00 em 3 dias úteis', 'código 12345 dias', '10,1200 dias úteis']) expect(tx(igual)).toBe(igual);
+    expect(fonte).toContain('OPTION|SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.tagName)) continue; var t = milharTx(v)');
+  });
+  it('lateral do computador: o botão principal nunca sobe; desce quando o de cima cresce', () => {
+    const m = new Function(trecho('function margemBotoes(nat, max, extra)', '\n') + '; return margemBotoes;')() as (n: number, x: number, e: number) => { top: number; margem: number };
+    expect(m(300, 0, 0)).toEqual({ top: 300, margem: 0 }); expect(m(262, 300, 0)).toEqual({ top: 300, margem: 38 }); expect(m(262, 300, 38)).toEqual({ top: 300, margem: 38 }); expect(m(340, 300, 38)).toEqual({ top: 340, margem: 0 });
+    expect(fonte).toContain('segurarLado(); segurarBotoes();');
+  });
+  it.each(['> div > .rodape button{white-space:normal !important', '> .abas.v2af-mais::after{content:"";position:sticky', "ab.classList.toggle('v2af-mais', mais)"])('celular: tem %s', (x) => { expect(fonte).toContain(x); expect(pagina).toContain(x); });
+});
