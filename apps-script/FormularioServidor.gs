@@ -532,18 +532,31 @@ function vdf_servicoDoCard_(c) {
   var particular = !segConhecida && !vidro && (/(^| )PARTICULAR( |$)/.test(titulo) || tipoCab || rotV === 'PARTICULAR');
   var segT = ''; try { segT = vdf_partesTitulo_(nome, {}).seguradora || ''; } catch (e) {}
   var seg = segT && segT !== 'PARTICULAR' && segT !== 'RETORNO' ? segT : (segD && segD !== 'PARTICULAR' ? segD : (rotV && rotV !== 'PARTICULAR' && rotV !== 'RETORNO' ? rotV : ''));
-  var ordem = ''; try { ordem = String(vdf_ordemDoCard_(c) || '').replace(/\D/g, ''); } catch (e) {}
+  // o nº da ordem fica como está no campo quando traz mais de um número ("2008/2"); um número só sai limpo ("2.008" → "2008")
+  var ordem = ''; try { var oTxt = String(vdf_ordemDoCard_(c) || '').trim(), oNs = vdf_ordemNums_(oTxt); ordem = oNs.length === 1 ? oNs[0] : (oNs.length ? oTxt : ''); } catch (e) {}
   return { sinistro: cands[0] || '', sinCands: cands, ordem: ordem, seguradora: particular ? '' : seg, particular: particular, digitos: topo.replace(/[.\-\/\s]/g, '') };
+}
+/** Números de um campo "Nº da O.S.": "2008", "2.008" e " 2 008 " = ["2008"]; "2008/2" = ["2008","2"]; "2008 e 2009" = os dois. Sem zeros à esquerda. */
+function vdf_ordemNums_(t) {
+  t = String(t == null ? '' : t).trim();
+  var l = /^\d{1,3}([. ]\d{3})+$/.test(t) ? [t.replace(/\D/g, '')] : t.split(/\D+/);
+  return l.map(function (x) { return x.replace(/^0+/, ''); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
 }
 /** Card × ref = {sinistro, ordem}: 'IGUAL' (bate o sinistro), 'ORDEM' (bate o nº da O.S.), 'PARTICULAR' / 'DIFERENTE' (outro
  *  sinistro) / 'ORDEM_DIF' — estes três só quando ref traz sinistro —, ou '' (não dá para dizer). */
 function vdf_classeServico_(s, ref) {
   s = s || {};
   var rc = vdf_sinCands_(ref && ref.sinistro), cc = s.sinCands || vdf_sinCands_(s.sinistro);
-  var or = String((ref && ref.ordem) || '').replace(/\D/g, '').replace(/^0+/, ''), oc = String(s.ordem || '').replace(/\D/g, '').replace(/^0+/, '');
+  // 31/12/2026 (revisão): o nº da O.S. pode trazer mais de um número ("2008/2", "2008 e 2009") — algum em comum = mesma O.S.;
+  // só é "outra O.S." quando cada lado tem UM número e eles diferem; com mais de um número e nenhum em comum fica a dúvida
+  var on = vdf_ordemNums_(ref && ref.ordem), cn = vdf_ordemNums_(s.ordem), osIgual = on.some(function (x) { return cn.indexOf(x) >= 0; });
+  var or = on.length === 1 && cn.length === 1 && !osIgual ? on[0] : '', oc = or ? cn[0] : '';
   if (rc.some(function (a) { return cc.some(function (b) { return a.indexOf(b) >= 0 || b.indexOf(a) >= 0; }); })) return 'IGUAL';
   if (s.digitos && rc.some(function (a) { return String(s.digitos).indexOf(a) >= 0; })) return 'IGUAL';   // sinistro escrito solto na descrição
-  if (or && oc && or === oc) return 'ORDEM';
+  if (osIgual) return 'ORDEM';
+  // 31/12/2026 (Weslley: "por O.S." — MME1B45 tem cinco O.S. particulares): particular é um card por O.S. — pedido particular ×
+  // card particular, os dois com Nº Ordem preenchido e diferente = outro serviço. Faltando o nº em um dos lados, fica a dúvida.
+  if (ref && ref.particular && s.particular && or && oc) return 'ORDEM_DIF';
   if (!rc.length) return '';
   if (s.particular) return 'PARTICULAR';
   if (cc.length) return 'DIFERENTE';
@@ -557,7 +570,7 @@ function vdf_mesmoServico_(s, ref) {
 }
 /** Em palavras, por que o card é de outro serviço: "particular", "sinistro 123", "O.S. 456". */
 function vdf_outroServicoTxt_(s) {
-  var l = []; if (s.particular) l.push('particular'); if (String(s.sinistro || '').length >= 5) l.push('sinistro ' + s.sinistro); if (!l.length && s.ordem) l.push('O.S. ' + s.ordem);
+  var l = []; if (s.particular) l.push('particular'); if (String(s.sinistro || '').length >= 5) l.push('sinistro ' + s.sinistro); if (s.ordem && (s.particular || !l.length)) l.push('O.S. ' + s.ordem);
   return l.join(', ') || 'outro serviço';
 }
 /** 31/12/2026: orçamentos que o robô NÃO anexou porque o card da placa é de outro serviço (particular) e que continuam esperando
@@ -3902,13 +3915,20 @@ function vdf_salvar(token, p) {
     catch (e) { console.log('card novo/conferir placa: ' + e); return { ok: false, faltas: ['Não consegui conferir no Trello se esta placa já tem card aberto. Nada foi criado — envie de novo em alguns segundos.'] }; }   // 23/12/2026: falha virava card repetido
     if (jaTem.length) {
       // 31/12/2026: a recusa diz se o card que já existe é deste mesmo serviço (sinistro / nº da O.S.) ou de outro; QUANDO recusa não muda
-      var refS = { sinistro: extra.sinistro, ordem: p.dados && p.dados.ordem };
+      // pedido de vidro (PARTICULAR com CARGLASS/PILKINGTON/AUTOGLASS/MAXPAR no lugar da seguradora) não entra na regra "por O.S.": fica a dúvida
+      var refS = { sinistro: extra.sinistro, ordem: p.dados && p.dados.ordem, particular: particular && !vd_pagadorParticular_(n.seguradora) && !vd_pagadorParticular_(extra.seguradora) };
       jaTem.forEach(function (c) { try { c.mesmoServico = vdf_mesmoServico_(c, refS); } catch (e) { c.mesmoServico = null; } });
+      // 31/12/2026 (Weslley: particular é um card por O.S.): todos os cards da placa são particulares de OUTRA O.S. → não é duplicado,
+      // o card novo nasce sem a confirmação. Qualquer card em dúvida (sem nº da ordem, seguradora…) mantém a recusa de sempre.
+      var soOutraOs = false; try { soOutraOs = particular && jaTem.every(function (c) { return c.particular && vdf_classeServico_(c, refS) === 'ORDEM_DIF'; }); } catch (e) { soOutraOs = false; }
+      if (soOutraOs) jaTem = [];
+    }
+    if (jaTem.length) {
       var rotD = function (c) { return c.nome + ' (' + c.lista + (c.porChassi ? ', mesmo chassi' : '') + ')'; };
       var mesmos = jaTem.filter(function (c) { return c.mesmoServico === true; }), outros = jaTem.filter(function (c) { return c.mesmoServico === false; }), duv = jaTem.filter(function (c) { return c.mesmoServico === null; });
       var fD = [];
       if (mesmos.length) fD.push('Já existe card deste mesmo ' + (String(extra.sinistro || '').replace(/\D/g, '').length >= 5 ? 'sinistro' : 'serviço (mesmo nº da O.S.)') + ': ' + mesmos.map(rotD).join('; ') + '. Atualize aquele card.');
-      if (outros.length && !mesmos.length) fD.push('Já existe card desta placa, mas é de outro serviço (' + outros.map(function (c) { return vdf_outroServicoTxt_(c); }).filter(function (t, i, a) { return a.indexOf(t) === i; }).join('; ') + '): ' + outros.map(rotD).join('; ') + '. Para abrir o card deste sinistro, confirme criar outro card.');
+      if (outros.length && !mesmos.length) fD.push('Já existe card desta placa, mas é de outro serviço (' + outros.map(function (c) { return vdf_outroServicoTxt_(c); }).filter(function (t, i, a) { return a.indexOf(t) === i; }).join('; ') + '): ' + outros.map(rotD).join('; ') + '. Para abrir o card ' + (String(extra.sinistro || '').replace(/\D/g, '').length >= 5 ? 'deste sinistro' : 'desta O.S.') + ', confirme criar outro card.');
       if (duv.length && !mesmos.length) fD.push('Já existe card aberto com esta placa/chassi: ' + duv.map(rotD).join('; ') + '. Atualize esse card ou confirme que quer criar outro.');
       return { ok: false, duplicado: jaTem, placa: d.placa, faltas: fD };
     }

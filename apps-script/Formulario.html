@@ -14044,6 +14044,39 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     if (temK && !BASE && typeof window.montarCotacao === 'function') { window.montarCotacao(cK); window.montarAutorizacao(cK); }
   } catch (e) { console.log('v2af/selo kit: ' + e); }
 
+  /* ---------- particular é um card por O.S. (31/12/2026): os avisos de card existente dizem a O.S. de cada card ----------
+     O robô manda ordem, particular e, no envio, mesmoServico (true / false / null). Aqui é só texto: botões e fluxo são os da tela clássica. */
+  function notaDuplicado(c) { return !c ? '' : c.mesmoServico === true ? 'mesmo serviço: atualize este card' : c.mesmoServico === false && c.particular ? 'outra O.S.' + (c.ordem ? ' (nº ' + c.ordem + ')' : '') : ''; }
+  function outraOs(lista, tipo, ordem) { var m = String(ordem || '').trim(), ps = (lista || []).filter(function (c) { return c && c.particular && !c.arquivado; }); return tipo === 'PARTICULAR' && !!m && ps.length > 0 && ps.every(function (c) { return String(c.ordem || '').trim() && String(c.ordem).trim() !== m; }); }
+  function slDoBotao(b) { var m = /abrirOutroCard\('([^']+)'/.exec(b.getAttribute('onclick') || ''); return m ? m[1] : ''; }
+  if (typeof window.confirmarDuplicado === 'function' && !window.confirmarDuplicado.v2afOs) {
+    var dupOrig = window.confirmarDuplicado;
+    window.confirmarDuplicado = function (r) {
+      var ret = dupOrig.apply(this, arguments);
+      try { $$('#erroGeral .escolha button').forEach(function (b) { var sl = slDoBotao(b), c = sl && ((r && r.duplicado) || []).filter(function (x) { return x.shortLink === sl; })[0], t = notaDuplicado(c); if (!t || b.querySelector('.v2af-os')) return; var sp = document.createElement('span'); sp.className = 'v2af-os'; sp.textContent = t; b.appendChild(sp); }); } catch (e) { console.log('v2af/duplicado: ' + e); }
+      return ret;
+    };
+    window.confirmarDuplicado.v2afOs = 1;
+  }
+  var PLACA_LISTA = [];
+  if (typeof window.chamar === 'function' && !window.chamar.v2afPlaca) {
+    var chamarPl = window.chamar;
+    window.chamar = function (fn) { var pr = chamarPl.apply(this, arguments); if (fn === 'vdf_buscarPlaca' && pr && pr.then) pr.then(function (l) { if (Array.isArray(l)) PLACA_LISTA = l; }).catch(function () {}); return pr; };
+    window.chamar.v2afPlaca = 1;
+  }
+  function avisoPlacaOs() {
+    var cx = g('cardsPlaca'); if (!cx) return; var av = cx.querySelector('.aviso'), velho = g('v2afOutraOs'); if (!av) return;
+    $$('button', cx).forEach(function (b) { var sl = slDoBotao(b), c = sl && PLACA_LISTA.filter(function (x) { return x.shortLink === sl; })[0], nm = b.querySelector('b'); if (!c || !nm || !String(c.ordem || '').trim() || b.querySelector('.v2af-osn')) return; var sp = document.createElement('span'); sp.className = 'v2af-osn'; sp.textContent = ' · O.S. ' + String(c.ordem).trim(); nm.insertAdjacentElement('afterend', sp); });
+    var nosCards = $$('button', cx).map(slDoBotao).filter(String), lista = PLACA_LISTA.filter(function (c) { return nosCards.indexOf(c.shortLink) >= 0; });
+    var on = outraOs(lista, typeof tipoPedido === 'function' ? tipoPedido() : '', vl(g('ordem')));
+    if (on && !velho) { var d = document.createElement('div'); d.id = 'v2afOutraOs'; d.className = 'dica'; d.textContent = 'Este pedido é de outra O.S.: será um card novo.'; av.appendChild(d); }
+    if (!on && velho) velho.remove();
+  }
+  if (g('cardsPlaca')) {
+    new MutationObserver(function () { try { avisoPlacaOs(); } catch (e) {} }).observe(g('cardsPlaca'), { childList: true, subtree: true });
+    ['input', 'change'].forEach(function (t) { document.addEventListener(t, function (e) { if (e.target && e.target.closest && e.target.closest('#form, #v2topo')) try { avisoPlacaOs(); } catch (x) {} }); });
+  }
+
   /* prazo muito alto (acima de 90 dias úteis) costuma ser erro de digitação: pergunta antes, sem barrar */
   var LIB_ALTO = '', PRAZO_MAX = 90;
   function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
@@ -14585,6 +14618,7 @@ html.v2toque #v2carro .cp { min-height:44px; min-width:44px; padding:0 14px; fon
     '#comprador > .abas .aba{position:relative}.v2af-pt{display:inline-block;width:9px;height:9px;border-radius:50%;background:#c9372c;margin-left:6px;flex:0 0 9px;box-shadow:0 0 0 2px #fff}',
     '#v2afAbas .v2af-bts3{display:flex !important;flex-wrap:wrap !important;gap:8px}html.v2toque.v2af #v2afAbas .v2af-bts3 button{flex:1 1 100% !important}',
     '.v2af-ul{margin:4px 0 6px;padding-left:18px}.v2af-ul li{margin:2px 0}',
+    '.v2af-os{display:block;margin-top:2px;font-size:13px;line-height:18px;font-weight:600}.v2af-osn{font-weight:600;white-space:nowrap}#v2afOutraOs{margin-top:8px;font-weight:600;color:#172b4d}',
     // aviso rápido (Salvo ✓ / amarelo): nasce abaixo da barra do topo, para não cobrir a placa e a etapa
     'html.v2af #v2toast{pointer-events:none}html.v2toque.v2af #v2toast{top:var(--v2af-tt,12px)}html.v2toque.v2af #v2toast{transition:opacity .2s,transform .2s,visibility 0s}html.v2toque.v2af #v2toast:not(.on){transform:translateY(-8px);opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility 0s .2s}html.v2pc.v2af #v2toast{max-width:calc(100vw - 24px);box-sizing:border-box}@media (max-width:420px){html.v2pc.v2af #v2toast{right:12px}}',
     '.v2af-selo{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:12px;line-height:18px;font-weight:700;white-space:nowrap;margin-left:8px}.v2af-selo.r{background:#ffeceb;color:#ae2e24}.v2af-selo.a{background:#fff7d6;color:#7f5f01}',
