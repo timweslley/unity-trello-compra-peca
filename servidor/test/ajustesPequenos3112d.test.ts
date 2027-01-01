@@ -268,3 +268,22 @@ describe('6ª rodada: lateral dentro da janela, kit antes de tudo, ano na linha 
     expect(pc('04/02', [], hoje)).toBe('04/02'); expect(fonte).toContain("txt(v2PrevCard(m[2]))");
   });
 });
+
+describe('7ª rodada: particular é um card por O.S. — os avisos de card existente dizem a O.S.', () => {
+  const f = new Function(trecho('function notaDuplicado(c)', '\n') + trecho('function outraOs(lista, tipo, ordem)', '\n') + '; return { nota: notaDuplicado, outra: outraOs };')() as { nota: (c: any) => string; outra: (l: any[], t: string, o: string) => boolean };
+  it('balão do envio: texto por card', () => {
+    expect(f.nota({ mesmoServico: false, particular: true, ordem: '2105' })).toBe('outra O.S. (nº 2105)'); expect(f.nota({ mesmoServico: false, particular: true, ordem: '' })).toBe('outra O.S.');
+    expect(f.nota({ mesmoServico: true, particular: true, ordem: '2105' })).toBe('mesmo serviço: atualize este card');
+    expect(f.nota({ mesmoServico: null, particular: true, ordem: '2105' })).toBe(''); expect(f.nota({ mesmoServico: false, particular: false, ordem: '9' })).toBe(''); expect(f.nota(undefined)).toBe('');
+  });
+  it('busca da placa: "outra O.S." só com pedido particular, ordem digitada e diferente da de todos os particulares listados', () => {
+    const l = [{ particular: true, ordem: '2105' }, { particular: false, ordem: '3000' }, { particular: true, ordem: '2200', arquivado: true }];
+    expect(f.outra(l, 'PARTICULAR', '2300')).toBe(true); expect(f.outra(l, 'PARTICULAR', '2105')).toBe(false); expect(f.outra(l, 'PARTICULAR', '')).toBe(false);
+    expect(f.outra(l, 'SEGURADORA', '2300')).toBe(false); expect(f.outra([{ particular: false, ordem: '1' }], 'PARTICULAR', '2')).toBe(false);
+    expect(f.outra([{ particular: true, ordem: '' }], 'PARTICULAR', '2')).toBe(false);   // card sem nº da ordem: não dá para afirmar
+  });
+  it('o texto entra por textContent (escapado) e a tela clássica não muda', () => {
+    for (const x of ["sp.textContent = ' · O.S. ' + String(c.ordem).trim();", "d.textContent = 'Este pedido é de outra O.S.: será um card novo.';", "sp.className = 'v2af-os'; sp.textContent = t;"]) { expect(fonte).toContain(x); expect(pagina).toContain(x); }
+    expect(fonte).toContain("Atualizar o card <b>' + esc(c.nome) + '</b> — ' + esc(c.lista) + (c.porChassi ? ' (mesmo chassi, placa diferente)' : '') + '</button>';");
+  });
+});

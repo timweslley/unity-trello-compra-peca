@@ -209,4 +209,47 @@ describe('API do formulário: vdf_buscarPlaca e a recusa "duplicado" de vdf_salv
     const z = b.f.vdf_salvar('t', pedido('ZZT9P22', 'SEGURADORA', 'HDI', '5123456789', '3600', { criarMesmoAssim: true }));
     expect(z.duplicado).toBeUndefined(); expect(Object.keys(b.W.cards).length).toBe(2);
   });
+  it('31/12 (Weslley: "por O.S."): particular é um card por O.S. — outra O.S. cria o card sem recusa; mesma O.S. recusa; sem o nº em um dos lados, como sempre', () => {
+    const { W, f } = mk({ patch: CAMPO }), n = () => Object.keys(W.cards).length;
+    W.novoCard('ZZT9P30 GOL BRANCO PARTICULAR', cab('ZZT9P30', PART), 'ENTREGUES', { customFieldItems: ordem(2008) });
+    W.novoCard('ZZT9P30 GOL BRANCO PARTICULAR', cab('ZZT9P30', PART), 'ENTREGUES', { customFieldItems: ordem(2245) });
+    W.user('jeziel'); const n0 = n();
+    // a busca da placa mostra os dois, cada um com a sua O.S. (é o que a tela tem para dizer "outra O.S.")
+    expect(f.vdf_buscarPlaca('t', 'ZZT9P30', '').map((c: any) => [c.particular, c.ordem])).toEqual([[true, '2008'], [true, '2245']]);
+    // mesma O.S. de um deles: recusa como sempre, dizendo qual é o card e qual é de outra O.S.
+    const m = f.vdf_salvar('t', pedido('ZZT9P30', 'PARTICULAR', '', '', '2245'));
+    expect(m.ok).toBe(false); expect(m.duplicado.map((c: any) => c.mesmoServico)).toEqual([false, true]); expect(m.faltas).toEqual(['Já existe card deste mesmo serviço (mesmo nº da O.S.): ZZT9P30 GOL BRANCO PARTICULAR (ENTREGUES). Atualize aquele card.']);
+    // sem nº da ordem no pedido: indefinido → recusa de sempre
+    const s = f.vdf_salvar('t', pedido('ZZT9P30', 'PARTICULAR', '', '', ''));
+    expect(s.ok).toBe(false); expect(s.duplicado.map((c: any) => c.mesmoServico)).toEqual([null, null]); expect(n()).toBe(n0);
+    // O.S. nova (3350): outro serviço — o card nasce sem pedir confirmação
+    const o = f.vdf_salvar('t', pedido('ZZT9P30', 'PARTICULAR', '', '', '3350'));
+    expect(o.ok, JSON.stringify(o)).toBe(true); expect(o.duplicado).toBeUndefined(); expect(n()).toBe(n0 + 1);
+    // um dos cards da placa sem nº da ordem: dúvida → recusa, com o texto separando o que é de outra O.S.
+    const b = mk({ patch: CAMPO }); b.W.novoCard('ZZT9P31 GOL BRANCO PARTICULAR', cab('ZZT9P31', PART), 'ENTREGUES', { customFieldItems: ordem(2008) }); b.W.novoCard('ZZT9P31 GOL BRANCO PARTICULAR', cab('ZZT9P31', PART), 'EM COTAÇÃO'); b.W.user('jeziel');
+    const d = b.f.vdf_salvar('t', pedido('ZZT9P31', 'PARTICULAR', '', '', '3350'));
+    expect(d.ok).toBe(false); expect(d.duplicado.map((c: any) => c.mesmoServico)).toEqual([false, null]);
+    expect(d.faltas).toEqual(['Já existe card desta placa, mas é de outro serviço (particular, O.S. 2008): ZZT9P31 GOL BRANCO PARTICULAR (ENTREGUES). Para abrir o card desta O.S., confirme criar outro card.', 'Já existe card aberto com esta placa/chassi: ZZT9P31 GOL BRANCO PARTICULAR (EM COTAÇÃO). Atualize esse card ou confirme que quer criar outro.']);
+    // card de SEGURADORA com outra O.S. × pedido particular: não afrouxa (dúvida, recusa de sempre)
+    const g = mk({ patch: CAMPO }); g.W.novoCard('ZZT9P32 GOL BRANCO HDI', cab('ZZT9P32', SEG()), 'EM COTAÇÃO', { customFieldItems: ordem(2008) }); g.W.user('jeziel');
+    const h = g.f.vdf_salvar('t', pedido('ZZT9P32', 'PARTICULAR', '', '', '3350')); expect(h.ok).toBe(false); expect(h.duplicado[0].mesmoServico).toBeNull();
+    // o robô não olha O.S.: nada muda para ele
+    expect(g.f.vdf_classeServico_({ particular: true, ordem: '2008', sinCands: [] }, { sinistro: '' })).toBe('');
+  });
+  it('31/12 (revisão): Nº da O.S. com mais de um número não vira "outra O.S."; "2.008" e " 2 008 " valem 2008; pedido de vidro fica na dúvida', () => {
+    const txt = (v: string) => [{ idCustomField: 'cfOrdem', value: { text: v } }];
+    const caso = (doCard: string, doPedido: string, seg = '') => { const { W, f } = mk({ patch: CAMPO.replace("tipo:'number'", "tipo:'text'") }); W.novoCard('ZZT9P40 GOL BRANCO PARTICULAR', cab('ZZT9P40', PART), 'ENTREGUES', { customFieldItems: txt(doCard) }); W.user('jeziel');
+      const r = f.vdf_salvar('t', pedido('ZZT9P40', 'PARTICULAR', seg, '', doPedido)); return r.ok ? 'CRIOU' : (r.duplicado ? String(r.duplicado[0].mesmoServico) : JSON.stringify(r)); };
+    // algum número em comum = mesma O.S. (recusa, "atualize aquele card")
+    for (const [c, p] of [['2008/2', '2008'], ['2008', '2008 e 2009'], ['2008', '2.008'], ['2.008', '2008'], ['2008', ' 2 008 '], ['02008', '2008'], ['2008', '2008']]) expect(caso(c, p), c + ' × ' + p).toBe('true');
+    // mais de um número em algum lado e nenhum em comum = dúvida (recusa de sempre)
+    for (const [c, p] of [['2008/2', '3350'], ['2008', '3350 e 3496'], ['2008-2245', '3350/1']]) expect(caso(c, p), c + ' × ' + p).toBe('null');
+    // um número de cada lado, diferentes = outra O.S. (card novo sem confirmação)
+    for (const [c, p] of [['2008', '3350'], ['2.008', '3.350'], ['2008', ' 3 350 ']]) expect(caso(c, p), c + ' × ' + p).toBe('CRIOU');
+    // pedido de vidro não entra na regra nova
+    expect(caso('2008', '3350', 'CARGLASS')).toBe('null'); expect(caso('2008', '3350', 'PILKINGTON')).toBe('null');
+    const { f } = mk({ patch: CAMPO });
+    expect(f.vdf_ordemNums_('2.008')).toEqual(['2008']); expect(f.vdf_ordemNums_(' 2 008 ')).toEqual(['2008']); expect(f.vdf_ordemNums_('2008/2')).toEqual(['2008', '2']); expect(f.vdf_ordemNums_('')).toEqual([]);
+    expect(f.vdf_servicoDoCard_({ name: 'ZZT9P40 GOL', desc: '', customFieldItems: txt('2008/2') }).ordem).toBe('2008/2');
+  });
 });
